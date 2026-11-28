@@ -684,6 +684,9 @@ function buildLibraryShell(app){
         el("div", {}, el("h1", { text: "Papers" }), el("div", { class: "status", id: "statusLine" })),
         el("div", { style: "display:flex;gap:8px" },
           el("button", { class: "icon", "aria-label": "Sync now", title: "Sync now", text: "↻", onclick: () => sync() }),
+          (() => { const b = el("button", { class: "icon", "aria-label": "Random paper", title: "Random paper", onclick: openRandom });
+            b.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="display:block;margin:auto"><rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg>';
+            return b; })(),
           el("button", { class: "btn line", text: "Ask", onclick: () => openAsk() }),
           el("button", { class: "btn", text: "Add", onclick: openAdd }))
       ),
@@ -794,10 +797,26 @@ function drawList(){
   }
 }
 
+/* ================= Random paper ================= */
+let randomPick = false; const recentRandom = [];
+function openRandom(){
+  const list = visible();
+  if (!list.length){ toast("No papers match the current filters."); return; }
+  let pool = list.filter(d => !recentRandom.includes(d.id));
+  if (!pool.length){ recentRandom.length = 0; pool = list; }
+  const d = pool[Math.floor(Math.random() * pool.length)];
+  recentRandom.push(d.id); if (recentRandom.length > Math.min(20, Math.floor(list.length / 2))) recentRandom.shift();
+  randomPick = true;
+  openSheet(d.id);
+  const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
+  const scope = [S.view.f !== "all" ? ({ unread: "unread", starred: "starred", pdf: "with a PDF", recent: "added this month" }[S.view.f] || "") : "", f ? "in “" + f.name + "”" : "", S.view.tag ? "tagged “" + S.view.tag + "”" : "", S.view.q ? "matching your search" : ""].filter(Boolean).join(", ");
+  toast("Random pick from " + list.length + " paper" + (list.length === 1 ? "" : "s") + (scope ? " " + scope : "") + ".");
+}
+
 /* ================= Sheet: paper details ================= */
 let sheetId = null, sheetMode = null, delArmed = false;
 function openSheet(id){ sheetId = id; sheetMode = "doc"; delArmed = false; fillSheet(); const s = $("#sheet"); s.classList.add("open"); s.scrollTop = 0; }
-function closeSheet(){ sheetId = null; sheetMode = null; $("#sheet").classList.remove("open"); render(); }
+function closeSheet(){ sheetId = null; sheetMode = null; randomPick = false; $("#sheet").classList.remove("open"); render(); }
 $("#sheetClose").addEventListener("click", closeSheet);
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
@@ -818,6 +837,7 @@ function fillSheet(){
     el("h2", { text: d.title || "Untitled" }),
     d.authors && d.authors.length ? el("p", { class: "meta", text: fullAuthors(d.authors) }) : null,
     (venue(d) || d.year) ? el("p", { class: "meta venue", text: [venue(d), d.year].filter(Boolean).join(", ") }) : null,
+    randomPick ? el("div", { class: "actions", style: "margin:4px 0 0" }, el("button", { class: "btn line small", text: "Another random paper", onclick: openRandom })) : null,
     el("div", { class: "actions" },
       d.file_attached ? el("button", { class: "btn", text: "Read", onclick: () => openReader(d.id) }) : null,
       d.file_attached
@@ -1136,7 +1156,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 17" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 19" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -2855,6 +2875,7 @@ async function embedBatch(texts, task, dim, onStatus){
         return embs.map(e => vnorm(e.values || []));
       } catch (e) {
         lastErr = e;
+        if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")){ const err = new Error("DAILY_LIMIT"); err.daily = true; throw err; }
         if (e.status === 429){ const wait = Math.min(60, 10 * (attempt + 1)); if (onStatus) onStatus("Gemini asked to slow down. Waiting " + wait + " seconds…"); await new Promise(r => setTimeout(r, wait * 1000)); continue; }
         if (e.status === 400 && /unknown name|invalid json|cannot find field|unknown field/i.test(e.raw || "")) break;
         throw e;
@@ -2919,7 +2940,9 @@ async function updateIndex(onStatus){
     if (gone.length) await DB.tx("kv", "readwrite", s => { gone.forEach(id => { s.delete("emb:" + id); s.delete("chk:" + id); }); });
     onStatus("Checking which papers need indexing…");
     const todo = [];
-    for (const d of S.lib.values()){ const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h }); }
+    const inAnyFolder = new Set(); Object.values(S.members || {}).forEach(ids => ids.forEach(id => inAnyFolder.add(id)));
+    for (const d of S.lib.values()){ const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h, pri: (d.starred ? 4 : 0) + (annsBy.has(d.id) ? 3 : 0) + (inAnyFolder.has(d.id) ? 2 : 0) + (d.read ? 1 : 0), mod: d.last_modified || "" }); }
+    todo.sort((a, b) => b.pri - a.pri || b.mod.localeCompare(a.mod));
     for (let i = 0; i < todo.length; i += 100){
       if (IDX.stop) break;
       onStatus("Indexing papers: " + Math.min(i + 100, todo.length) + " of " + todo.length + "…");
@@ -2978,6 +3001,11 @@ async function retrieve(query){
   const words = norm(query).split(" ").filter(w => w.length > 2 && !STOP.has(w));
   const scores = new Map();
   embs.forEach(e => { const d = S.lib.get(e.id); if (!d) return; scores.set(e.id, { id: e.id, sem: vdot(qv, e.v), chunk: 0, pages: [], kw: keywordScore(d, words) }); });
+  S.lib.forEach(d => {
+    if (scores.has(d.id)) return;
+    const kw = keywordScore(d, words);
+    if (kw > 0) scores.set(d.id, { id: d.id, sem: 0.42 + 0.3 * kw, chunk: 0, pages: [], kw: kw, unindexed: true });
+  });
   chks.forEach(c => {
     const sc = scores.get(c.id); if (!sc) return;
     const hits = c.c.map(x => ({ p: x.p, s: vdot(q256, x.v) })).sort((a, b) => b.s - a.s);
@@ -3116,6 +3144,7 @@ async function runAsk(question, prev){
   try { const r = await askLibrary(question, prev, t => status.textContent = t); if (sheetMode === "ask") showAnswer(r); }
   catch (e) {
     if (sheetMode !== "ask") return;
+    if (e.daily){ quizBody(el("h2", { text: "Gemini’s daily limit has been reached" }), el("p", { text: "Your free Gemini key has used its embedding allowance for today, so questions can’t be searched until it resets. Try again tomorrow, or add billing to your key in Google AI Studio to remove the limit." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Back", onclick: () => openAsk() }))); return; }
     if (e.message === "NO_INDEX"){ quizBody(el("h2", { text: "Your library needs indexing first" }), el("p", { text: "This is a one-off step that takes a few minutes." }), el("div", { class: "actions" }, el("button", { class: "btn", text: "Index my library", onclick: () => openAsk(true) }))); return; }
     quizBody(el("h2", { text: "Couldn’t answer that" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => runAsk(question, prev) }), el("button", { class: "btn line", text: "Back", onclick: () => openAsk() })));
@@ -3139,7 +3168,13 @@ async function openAsk(startIndexing){
     try {
       const s2 = await updateIndex(t => { idxStatus.textContent = t; });
       if (s2) toast("Index updated: " + s2.papers + " papers" + (s2.deep ? ", full text for " + s2.deep : "") + ".");
-    } catch (e) { idxStatus.textContent = "Indexing stopped: " + e.message + " Tap Update index to carry on where it left off."; idxBtn.textContent = "Update index"; return; }
+    } catch (e) {
+      const st2 = await indexStatus().catch(() => null);
+      idxStatus.textContent = e.daily
+        ? "Gemini’s free daily limit for indexing has been reached" + (st2 ? " (" + st2.papers + " of " + st2.total + " papers done)" : "") + ". Everything so far is saved. Tap Update index tomorrow to carry on. Unindexed papers can still be found by keyword in the meantime."
+        : "Indexing stopped: " + e.message + " Tap Update index to carry on where it left off.";
+      idxBtn.textContent = "Update index"; return;
+    }
     if (sheetMode === "ask") openAsk();
   };
   idxBtn.addEventListener("click", startIdx);
