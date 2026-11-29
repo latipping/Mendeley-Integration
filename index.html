@@ -86,6 +86,8 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 @keyframes rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
 .sheet-bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:8px;background:var(--surface);border-bottom:1px solid var(--line);z-index:2}
 .sheet-body{max-width:640px;margin:0 auto;padding:18px 18px 48px}
+.sheet-foot{max-width:640px;margin:0 auto;padding:4px 18px calc(env(safe-area-inset-bottom,0px) + 28px);display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}
+.sheet-foot:empty{display:none}
 .sheet h2{font-family:var(--serif);font-size:1.5rem;line-height:1.2;margin:4px 0 10px;font-weight:600}
 .meta{font-size:.95rem;margin:0 0 4px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
@@ -246,6 +248,7 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 <section class="sheet" id="sheet" role="dialog" aria-modal="true">
   <div class="sheet-bar"><button class="btn quiet" id="sheetClose">Library</button><div id="sheetRight"></div></div>
   <div class="sheet-body" id="sheetBody"></div>
+  <div class="sheet-foot" id="sheetFoot"></div>
 </section>
 <section class="rd" id="rd" role="dialog" aria-modal="true" aria-label="Reader">
   <div class="rd-top">
@@ -829,6 +832,34 @@ function drawList(){
   }
 }
 
+/* ================= Screen history: Back and Done at the bottom of every screen ================= */
+const NAV = { stack: [], cur: null, replaying: false };
+function navEnter(fn, args, label, transient){
+  const wasOpen = $("#sheet").classList.contains("open");
+  if (NAV.replaying){ NAV.replaying = false; }
+  else if (!wasOpen){ NAV.stack = []; }
+  else if (NAV.stack.length && NAV.stack[NAV.stack.length - 1].fn === fn && ((NAV.cur && NAV.cur.transient) || navSame(NAV.stack[NAV.stack.length - 1].args, args))){ NAV.stack.pop(); }
+  else if (NAV.cur && NAV.cur.fn !== fn && !NAV.cur.transient){ NAV.stack.push(NAV.cur); if (NAV.stack.length > 30) NAV.stack.shift(); }
+  NAV.cur = { fn: fn, args: Array.from(args || []), label: label, transient: !!transient };
+  setTimeout(navRender, 0);
+}
+function navSame(a, b){ try { const k = x => JSON.stringify(Array.from(x || []).map(v => typeof v === "function" ? 0 : Array.isArray(v) ? v.map(y => y && y.id || y) : v)); return k(a) === k(b); } catch (e) { return false; } }
+function navBack(){
+  const prev = NAV.stack.pop();
+  if (!prev){ closeSheet(); return; }
+  NAV.replaying = true; NAV.cur = null;
+  prev.fn.apply(null, prev.args);
+  $("#sheet").scrollTop = 0;
+}
+function navRender(){
+  const foot = $("#sheetFoot"); if (!foot) return;
+  if (!$("#sheet").classList.contains("open")){ foot.replaceChildren(); return; }
+  const prev = NAV.stack[NAV.stack.length - 1];
+  setKids(foot,
+    prev ? el("button", { class: "btn line", text: "‹ Back to " + prev.label, onclick: navBack }) : null,
+    el("button", { class: prev ? "btn quiet" : "btn line", text: "Done", onclick: closeSheet }));
+}
+
 /* ================= Random paper ================= */
 let randomPick = false; const recentRandom = [];
 function openRandom(){
@@ -847,8 +878,8 @@ function openRandom(){
 
 /* ================= Sheet: paper details ================= */
 let sheetId = null, sheetMode = null, delArmed = false;
-function openSheet(id){ sheetId = id; sheetMode = "doc"; delArmed = false; fillSheet(); const s = $("#sheet"); s.classList.add("open"); s.scrollTop = 0; }
-function closeSheet(){ sheetId = null; sheetMode = null; randomPick = false; $("#sheet").classList.remove("open"); render(); }
+function openSheet(id){ const d0 = S.lib.get(id); navEnter(openSheet, [id], d0 ? "“" + ((d0.title || "the paper").length > 40 ? (d0.title || "").slice(0, 38) + "…" : (d0.title || "the paper")) + "”" : "the paper"); sheetId = id; sheetMode = "doc"; delArmed = false; fillSheet(); const s = $("#sheet"); s.classList.add("open"); s.scrollTop = 0; }
+function closeSheet(){ NAV.stack = []; NAV.cur = null; if ($("#sheetFoot")) $("#sheetFoot").replaceChildren(); sheetId = null; sheetMode = null; randomPick = false; $("#sheet").classList.remove("open"); render(); }
 $("#sheetClose").addEventListener("click", closeSheet);
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
@@ -956,6 +987,7 @@ $("#pdfIn").addEventListener("change", e => { const f = e.target.files && e.targ
 
 /* ================= Sheet: edit details ================= */
 function openEdit(id){
+  navEnter(openEdit, arguments, "Edit details");
   const d = S.lib.get(id); if (!d) return;
   sheetMode = "edit";
   const f = {
@@ -974,7 +1006,7 @@ function openEdit(id){
     const authors = f.authors.value.split("\n").map(l => l.trim()).filter(Boolean).map(l => { const [last, ...rest] = l.split(","); return { last_name: last.trim(), first_name: rest.join(",").trim() }; });
     if (JSON.stringify(authors) !== JSON.stringify((d.authors || []).map(a => ({ last_name: a.last_name || "", first_name: a.first_name || "" })))) data.authors = authors;
     if (Object.keys(data).length) edit(id, data);
-    sheetMode = "doc"; fillSheet();
+    navBack();
   }}));
   const L = (label, input) => el("label", { class: "field" }, el("span", { text: label }), input);
   $("#sheetBody").replaceChildren(el("h2", { text: "Edit details" }),
@@ -982,12 +1014,13 @@ function openEdit(id){
     L("Title", f.title), L("Authors, one per line as Surname, First names", f.authors), L("Year", f.year), L("Journal or source", f.source),
     el("div", { style: "display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px" }, L("Volume", f.volume), L("Issue", f.issue), L("Pages", f.pages)),
     L("DOI", f.doi),
-    el("button", { class: "btn line", text: "Cancel", onclick: () => { sheetMode = "doc"; fillSheet(); } }));
+    el("button", { class: "btn line", text: "Cancel", onclick: navBack }));
   $("#sheet").scrollTop = 0;
 }
 
 /* ================= Sheet: add paper ================= */
 function openAdd(){
+  navEnter(openAdd, arguments, "Add a paper");
   if (!tokenValid()){ toast("Sign in again to add papers."); return; }
   sheetId = null; sheetMode = "add";
   const doiIn = el("input", { type: "text", autocapitalize: "off", autocorrect: "off", placeholder: "10.1038/nature14539", enterkeyhint: "go" });
@@ -1075,6 +1108,7 @@ async function lookupIdentifier(raw){
   throw new Error("No record found for that " + (id.kind === "doi" ? "DOI" : "ISBN") + ".");
 }
 function openLookup(docId){
+  navEnter(openLookup, arguments, "Update details");
   const d = S.lib.get(docId); if (!d) return;
   sheetMode = "lookup";
   const pre = (d.identifiers && (d.identifiers.doi || d.identifiers.isbn)) || "";
@@ -1098,7 +1132,7 @@ function openLookup(docId){
     el("h2", { text: "Update from DOI or ISBN" }),
     el("p", { class: "hint", text: "Fetches the full details and shows them to you before anything changes in Mendeley." }),
     el("label", { class: "field" }, el("span", { text: "DOI or ISBN" }), input),
-    el("div", { class: "actions" }, btn, el("button", { class: "btn line", text: "Cancel", onclick: () => { sheetMode = "doc"; fillSheet(); } })),
+    el("div", { class: "actions" }, btn, el("button", { class: "btn line", text: "Cancel", onclick: navBack })),
     result);
   $("#sheet").scrollTop = 0;
   if (!pre) setTimeout(() => input.focus(), 200);
@@ -1131,7 +1165,7 @@ function showLookupResult(d, f, box){
       if (f.abstract && !(keepAbstract.checked)) data.abstract = f.abstract;
       data.identifiers = Object.assign({}, d.identifiers || {}, f.identifiers || {});
       edit(d.id, data);
-      sheetMode = "doc"; fillSheet(); toast("Details updated in Mendeley.");
+      navBack(); toast("Details updated in Mendeley.");
     }}))
   );
 }
@@ -1191,7 +1225,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 24" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 25" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -2242,6 +2276,7 @@ async function deleteFolder(id){
 }
 const folderErr = e => e.code === "auth" ? "Sign in again to change folders." : e.code === "network" ? "You’re offline. Folders can only be changed with a connection." : e.message;
 function openFolders(){
+  navEnter(openFolders, arguments, "Folders");
   sheetId = null; sheetMode = "folders";
   const tree = folderTree();
   const nameIn = el("input", { type: "text", placeholder: "Folder name", enterkeyhint: "done" });
@@ -2557,6 +2592,7 @@ async function buildEpub(docs, bookTitle, opts, onStatus){
   return { blob: makeZip(files), withText: withText, fontOk: fontOk, figCount: figCount };
 }
 function openEbook(docs, bookTitle){
+  navEnter(openEbook, arguments, "E-book");
   sheetId = null; sheetMode = "ebook";
   const marks = el("input", { type: "checkbox", checked: true });
   const notes = el("input", { type: "checkbox", checked: true });
@@ -2701,6 +2737,7 @@ async function makeQuiz(d, onStatus){
 }
 function quizBody(...kids){ setKids($("#sheetBody"), ...kids); $("#sheet").scrollTop = 0; }
 function openGeminiSettings(after){
+  navEnter(openGeminiSettings, arguments, "Gemini settings", true);
   sheetMode = "quiz";
   const g = gem();
   const keyIn = el("input", { type: "password", autocomplete: "off", autocapitalize: "off", autocorrect: "off", placeholder: "Paste your Gemini API key", "aria-label": "Gemini API key" });
@@ -2746,6 +2783,7 @@ function openGeminiSettings(after){
   $("#sheet").classList.add("open");
 }
 async function openQuiz(docId){
+  navEnter(openQuiz, arguments, "Quiz");
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "quiz";
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openQuiz(docId)) }));
@@ -3000,6 +3038,7 @@ async function copyTextSafe(t){
   }
 }
 async function openImplications(docId){
+  navEnter(openImplications, arguments, "My research");
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "quiz";
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openImplications(docId)) }));
@@ -3301,6 +3340,7 @@ function openReaderAt(id, page){
   R.jumpPage = page || 0; openReader(id);
 }
 function showAnswer(r){
+  navEnter(showAnswer, arguments, "the answer");
   sheetMode = "ask";
   const fu = el("textarea", { rows: 2, placeholder: "Ask a follow-up question", "aria-label": "Follow-up question", style: "min-height:70px" });
   const ask2 = el("button", { class: "btn", text: "Ask follow-up", onclick: () => { const q = fu.value.trim(); if (q) runAsk(q, { question: r.question, answer: r.answer }); } });
@@ -3341,6 +3381,7 @@ async function runAsk(question, prev){
   }
 }
 async function openAsk(startIndexing){
+  navEnter(openAsk, [], "Ask my library");
   sheetId = null; sheetMode = "ask";
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openAsk()) }));
   $("#sheet").classList.add("open");
@@ -3465,6 +3506,7 @@ async function restoreBackup(file, onStatus){
   return data.counts || {};
 }
 function openBackup(){
+  navEnter(openBackup, arguments, "Backup");
   sheetId = null; sheetMode = "backup";
   const withText = el("input", { type: "checkbox" });
   const withKey = el("input", { type: "checkbox" });
@@ -3523,6 +3565,7 @@ async function allAnalyses(){
 }
 const BATCH = { running: false, stop: false };
 async function openRqOverview(){
+  navEnter(openRqOverview, arguments, "Research questions");
   sheetId = null; sheetMode = "rq";
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openRqOverview()) }));
   $("#sheet").classList.add("open");
@@ -3576,6 +3619,7 @@ async function openRqOverview(){
       el("div", { class: "actions" }, go), status));
 }
 async function openRqList(rqId, level, role){
+  navEnter(openRqList, arguments, rqId);
   sheetMode = "rq";
   const q = RESEARCH_QUESTIONS.find(x => x.id === rqId); if (!q) return;
   const all = await allAnalyses();
@@ -3800,6 +3844,7 @@ function drawGraph(box, data, onTap){
   svg.on("click", () => { svg.selectAll(".kg-node").classed("sel", false); onTap(null); });
 }
 async function openGraph(mode, centreId){
+  navEnter(openGraph, arguments, "Knowledge graph");
   if (!window.d3){ toast("The graph needs a connection the first time, to load its drawing tools."); return; }
   sheetId = null; sheetMode = "graph"; randomPick = false;
   G.mode = mode || G.mode || "topics"; if (centreId) G.centre = centreId;
@@ -3962,6 +4007,7 @@ async function buildCiteNet(onStatus){
 }
 function citedByInLib(net, id){ return net ? Object.keys(net.refs).filter(k => net.refs[k].includes(id)) : []; }
 function openOpenAlexSettings(after){
+  navEnter(openOpenAlexSettings, arguments, "OpenAlex settings", true);
   sheetMode = "cites";
   const keyIn = el("input", { type: "password", autocomplete: "off", autocapitalize: "off", placeholder: "Paste your OpenAlex API key", "aria-label": "OpenAlex API key" });
   keyIn.value = oaKey();
@@ -3981,6 +4027,7 @@ function openOpenAlexSettings(after){
   $("#sheet").classList.add("open");
 }
 async function openCitations(docId, tab, sort){
+  navEnter(openCitations, arguments, "Citations");
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "cites"; randomPick = false;
   tab = tab || "cited"; sort = sort || "cited_by_count:desc";
@@ -4176,6 +4223,7 @@ async function buildExport(docs, incAnn, incText, onStatus){
   return { text: out.join("\n"), withText: withText, withHl: withHl };
 }
 function openExport(){
+  navEnter(openExport, arguments, "Export for Claude");
   sheetId = null; sheetMode = "export";
   const viewDocs = visible(), allDocs = Array.from(S.lib.values());
   const scopeAll = el("input", { type: "radio", name: "exscope", checked: true });
