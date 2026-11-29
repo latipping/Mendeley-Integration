@@ -137,6 +137,9 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 .kg-link{stroke:var(--muted);stroke-opacity:.45;stroke-width:1}
 .kg-link.sim{stroke:var(--accent);stroke-opacity:.5}
 .kg-link.rq{stroke:var(--ink);stroke-dasharray:3 3;stroke-opacity:.6}
+.kg-link.cite{stroke:var(--ink);stroke-opacity:.85;stroke-width:1.6}
+.kg-arrowhead{fill:var(--ink)}
+.cite-ctx{margin:6px 0;padding:6px 10px;border-left:3px solid var(--accent);background:var(--bg);border-radius:4px;font-size:.9rem;line-height:1.5}
 .kg-link.strong{stroke-width:2.2;stroke-opacity:.8}
 .kg-node path{stroke:var(--surface);stroke-width:1.5;cursor:pointer}
 .kg-node.paper path{fill:var(--accent)}
@@ -875,7 +878,8 @@ function fillSheet(){
       d.file_attached ? el("button", { class: "btn line", text: "E-book", onclick: () => openEbook([d], d.title || "Paper") }) : null,
       d.file_attached || d.abstract ? el("button", { class: "btn line", text: "Quiz me", onclick: () => openQuiz(d.id) }) : null,
       d.file_attached || d.abstract ? el("button", { class: "btn line", text: "My research", onclick: () => openImplications(d.id) }) : null,
-      el("button", { class: "btn line", text: "Connections", onclick: () => openGraph("around", d.id) })
+      el("button", { class: "btn line", text: "Connections", onclick: () => openGraph("around", d.id) }),
+      el("button", { class: "btn line", text: "Citations", onclick: () => openCitations(d.id) })
     ),
     doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
     !doi && web ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: web, target: "_blank", rel: "noopener noreferrer", text: web })) : null,
@@ -1183,7 +1187,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 22" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 23" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3559,16 +3563,25 @@ function sharedNodes(paperIds, nodes, links, opts){
     rqs.forEach((list, rq) => { const nid = "rq:" + rq; nodes.push({ id: nid, type: "rq", label: rq, n: list.length }); list.forEach(x => links.push({ source: x.id, target: nid, kind: "rq", strong: x.level === "high" })); });
   }
 }
+function addCiteLinks(ids, links){
+  const net = G.citenet; if (!net) return 0;
+  const set = new Set(ids); let n = 0;
+  ids.forEach(a => (net.refs[a] || []).forEach(b => { if (set.has(b)){ links.push({ source: a, target: b, kind: "cite" }); n++; } }));
+  return n;
+}
 function paperNode(id, extra){ const d = S.lib.get(id); return Object.assign({ id: id, type: "paper", label: shortCite(d), title: d.title || "Untitled" }, extra || {}); }
 async function graphAround(id){
   await loadEmbs();
   const pool = Array.from(S.lib.keys());
   const nb = nearest(id, pool, 12);
-  const ids = [id].concat(nb.map(x => x.id));
+  await loadCiteNet();
+  const citeIds = G.citenet ? (G.citenet.refs[id] || []).slice(0, 10).concat(citedByInLib(G.citenet, id).slice(0, 10)) : [];
+  const ids = Array.from(new Set([id].concat(nb.map(x => x.id), citeIds.filter(x => S.lib.has(x)))));
   const nodes = ids.map(x => paperNode(x, x === id ? { centre: true } : {})), links = [];
   nb.forEach(x => links.push({ source: id, target: x.id, kind: "sim", w: x.s }));
   nb.forEach(x => nearest(x.id, ids, 2).forEach(y => { if (y.id !== id && x.id < y.id) links.push({ source: x.id, target: y.id, kind: "sim", w: y.s }); }));
   sharedNodes(ids, nodes, links, { minShared: 2, maxTags: 12, maxAuthors: 8, maxFolders: 6, rq: await rqLinks() });
+  addCiteLinks(ids, links);
   return { nodes: nodes, links: links, note: G.embs.has(id) ? "Linked by meaning, using your index." : "This paper isn’t indexed yet, so its links use shared words and tags." };
 }
 async function graphList(ids, title){
@@ -3577,6 +3590,7 @@ async function graphList(ids, title){
   const nodes = ids.map(x => paperNode(x)), links = [], seen = new Set();
   ids.forEach(x => nearest(x, ids, 2).forEach(y => { const k = x < y.id ? x + "|" + y.id : y.id + "|" + x; if (!seen.has(k)){ seen.add(k); links.push({ source: x, target: y.id, kind: "sim", w: y.s }); } }));
   sharedNodes(ids, nodes, links, { minShared: Math.max(2, Math.round(ids.length / 40)), maxTags: 15, maxAuthors: 8, maxFolders: 8, rq: await rqLinks() });
+  await loadCiteNet(); addCiteLinks(ids, links);
   return { nodes: nodes, links: links, note: title };
 }
 async function graphTopics(onStatus){
@@ -3598,15 +3612,20 @@ function drawGraph(box, data, onTap){
   const nodes = data.nodes.map(n => Object.assign({}, n)), ids = new Set(nodes.map(n => n.id));
   const links = data.links.filter(l => ids.has(l.source) && ids.has(l.target)).map(l => Object.assign({}, l));
   const sim2 = d3.forceSimulation(nodes)
-    .force("link", d3.forceLink(links).id(n => n.id).distance(l => l.kind === "sim" ? 70 - 40 * Math.max(0, Math.min(1, ((l.w || 0.6) - 0.5) * 2)) : 55).strength(l => l.kind === "sim" ? 0.5 : 0.25))
+    .force("link", d3.forceLink(links).id(n => n.id).distance(l => l.kind === "cite" ? 60 : l.kind === "sim" ? 70 - 40 * Math.max(0, Math.min(1, ((l.w || 0.6) - 0.5) * 2)) : 55).strength(l => l.kind === "sim" ? 0.5 : 0.25))
     .force("charge", d3.forceManyBody().strength(n => n.type === "topic" ? -260 : -90))
     .force("collide", d3.forceCollide(n => nodeSize(n) + 4))
     .force("center", d3.forceCenter(0, 0)).stop();
   for (let i = 0; i < 320; i++) sim2.tick();
   const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", [-W / 2, -H / 2, W, H]).attr("class", "kg");
+  svg.append("defs").append("marker").attr("id", "kg-arrow").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto")
+    .append("path").attr("d", "M0,0L10,5L0,10z").attr("class", "kg-arrowhead");
   const g = svg.append("g");
+  const endX = l => { if (l.kind !== "cite") return l.target.x; const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y, len = Math.hypot(dx, dy) || 1; return l.target.x - dx / len * (nodeSize(l.target) + 3); };
+  const endY = l => { if (l.kind !== "cite") return l.target.y; const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y, len = Math.hypot(dx, dy) || 1; return l.target.y - dy / len * (nodeSize(l.target) + 3); };
   g.append("g").selectAll("line").data(links).join("line").attr("class", l => "kg-link " + l.kind + (l.strong ? " strong" : ""))
-    .attr("x1", l => l.source.x).attr("y1", l => l.source.y).attr("x2", l => l.target.x).attr("y2", l => l.target.y);
+    .attr("x1", l => l.source.x).attr("y1", l => l.source.y).attr("x2", endX).attr("y2", endY)
+    .attr("marker-end", l => l.kind === "cite" ? "url(#kg-arrow)" : null);
   const shape = n => ({ paper: d3.symbolCircle, tag: d3.symbolSquare, author: d3.symbolDiamond, folder: d3.symbolSquare, rq: d3.symbolTriangle, topic: d3.symbolCircle }[n.type]);
   const ng = g.append("g").selectAll("g").data(nodes).join("g").attr("class", n => "kg-node " + n.type + (n.centre ? " centre" : "")).attr("transform", n => "translate(" + n.x + "," + n.y + ")")
     .on("click", (ev, n) => { ev.stopPropagation(); svg.selectAll(".kg-node").classed("sel", x => x === n); onTap(n); });
@@ -3636,7 +3655,7 @@ async function openGraph(mode, centreId){
     el("h2", { text: "Knowledge graph" }),
     el("div", { class: "filters" }, chip("Topics", "topics"), chip("Around a paper", "around"), chip("Current list", "list")),
     note, box,
-    el("p", { class: "hint kg-legend" }, "Key: ● paper, ■ tag or folder, ◆ author, ▲ research question, large circle: topic. Pinch to zoom, drag to move, tap for details."),
+    el("p", { class: "hint kg-legend" }, "Key: ● paper, ■ tag or folder, ◆ author, ▲ research question, large circle: topic, arrow: one paper cites another. Pinch to zoom, drag to move, tap for details."),
     info);
   $("#sheet").classList.add("open");
   const showInfo = n => {
@@ -3660,6 +3679,20 @@ async function openGraph(mode, centreId){
     else if (n.type === "rq"){ const q = RESEARCH_QUESTIONS.find(x => x.id === n.label); body = q ? q.text : ""; acts.push(el("button", { class: "btn small", text: "Papers for " + n.label, onclick: () => openRqList(n.label, "high") })); }
     info.replaceChildren(el("p", { class: "kg-head", text: head }), body ? el("p", { class: "hint", text: body }) : "", acts.length ? el("div", { class: "actions" }, ...acts) : "");
   };
+  const citeBar = el("div", { class: "hint", style: "margin:0 0 6px" });
+  note.after(citeBar);
+  const fillCiteBar = async () => {
+    if (G.mode === "topics"){ citeBar.replaceChildren(); return; }
+    const net = await loadCiteNet();
+    const b = el("button", { class: "btn quiet small", style: "padding:0 4px", text: net ? "Update" : "Add citation links (OpenAlex)" });
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try { const n2 = await buildCiteNet(t => { b.textContent = t; }); toast(n2.links + " citation links found between " + n2.matched + " of your papers."); openGraph(G.mode); }
+      catch (e) { b.disabled = false; b.textContent = net ? "Update" : "Add citation links (OpenAlex)"; if (e.needKey){ openOpenAlexSettings(() => openGraph(G.mode)); } else toast(e.message, 6000); }
+    });
+    citeBar.replaceChildren(net ? "Arrows show citations between your papers (" + net.links + " found, " + ago(net.at) + "). " : "Show which of your papers cite each other: ", b);
+  };
+  fillCiteBar();
   const renderData = data => {
     box.replaceChildren(); info.replaceChildren();
     if (!data){ return; }
@@ -3695,6 +3728,203 @@ async function openGraph(mode, centreId){
       renderData(await graphList(list.map(d => d.id), "The current library list" + (f ? " (folder “" + f.name + "”)" : "") + (list.length > 150 ? ": first 150 of " + list.length + " papers." : ": " + list.length + " papers.") + (G.embs && G.embs.size ? "" : " Links use shared words and tags until your library is indexed.")));
     }
   } catch (e) { note.textContent = "Couldn’t draw the graph: " + e.message; }
+}
+
+/* ================= Citations (OpenAlex, Semantic Scholar, Google Scholar) ================= */
+const OA = "https://api.openalex.org";
+const OA_KEY = "mfe-openalex";
+const oaKey = () => (lsGet(OA_KEY, {}).key || "").trim();
+const OA_FIELDS = "id,doi,display_name,publication_year,authorships,primary_location,cited_by_count,open_access,type";
+async function oaGet(path, params){
+  const q = new URLSearchParams(params || {}); if (oaKey()) q.set("api_key", oaKey());
+  let res;
+  try { res = await fetch(OA + path + (path.includes("?") ? "&" : "?") + q.toString()); }
+  catch (e) { throw new Error("Couldn’t reach OpenAlex. Check your connection."); }
+  if (res.status === 404) return null;
+  if ([401, 403, 409, 429].includes(res.status)){
+    const err = new Error(oaKey() ? "OpenAlex didn’t accept the request. Your key may be wrong, or today’s allowance is used up." : "OpenAlex needs a free API key for regular use.");
+    err.needKey = true; err.status = res.status; throw err;
+  }
+  if (!res.ok) throw new Error("OpenAlex replied " + res.status + ".");
+  return res.json();
+}
+const cleanDoi = s => (s || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").trim().toLowerCase();
+function libIndex(){
+  const byDoi = new Map(), byTitle = new Map();
+  S.lib.forEach(d => { const doi = cleanDoi(d.identifiers && d.identifiers.doi); if (doi) byDoi.set(doi, d.id); const t = norm(d.title); if (t.length > 15) byTitle.set(t, d.id); });
+  return { byDoi: byDoi, byTitle: byTitle };
+}
+function inLibrary(w, idx){ return idx.byDoi.get(cleanDoi(w.doi)) || idx.byTitle.get(norm(w.display_name)) || null; }
+function oaAbstract(inv){
+  if (!inv) return "";
+  const words = []; Object.keys(inv).forEach(w => inv[w].forEach(p => { words[p] = w; }));
+  return words.filter(Boolean).join(" ");
+}
+const oaAuthors = w => { const a = (w.authorships || []).map(x => x.author && x.author.display_name).filter(Boolean); return a.length > 3 ? a.slice(0, 3).join(", ") + " et al." : a.join(", "); };
+const oaVenue = w => (w.primary_location && w.primary_location.source && w.primary_location.source.display_name) || "";
+async function oaWorkFor(d){
+  const doi = cleanDoi(d.identifiers && d.identifiers.doi);
+  if (doi) return oaGet("/works/doi:" + encodeURI(doi), { select: OA_FIELDS + ",referenced_works" });
+  if (!d.title) return null;
+  const r = await oaGet("/works", { search: d.title, "per-page": "5", select: OA_FIELDS + ",referenced_works" });
+  const t = norm(d.title);
+  return ((r && r.results) || []).find(w => norm(w.display_name) === t) || null;
+}
+const s2Cache = new Map();
+async function s2Contexts(doi){
+  doi = cleanDoi(doi); if (!doi) return null;
+  if (s2Cache.has(doi)) return s2Cache.get(doi);
+  let res;
+  try { res = await fetch("https://api.semanticscholar.org/graph/v1/paper/DOI:" + encodeURI(doi) + "/citations?fields=contexts,intents,title,externalIds&limit=1000"); }
+  catch (e) { throw new Error("Couldn’t reach Semantic Scholar."); }
+  if (res.status === 429) throw new Error("Semantic Scholar is busy. Try again in a minute.");
+  if (res.status === 404){ s2Cache.set(doi, new Map()); return s2Cache.get(doi); }
+  if (!res.ok) throw new Error("Semantic Scholar replied " + res.status + ".");
+  const body = await res.json(); const map = new Map();
+  (body.data || []).forEach(x => { const c = x.citingPaper || {}; const v = { contexts: x.contexts || [], intents: x.intents || [] };
+    const dd = cleanDoi(c.externalIds && c.externalIds.DOI); if (dd) map.set("doi:" + dd, v); if (c.title) map.set("t:" + norm(c.title), v); });
+  s2Cache.set(doi, map); return map;
+}
+function scholarUrl(d){ return "https://scholar.google.com/scholar?q=" + encodeURIComponent('"' + (d.title || "") + '"'); }
+async function loadCiteNet(){ if (G.citenet === undefined) G.citenet = await DB.get("citenet").catch(() => null); return G.citenet; }
+async function buildCiteNet(onStatus){
+  const idx = libIndex();
+  const dois = Array.from(idx.byDoi.keys()).filter(x => !/[,|]/.test(x));
+  const oaToDoc = {}, refsOA = {};
+  for (let i = 0; i < dois.length; i += 50){
+    onStatus("Looking up citations: " + Math.min(i + 50, dois.length) + " of " + dois.length + " papers with DOIs…");
+    const r = await oaGet("/works", { filter: "doi:" + dois.slice(i, i + 50).join("|"), "per-page": "100", select: "id,doi,referenced_works" });
+    ((r && r.results) || []).forEach(w => { const id = idx.byDoi.get(cleanDoi(w.doi)); if (id){ oaToDoc[w.id] = id; refsOA[id] = w.referenced_works || []; } });
+  }
+  const refs = {}; let links = 0;
+  Object.keys(refsOA).forEach(id => { refs[id] = Array.from(new Set(refsOA[id].map(w => oaToDoc[w]).filter(x => x && x !== id))); links += refs[id].length; });
+  const net = { at: Date.now(), refs: refs, matched: Object.keys(refsOA).length, withDoi: dois.length, links: links };
+  await DB.set("citenet", net).catch(() => {});
+  G.citenet = net; return net;
+}
+function citedByInLib(net, id){ return net ? Object.keys(net.refs).filter(k => net.refs[k].includes(id)) : []; }
+function openOpenAlexSettings(after){
+  sheetMode = "cites";
+  const keyIn = el("input", { type: "password", autocomplete: "off", autocapitalize: "off", placeholder: "Paste your OpenAlex API key", "aria-label": "OpenAlex API key" });
+  keyIn.value = oaKey();
+  $("#sheetRight").replaceChildren();
+  quizBody(
+    el("h2", { text: "OpenAlex settings" }),
+    el("p", { text: "Citation lists come from OpenAlex, a free catalogue of scholarly works. It needs a free API key for regular use. The key is saved only on this device." }),
+    el("ol", { class: "hint", style: "padding-left:1.2rem" },
+      el("li", {}, "Create a free account at ", el("a", { href: "https://openalex.org", target: "_blank", rel: "noopener noreferrer", text: "openalex.org" }), "."),
+      el("li", {}, "Copy your key from ", el("a", { href: "https://openalex.org/settings/api", target: "_blank", rel: "noopener noreferrer", text: "openalex.org/settings/api" }), "."),
+      el("li", { text: "Paste it below and tap Save." })),
+    el("label", { class: "field" }, el("span", { text: "API key" }), keyIn),
+    el("div", { class: "actions" },
+      el("button", { class: "btn", text: after ? "Save and continue" : "Save", onclick: () => { lsSet(OA_KEY, { key: keyIn.value.trim() }); toast("OpenAlex key saved."); if (after) after(); else closeSheet(); } }),
+      oaKey() ? el("button", { class: "btn danger", text: "Remove key", onclick: () => { localStorage.removeItem(OA_KEY); toast("OpenAlex key removed."); closeSheet(); } }) : null),
+    el("p", { class: "hint", text: "Only the paper’s DOI or title is sent to OpenAlex. Nothing goes to Gemini." }));
+  $("#sheet").classList.add("open");
+}
+async function openCitations(docId, tab, sort){
+  const d = S.lib.get(docId); if (!d) return;
+  sheetId = null; sheetMode = "cites"; randomPick = false;
+  tab = tab || "cited"; sort = sort || "cited_by_count:desc";
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "OpenAlex", onclick: () => openOpenAlexSettings(() => openCitations(docId, tab, sort)) }));
+  $("#sheet").classList.add("open");
+  const status = el("p", { class: "hint", "aria-live": "polite", text: "Looking the paper up in OpenAlex…" });
+  const listBox = el("div", {});
+  const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
+  const fromLib = el("div", {});
+  quizBody(
+    el("h2", { text: "Citations" }),
+    el("p", { class: "meta", text: (d.title || "Untitled") + " (" + shortCite(d) + ")" }),
+    el("div", { class: "filters" },
+      chip("Cited by", tab === "cited", () => openCitations(docId, "cited", sort)),
+      chip("References", tab === "refs", () => openCitations(docId, "refs", sort))),
+    tab === "cited" ? el("div", { class: "filters" },
+      chip("Most cited", sort === "cited_by_count:desc", () => openCitations(docId, tab, "cited_by_count:desc")),
+      chip("Newest", sort === "publication_date:desc", () => openCitations(docId, tab, "publication_date:desc")),
+      chip("Oldest", sort === "publication_date:asc", () => openCitations(docId, tab, "publication_date:asc"))) : null,
+    fromLib, status, listBox,
+    el("div", { class: "section" },
+      el("p", { class: "hint", text: "Google Scholar also covers theses, reports and other grey literature that OpenAlex can miss. It opens a search for this paper: tap “Cited by” under the result." }),
+      el("div", { class: "actions" }, el("a", { class: "btn line", href: scholarUrl(d), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Open in Google Scholar" }))));
+  const idx = libIndex();
+  const net = await loadCiteNet();
+  if (net){
+    const libIds = tab === "cited" ? citedByInLib(net, docId) : (net.refs[docId] || []);
+    if (libIds.length) setKids(fromLib, el("div", { class: "section" },
+      el("h3", { text: (tab === "cited" ? "Papers in your library that cite this" : "Papers in your library that this cites") + " (" + libIds.length + ")" }),
+      ...libIds.map(id => { const x = S.lib.get(id); return x ? el("button", { class: "src-title", style: "display:block;padding:6px 0;font-size:.95rem", onclick: () => openSheet(id) }, (x.title || "Untitled") + " (" + shortCite(x) + ")") : null; })));
+  }
+  let work;
+  try { work = await oaWorkFor(d); }
+  catch (e) { return citeError(e, docId, status); }
+  if (sheetMode !== "cites") return;
+  if (!work){ status.textContent = (d.identifiers && d.identifiers.doi ? "OpenAlex doesn’t have this DOI." : "This paper has no DOI and OpenAlex couldn’t match its title. Add a DOI with Update from DOI or ISBN, or use Google Scholar below."); return; }
+  const s2key = cleanDoi(d.identifiers && d.identifiers.doi) || cleanDoi(work.doi);
+  const itemEl = w => {
+    const inLib = inLibrary(w, idx);
+    const ctx = el("div", {});
+    const abs = el("div", {});
+    const acts = [];
+    if (inLib) acts.push(el("button", { class: "btn small", text: "Open", onclick: () => openSheet(inLib) }));
+    else if (w.doi) acts.push(el("button", { class: "btn line small", text: "Add to Mendeley", onclick: async ev => { ev.target.disabled = true; ev.target.textContent = "Adding…"; const id = await addByDoi(cleanDoi(w.doi)); ev.target.textContent = id ? "Added" : "Add to Mendeley"; ev.target.disabled = !!id; } }));
+    acts.push(el("button", { class: "btn line small", text: "Abstract", onclick: async ev => {
+      if (abs.childNodes.length){ abs.replaceChildren(); return; }
+      ev.target.disabled = true;
+      try { const full = await oaGet("/works/" + w.id.split("/").pop(), { select: "abstract_inverted_index" }); const t = oaAbstract(full && full.abstract_inverted_index); setKids(abs, el("p", { class: "impl-body", style: "font-size:.92rem", text: t || "No abstract available." })); }
+      catch (e) { setKids(abs, el("p", { class: "hint", text: e.message })); }
+      ev.target.disabled = false;
+    } }));
+    if (tab === "cited" && s2key) acts.push(el("button", { class: "btn line small", text: "How it cites this", onclick: async ev => {
+      if (ctx.childNodes.length){ ctx.replaceChildren(); return; }
+      ev.target.disabled = true; setKids(ctx, el("p", { class: "hint", text: "Asking Semantic Scholar…" }));
+      try {
+        const map = await s2Contexts(s2key);
+        const hit = map.get("doi:" + cleanDoi(w.doi)) || map.get("t:" + norm(w.display_name));
+        if (!hit || !hit.contexts.length) setKids(ctx, el("p", { class: "hint", text: "Semantic Scholar has no citing sentences for this one." }));
+        else setKids(ctx, hit.intents && hit.intents.length ? el("p", { class: "hint", text: "Cited for: " + hit.intents.map(x => x.toLowerCase()).join(", ") + "." }) : null,
+          ...hit.contexts.slice(0, 4).map(c => el("blockquote", { class: "cite-ctx", text: "…" + c.trim() + "…" })));
+      } catch (e) { setKids(ctx, el("p", { class: "hint", text: e.message })); }
+      ev.target.disabled = false;
+    } }));
+    if (w.open_access && w.open_access.oa_url) acts.push(el("a", { class: "btn line small", href: w.open_access.oa_url, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Free PDF" }));
+    return el("div", { class: "impl-rq" },
+      el("p", { class: "kg-head", style: "font-size:.98rem", text: w.display_name || "Untitled" }),
+      el("p", { class: "hint", style: "margin:2px 0", text: [oaAuthors(w), w.publication_year, oaVenue(w)].filter(Boolean).join(". ") }),
+      el("div", { class: "impl-head", style: "margin:4px 0" },
+        inLib ? el("span", { class: "impl-tag lvl-high", text: "In your library" }) : null,
+        el("span", { class: "hint", text: "Cited " + (w.cited_by_count || 0) + " time" + (w.cited_by_count === 1 ? "" : "s") })),
+      abs, ctx, el("div", { class: "tags" }, ...acts));
+  };
+  if (tab === "cited"){
+    status.textContent = (work.cited_by_count || 0) + " citing works in OpenAlex.";
+    if (!work.cited_by_count) return;
+    let cursor = "*";
+    const more = el("button", { class: "btn line", text: "Load more" });
+    const loadPage = async () => {
+      more.disabled = true; more.textContent = "Loading…";
+      try {
+        const r = await oaGet("/works", { filter: "cites:" + work.id.split("/").pop(), sort: sort, "per-page": "25", cursor: cursor, select: OA_FIELDS });
+        ((r && r.results) || []).forEach(w => listBox.append(itemEl(w)));
+        cursor = r && r.meta && r.meta.next_cursor;
+        more.remove(); if (cursor && r.results.length) listBox.after(more);
+      } catch (e) { citeError(e, docId, status); }
+      more.disabled = false; more.textContent = "Load more";
+    };
+    more.addEventListener("click", loadPage);
+    await loadPage();
+  } else {
+    const refs = (work.referenced_works || []).map(x => x.split("/").pop());
+    status.textContent = refs.length + " references in OpenAlex.";
+    for (let i = 0; i < refs.length; i += 50){
+      try { const r = await oaGet("/works", { filter: "openalex_id:" + refs.slice(i, i + 50).join("|"), "per-page": "50", select: OA_FIELDS });
+        ((r && r.results) || []).sort((a, b) => (b.cited_by_count || 0) - (a.cited_by_count || 0)).forEach(w => listBox.append(itemEl(w))); }
+      catch (e) { return citeError(e, docId, status); }
+    }
+  }
+}
+function citeError(e, docId, status){
+  status.textContent = e.message;
+  if (e.needKey) status.after(el("div", { class: "actions" }, el("button", { class: "btn", text: oaKey() ? "Check OpenAlex key" : "Add OpenAlex key", onclick: () => openOpenAlexSettings(() => openCitations(docId)) })));
 }
 
 /* ================= Export for Claude ================= */
