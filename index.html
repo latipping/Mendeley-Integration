@@ -706,6 +706,7 @@ function buildLibraryShell(app){
       el("button", { class: "btn quiet small", text: "Export for Claude", onclick: openExport }),
       el("button", { class: "btn quiet small", text: "Gemini settings", onclick: () => { sheetId = null; openGeminiSettings(null); } }),
       el("button", { class: "btn quiet small", text: "Backup and restore", onclick: openBackup }),
+      el("button", { class: "btn quiet small", text: "Research questions", onclick: openRqOverview }),
       el("button", { class: "btn quiet small", text: "E-book of this list", onclick: () => {
         const docs = visible(); if (!docs.length){ toast("The list is empty."); return; }
         const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
@@ -1157,7 +1158,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 20" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 21" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -2779,7 +2780,7 @@ function showImplications(d, r){
     const quiet = x.relevance === "none";
     return el("div", { class: "impl-rq" + (quiet ? " quiet" : "") },
       el("div", { class: "impl-head" },
-        el("span", { class: "impl-id", text: x.id }),
+        el("button", { class: "impl-id src-title", style: "font-size:1.1rem", "aria-label": "All papers for " + x.id, onclick: () => openRqList(x.id, "high") }, x.id),
         el("span", { class: "impl-tag lvl-" + x.relevance, text: LEVEL_LABEL[x.relevance] + (x.role && x.role !== "not relevant" && !quiet ? ", " + x.role : "") })),
       q ? el("p", { class: "impl-q", text: q.text }) : null,
       el("p", { class: "impl-body", text: x.implications }),
@@ -2800,6 +2801,7 @@ function showImplications(d, r){
     el("div", { class: "actions" },
       el("button", { class: "btn", text: "Copy as text", onclick: async () => toast(await copyTextSafe(implText(d, r)) ? "Copied." : "Couldn’t copy. Your browser blocked it.") }),
       el("button", { class: "btn line", text: "Redo", onclick: () => newImplications(d) }),
+      el("button", { class: "btn line", text: "All papers by RQ", onclick: openRqOverview }),
       el("button", { class: "btn line", text: "Done", onclick: () => openSheet(d.id) })));
 }
 async function copyTextSafe(t){
@@ -3324,6 +3326,104 @@ function openBackup(){
       el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose backup file", onclick: () => pick.click() })), pick, rstatus),
     el("p", { class: "hint", text: "Not included: PDFs, your Mendeley sign-in and changes still waiting to reach Mendeley. Your library, notes and highlights come from Mendeley anyway." }));
   $("#sheet").classList.add("open");
+}
+
+/* ================= Research questions overview (built from saved analyses) ================= */
+async function allAnalyses(){
+  const out = [];
+  (await kvEntries("impl:")).forEach(([k, v]) => { const id = k.slice(5); const d = S.lib.get(id); if (d && v && v.rqs) out.push({ d: d, r: v, stale: v.hash !== rqHash() }); });
+  return out;
+}
+const BATCH = { running: false, stop: false };
+async function openRqOverview(){
+  sheetId = null; sheetMode = "rq";
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openRqOverview()) }));
+  $("#sheet").classList.add("open");
+  const all = await allAnalyses();
+  const stale = all.filter(x => x.stale).length;
+  const list = visible().filter(d => d.file_attached || d.abstract);
+  const done = new Set(all.filter(x => !x.stale).map(x => x.d.id));
+  const todo = list.filter(d => !done.has(d.id));
+  const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  const go = el("button", { class: todo.length ? "btn" : "btn line", text: BATCH.running ? "Stop" : "Analyse " + todo.length + " paper" + (todo.length === 1 ? "" : "s"), disabled: !todo.length && !BATCH.running });
+  go.addEventListener("click", async () => {
+    if (BATCH.running){ BATCH.stop = true; go.textContent = "Stopping after this paper…"; return; }
+    if (!gem().key){ openGeminiSettings(() => openRqOverview()); return; }
+    BATCH.running = true; BATCH.stop = false; go.textContent = "Stop"; wakeOn();
+    let n = 0, failed = 0, daily = false;
+    try {
+      for (const d of todo){
+        if (BATCH.stop) break;
+        let tries = 0;
+        for (;;){
+          try { await makeImplications(d, t => { status.textContent = "Paper " + (n + 1) + " of " + todo.length + ": " + (d.title || "").slice(0, 50) + ". " + t; }); n++; break; }
+          catch (e) {
+            if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")){ BATCH.stop = true; daily = true; break; }
+            if (e.status === 429 && tries++ < 3){ status.textContent = "Gemini asked to slow down. Waiting 30 seconds…"; await new Promise(r => setTimeout(r, 30000)); continue; }
+            failed++; n++; break;
+          }
+        }
+      }
+    } finally { BATCH.running = false; wakeOff(); }
+    if (sheetMode === "rq"){
+      await openRqOverview();
+      const msg = "Analysed " + (n - failed) + " paper" + (n - failed === 1 ? "" : "s") + (failed ? ", " + failed + " couldn’t be done" : "") + "." + (daily ? " Gemini’s daily limit was reached, so the rest will have to wait until tomorrow. Everything so far is saved." : "");
+      const live = $("#sheetBody [aria-live]"); if (live) live.textContent = msg; toast(msg, 7000);
+    }
+  });
+  const cards = RESEARCH_QUESTIONS.map(q => {
+    let hi = 0, med = 0;
+    all.forEach(x => { const r = x.r.rqs.find(y => y.id === q.id); if (!r) return; if (r.relevance === "high") hi++; else if (r.relevance === "medium") med++; });
+    return el("button", { class: "impl-rq", style: "display:block;width:100%;text-align:left;cursor:pointer;color:var(--ink)", onclick: () => openRqList(q.id, "high") },
+      el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: q.id }),
+        el("span", { class: "impl-tag lvl-high", text: hi + " high" }), el("span", { class: "impl-tag lvl-medium", text: med + " medium" })),
+      el("p", { class: "impl-q", style: "color:var(--ink)", text: q.text }));
+  });
+  quizBody(
+    el("h2", { text: "Your research questions" }),
+    el("p", { class: "hint", text: all.length + " paper" + (all.length === 1 ? " has" : "s have") + " been analysed" + (stale ? ", " + stale + " of them with earlier versions of your questions" : "") + ". Tap a question to see its papers." }),
+    ...cards,
+    el("div", { class: "section" }, el("h3", { text: "Analyse more papers" }),
+      el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with your current questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards Gemini’s daily limit." }),
+      el("div", { class: "actions" }, go), status));
+}
+async function openRqList(rqId, level, role){
+  sheetMode = "rq";
+  const q = RESEARCH_QUESTIONS.find(x => x.id === rqId); if (!q) return;
+  const all = await allAnalyses();
+  const order = { high: 0, medium: 1, low: 2, none: 3 };
+  const rows = all.map(x => ({ d: x.d, stale: x.stale, r: x.r.rqs.find(y => y.id === rqId) }))
+    .filter(x => x.r && (level === "high" ? x.r.relevance === "high" : x.r.relevance === "high" || x.r.relevance === "medium"))
+    .filter(x => !role || x.r.role === role)
+    .sort((a, b) => order[a.r.relevance] - order[b.r.relevance] || (b.d.year || 0) - (a.d.year || 0));
+  const roles = Array.from(new Set(all.map(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && r.role; }).filter(Boolean)));
+  const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
+  const copy = async () => {
+    const txt = q.id + ": " + q.text + "\n" + (level === "high" ? "High relevance" : "High and medium relevance") + (role ? ", " + role : "") + " (" + rows.length + " papers)\n\n" +
+      rows.map(x => "- " + shortCite(x.d) + ". " + (x.d.title || "") + " [" + x.r.relevance + (x.r.role ? ", " + x.r.role : "") + "]\n  " + x.r.implications + (x.r.evidence.length ? "\n  Pages: " + x.r.evidence.filter(e => e.page).map(e => e.page).join(", ") : "")).join("\n\n");
+    toast(await copyTextSafe(txt) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
+  };
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "All RQs", onclick: openRqOverview }));
+  quizBody(
+    el("p", { class: "impl-id", text: q.id }),
+    el("p", { class: "impl-q", style: "font-size:.95rem", text: q.text }),
+    el("div", { class: "filters", style: "flex-wrap:wrap" },
+      chip("High", level === "high", () => openRqList(rqId, "high", role)),
+      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role)),
+      ...(roles.length > 1 ? [chip("Any role", !role, () => openRqList(rqId, level, null))].concat(roles.map(rl => chip(rl[0].toUpperCase() + rl.slice(1), role === rl, () => openRqList(rqId, level, rl)))) : [])),
+    el("p", { class: "hint", text: rows.length + " paper" + (rows.length === 1 ? "" : "s") + "." }),
+    ...rows.map(x => el("div", { class: "impl-rq" },
+      el("button", { class: "src-title", onclick: () => { randomPick = false; openSheet(x.d.id); } }, (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
+      el("div", { class: "impl-head", style: "margin-top:6px" },
+        el("span", { class: "impl-tag lvl-" + x.r.relevance, text: LEVEL_LABEL[x.r.relevance] + (x.r.role ? ", " + x.r.role : "") }),
+        x.stale ? el("span", { class: "hint", text: "made with earlier questions" }) : null),
+      el("p", { class: "impl-body", text: x.r.implications }),
+      x.r.evidence.some(e => e.page) && x.d.file_attached ? el("div", { class: "tags" }, ...Array.from(new Set(x.r.evidence.filter(e => e.page).map(e => e.page))).map(p => el("button", { class: "btn line small", text: "p. " + p, onclick: () => openReaderAt(x.d.id, p) }))) : null)),
+    rows.length ? el("div", { class: "actions" },
+      el("button", { class: "btn", text: "Copy list", onclick: copy }),
+      el("button", { class: "btn line", text: "E-book of these", onclick: () => openEbook(rows.map(x => x.d), q.id + (level === "high" ? " high relevance" : " relevant papers")) })) :
+      el("p", { text: "No analysed papers rate " + (level === "high" ? "highly" : "high or medium") + " for this question yet. Analyse more papers from the overview." }));
 }
 
 /* ================= Export for Claude ================= */
