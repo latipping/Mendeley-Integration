@@ -89,14 +89,12 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .sheet-foot{max-width:640px;margin:0 auto;padding:16px 18px calc(env(safe-area-inset-bottom,0px) + 28px);display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);overflow:hidden}
 .sheet-foot .btn{flex:none}
 .sheet-foot:empty{display:none}
-.detail-actions{margin:16px 0 4px}
-.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.btn-grid.main{margin-bottom:14px}
-.grid-btn{width:100%;padding:10px 8px;font-size:.9rem;text-align:center;line-height:1.25;white-space:normal}
-.btn-grid.main .grid-btn{padding:12px 8px;font-size:1rem}
-.btn.accent{background:var(--accent-soft);color:var(--accent);border:1.5px solid var(--accent)}
-.btn-group{margin:0 0 12px}
-.btn-group-title{font-size:.78rem;font-weight:600;color:var(--muted);margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em}
+.detail-actions{margin:14px 0 4px}
+.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btn-grid.small{grid-template-columns:1fr 1fr 1fr;margin-top:6px}
+.grid-btn{width:100%;padding:8px 4px;font-size:.92rem;text-align:center;line-height:1.2;white-space:normal;border-radius:10px}
+.btn-grid.small .grid-btn{padding:6px 3px;font-size:.78rem;font-weight:500}
+.abs-clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .sheet h2{font-family:var(--serif);font-size:1.5rem;line-height:1.2;margin:4px 0 10px;font-weight:600}
 .meta{font-size:.95rem;margin:0 0 4px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
@@ -911,29 +909,27 @@ function fillSheet(){
     (venue(d) || d.year) ? el("p", { class: "meta venue", text: [venue(d), d.year].filter(Boolean).join(", ") }) : null,
     randomPick ? el("div", { class: "actions", style: "margin:4px 0 0" }, el("button", { class: "btn line small", text: "Another random paper", onclick: openRandom })) : null,
     (() => {
-      const B = (label, fn, cls) => el("button", { class: "btn " + (cls || "line") + " grid-btn", text: label, onclick: fn });
+      const B = (label, fn, cls) => el("button", { class: "btn " + (cls === undefined ? "line" : cls) + " grid-btn", text: label, onclick: fn });
       const canAI = d.file_attached || d.abstract;
-      const group = (title, ...btns) => { btns = btns.filter(Boolean); return btns.length ? el("div", { class: "btn-group" }, el("p", { class: "btn-group-title", text: title }), el("div", { class: "btn-grid" }, ...btns)) : null; };
       return el("div", { class: "detail-actions" },
         el("div", { class: "btn-grid main" },
           d.file_attached ? B("Read", () => openReader(d.id), "") : B("Attach PDF", () => $("#pdfIn").click(), ""),
-          canAI ? B("My research", () => openImplications(d.id), "accent") : null),
-        group("Study",
+          canAI ? B("My research", () => openImplications(d.id)) : null),
+        el("div", { class: "btn-grid small" }, ...[
           canAI ? B("Quiz me", () => openQuiz(d.id)) : null,
-          B("Open for listening", () => openListenSheet(d.id)),
+          B("Listen link", () => openListenSheet(d.id)),
           d.file_attached ? B("E-book", () => openEbook([d], d.title || "Paper")) : null,
-          d.file_attached ? B("Original PDF", () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); }) : null),
-        group("Explore",
+          d.file_attached ? B("Original PDF", () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); }) : null,
           B("Connections", () => openGraph("around", d.id)),
-          B("Citations", () => openCitations(d.id))),
-        group("Manage",
+          B("Citations", () => openCitations(d.id)),
           B(d.read ? "Mark unread" : "Mark read", () => edit(d.id, { read: !d.read })),
           B("Edit details", () => openEdit(d.id)),
-          B("Update from DOI or ISBN", () => openLookup(d.id))));
+          B("Update via DOI", () => openLookup(d.id))
+        ].filter(Boolean)));
     })(),
     doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
     !doi && web ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: web, target: "_blank", rel: "noopener noreferrer", text: web })) : null,
-    d.abstract ? el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: d.abstract })) : null,
+    d.abstract ? el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: d.abstract })) : foundAbstractSection(d),
     !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? (() => { const box = el("div", {}); return el("div", {}, el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Translate title and abstract", onclick: () => translateDetails(d, box) })), box); })() : null,
     tagSection(d),
     folderSection(d),
@@ -1241,7 +1237,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 32" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 35" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3538,7 +3534,7 @@ async function openAsk(startIndexing){
 }
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
-const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:"];
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:"];
 const BK_SINGLE = ["embmeta", "askhist"];
 const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap"];
 function f32ToB64(a){ const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -3590,7 +3586,7 @@ async function restoreBackup(file, onStatus){
   }
   const batch = []; let n = 0;
   for (const [k, raw] of data.entries){
-    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|tr:|trd:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
+    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|tr:|trd:|absx:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
     let v = unpackVal(raw);
     if (k === "askhist"){
       const mine = (await DB.get("askhist").catch(() => null)) || [];
@@ -4237,6 +4233,71 @@ async function openCitations(docId, tab, sort){
 function citeError(e, docId, status){
   status.textContent = e.message;
   if (e.needKey) status.after(el("div", { class: "actions" }, el("button", { class: "btn", text: oaKey() ? "Check OpenAlex key" : "Add OpenAlex key", onclick: () => openOpenAlexSettings(() => openCitations(docId)) })));
+}
+
+/* ================= Finding a missing abstract (from the PDF, OpenAlex, Crossref or Semantic Scholar) ================= */
+const ABSX = new Map();
+function abstractFromModel(m){
+  if (!m || !m.paras) return "";
+  const firstPage = p => { const f = p.t.find(x => x !== " "); return f !== undefined ? m.items[f].p : 99; };
+  const txt = p => paraText(m, p);
+  for (let i = 0; i < m.paras.length; i++){
+    const p = m.paras[i]; if (firstPage(p) > 3) break;
+    const t = txt(p);
+    const head = /^\s*(abstract|summary)\s*[:.\-–—]?\s*$/i.test(t);
+    const inline = /^\s*(abstract|summary)\b\s*[:.\-–—]?\s*(.+)$/i.exec(t);
+    if (head){
+      let out = "";
+      for (let j = i + 1; j < m.paras.length && out.length < 2500; j++){
+        const q = m.paras[j]; if (q.k === "h" && out) break;
+        const qt = txt(q); if (/^\s*(keywords?|key words|index terms|1\.?\s+introduction|introduction)\b/i.test(qt)) break;
+        out += (out ? " " : "") + qt;
+        if (out.length > 600 && q.k !== "h") break;
+      }
+      if (out.length > 150) return out.trim();
+    } else if (inline && inline[2].length > 150){
+      let out = inline[2];
+      out = out.replace(/\s*(Keywords?|Key words|Index Terms)\s*[:\-–—].*$/i, "");
+      return out.trim();
+    }
+  }
+  return "";
+}
+async function findAbstract(d){
+  if (ABSX.has(d.id)) return ABSX.get(d.id);
+  const cached = await DB.get("absx:" + d.id).catch(() => null);
+  if (cached && (cached.text || Date.now() - cached.at < 7 * 86400000)){ ABSX.set(d.id, cached); return cached; }
+  let res = { text: "", source: "", at: Date.now() };
+  const cm = await cachedModelFor(d.id);
+  if (cm){ const t = abstractFromModel(cm.m); if (t) res = { text: t, source: "the paper’s PDF", at: Date.now() }; }
+  const doi = cleanDoi(d.identifiers && d.identifiers.doi);
+  if (!res.text && doi){
+    try { const w = await oaGet("/works/doi:" + encodeURI(doi), { select: "abstract_inverted_index" }); const t = oaAbstract(w && w.abstract_inverted_index); if (t.length > 100) res = { text: t, source: "OpenAlex", at: Date.now() }; } catch (e) {}
+  }
+  if (!res.text && doi){
+    try { const r = await fetch("https://api.crossref.org/works/" + encodeURIComponent(doi).replace(/%2F/gi, "/")); if (r.ok){ const m = (await r.json()).message || {}; const t = stripHtml((m.abstract || "").replace(/<\/?jats:[^>]*>/g, " ")).replace(/^\s*abstract\s*/i, "").replace(/\s+/g, " ").trim(); if (t.length > 100) res = { text: t, source: "Crossref", at: Date.now() }; } } catch (e) {}
+  }
+  if (!res.text && doi){
+    try { const r = await fetch("https://api.semanticscholar.org/graph/v1/paper/DOI:" + encodeURI(doi) + "?fields=abstract"); if (r.ok){ const j = await r.json(); if (j.abstract && j.abstract.length > 100) res = { text: j.abstract.trim(), source: "Semantic Scholar", at: Date.now() }; } } catch (e) {}
+  }
+  ABSX.set(d.id, res);
+  DB.set("absx:" + d.id, res).catch(() => {});
+  return res;
+}
+function foundAbstractSection(d){
+  const box = el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "hint", text: "Not in Mendeley. Looking for one…" }));
+  const show = r => {
+    if (!box.isConnected && sheetId !== d.id) return;
+    if (!r.text){ setKids(box, el("h3", { text: "Abstract" }), el("p", { class: "hint", text: "No abstract in Mendeley, and none could be found" + (cleanDoi(d.identifiers && d.identifiers.doi) ? "." : ". Adding a DOI with Update via DOI may help.") })); return; }
+    const save = el("button", { class: "btn line small", text: "Save to Mendeley" });
+    save.addEventListener("click", () => { edit(d.id, { abstract: r.text }); toast("Abstract saved to Mendeley."); });
+    setKids(box, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: r.text }),
+      el("p", { class: "hint", text: "Found in " + r.source + ", as Mendeley doesn’t have one. Saving it makes it searchable and available everywhere." }),
+      el("div", { class: "actions", style: "margin-top:6px" }, save));
+  };
+  if (ABSX.has(d.id)) setTimeout(() => show(ABSX.get(d.id)), 0);
+  else findAbstract(d).then(show).catch(() => show({ text: "" }));
+  return box;
 }
 
 /* ================= Export for Claude ================= */
