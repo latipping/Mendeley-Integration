@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
 <style>
 @font-face{font-family:"OpenDyslexic";font-style:normal;font-weight:400;font-display:swap;src:url("https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.3.0/files/opendyslexic-latin-400-normal.woff2") format("woff2")}
 @font-face{font-family:"OpenDyslexic";font-style:normal;font-weight:700;font-display:swap;src:url("https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.3.0/files/opendyslexic-latin-700-normal.woff2") format("woff2")}
@@ -131,6 +132,28 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 .impl-body{margin:6px 0;line-height:1.55}
 .impl-ev{margin:6px 0 0;padding-left:1.2rem;font-size:.92rem}
 .impl-ev li{margin-bottom:4px}
+.kg-box{position:relative;width:100%;height:min(62vh,640px);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;touch-action:none}
+.kg{display:block;font-family:var(--sans)}
+.kg-link{stroke:var(--muted);stroke-opacity:.45;stroke-width:1}
+.kg-link.sim{stroke:var(--accent);stroke-opacity:.5}
+.kg-link.rq{stroke:var(--ink);stroke-dasharray:3 3;stroke-opacity:.6}
+.kg-link.strong{stroke-width:2.2;stroke-opacity:.8}
+.kg-node path{stroke:var(--surface);stroke-width:1.5;cursor:pointer}
+.kg-node.paper path{fill:var(--accent)}
+.kg-node.paper.centre path{fill:var(--ink);stroke:var(--accent);stroke-width:3}
+.kg-node.tag path,.kg-node.folder path{fill:var(--star)}
+.kg-node.author path{fill:var(--muted)}
+.kg-node.rq path{fill:var(--danger)}
+.kg-node.topic path{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+.kg-node.sel path{stroke:var(--ink);stroke-width:3.5}
+.kg-label{font-size:10px;fill:var(--ink);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.kg-node.topic .kg-label{font-size:11px;font-weight:600}
+.kg-count{font-size:11px;font-weight:700;fill:var(--ink);text-anchor:middle;pointer-events:none}
+.kg .kg-label.minor{display:none}
+.kg.zoomed .kg-label.minor{display:block}
+.kg-info{margin-top:10px}
+.kg-head{font-family:var(--serif);font-weight:600;font-size:1.02rem;margin:0 0 4px}
+.kg-legend{font-size:.8rem}
 .ask-p{font-size:1.02rem;line-height:1.6;margin:0 0 1em}
 .cite{border:0;background:var(--accent-soft);color:var(--ink);border-radius:6px;padding:1px 6px;font-size:.88em;font-weight:600;cursor:pointer}
 .src-title{border:0;background:none;padding:0;text-align:left;font-family:var(--serif);font-weight:600;font-size:1rem;color:var(--accent);cursor:pointer}
@@ -707,6 +730,7 @@ function buildLibraryShell(app){
       el("button", { class: "btn quiet small", text: "Gemini settings", onclick: () => { sheetId = null; openGeminiSettings(null); } }),
       el("button", { class: "btn quiet small", text: "Backup and restore", onclick: openBackup }),
       el("button", { class: "btn quiet small", text: "Research questions", onclick: openRqOverview }),
+      el("button", { class: "btn quiet small", text: "Knowledge graph", onclick: () => openGraph("topics") }),
       el("button", { class: "btn quiet small", text: "E-book of this list", onclick: () => {
         const docs = visible(); if (!docs.length){ toast("The list is empty."); return; }
         const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
@@ -850,7 +874,8 @@ function fillSheet(){
       el("button", { class: "btn line", text: "Update from DOI or ISBN", onclick: () => openLookup(d.id) }),
       d.file_attached ? el("button", { class: "btn line", text: "E-book", onclick: () => openEbook([d], d.title || "Paper") }) : null,
       d.file_attached || d.abstract ? el("button", { class: "btn line", text: "Quiz me", onclick: () => openQuiz(d.id) }) : null,
-      d.file_attached || d.abstract ? el("button", { class: "btn line", text: "My research", onclick: () => openImplications(d.id) }) : null
+      d.file_attached || d.abstract ? el("button", { class: "btn line", text: "My research", onclick: () => openImplications(d.id) }) : null,
+      el("button", { class: "btn line", text: "Connections", onclick: () => openGraph("around", d.id) })
     ),
     doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
     !doi && web ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: web, target: "_blank", rel: "noopener noreferrer", text: web })) : null,
@@ -1158,7 +1183,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 21" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 22" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3424,6 +3449,252 @@ async function openRqList(rqId, level, role){
       el("button", { class: "btn", text: "Copy list", onclick: copy }),
       el("button", { class: "btn line", text: "E-book of these", onclick: () => openEbook(rows.map(x => x.d), q.id + (level === "high" ? " high relevance" : " relevant papers")) })) :
       el("p", { text: "No analysed papers rate " + (level === "high" ? "highly" : "high or medium") + " for this question yet. Analyse more papers from the overview." }));
+}
+
+/* ================= Knowledge graph (on-device only, no Gemini calls) ================= */
+const G = { tfidf: null, embs: null, clusters: null, mode: "topics", centre: null, sel: null };
+const termStop = new Set(Array.from(STOP).concat("paper papers study studies research approach based using used results result show shows shown also however within present presents provide provides proposed propose this these those article analysis new different two one three first second".split(" ")));
+function docTerms(d){
+  const toks = s => norm(s).split(" ").filter(w => w.length > 3 && !termStop.has(w) && !/^\d+$/.test(w));
+  const t = toks(d.title), a = toks(d.abstract), out = new Map();
+  const add = (k, w) => out.set(k, (out.get(k) || 0) + w);
+  t.forEach(w => add(w, 2)); a.forEach(w => add(w, 1));
+  [t, a].forEach(arr => { for (let i = 0; i + 1 < arr.length; i++) add(arr[i] + " " + arr[i + 1], arr === t ? 2 : 1); });
+  [].concat(d.tags || [], d.keywords || []).forEach(tag => { const k = norm(tag); if (k) add(k, 3); });
+  return out;
+}
+function buildTfidf(){
+  if (G.tfidf && G.tfidf.n === S.lib.size) return G.tfidf;
+  const df = new Map(), raw = new Map();
+  S.lib.forEach(d => { const m = docTerms(d); raw.set(d.id, m); m.forEach((v, k) => df.set(k, (df.get(k) || 0) + 1)); });
+  const N = S.lib.size || 1, vecs = new Map();
+  raw.forEach((m, id) => {
+    const v = new Map(); let s = 0;
+    m.forEach((tf, k) => { const dfk = df.get(k); if (dfk < 2) return; const w = (1 + Math.log(tf)) * Math.log((N + 1) / dfk); v.set(k, w); s += w * w; });
+    s = Math.sqrt(s) || 1; v.forEach((w, k) => v.set(k, w / s)); vecs.set(id, v);
+  });
+  G.tfidf = { n: S.lib.size, df: df, N: N, vecs: vecs };
+  return G.tfidf;
+}
+function sparseCos(a, b){ if (!a || !b) return 0; if (a.size > b.size) [a, b] = [b, a]; let s = 0; a.forEach((w, k) => { const x = b.get(k); if (x) s += w * x; }); return s; }
+async function loadEmbs(){
+  const list = await kvPrefix("emb:").catch(() => []);
+  G.embs = new Map(list.filter(e => S.lib.has(e.id)).map(e => [e.id, e.v]));
+  return G.embs;
+}
+function sim(a, b){
+  const ea = G.embs && G.embs.get(a), eb = G.embs && G.embs.get(b);
+  if (ea && eb) return vdot(ea, eb);
+  const t = buildTfidf(); return 0.55 + 0.4 * sparseCos(t.vecs.get(a), t.vecs.get(b));
+}
+function nearest(id, pool, k){ return pool.filter(x => x !== id).map(x => ({ id: x, s: sim(id, x) })).sort((a, b) => b.s - a.s).slice(0, k); }
+function labelFor(ids){
+  const t = buildTfidf(); const cf = new Map();
+  ids.forEach(id => { (t.vecs.get(id) || new Map()).forEach((w, k) => cf.set(k, (cf.get(k) || 0) + 1)); });
+  const n = ids.length || 1;
+  const scored = Array.from(cf.entries()).filter(([k, c]) => c >= Math.max(2, n * 0.08))
+    .map(([k, c]) => [k, (c / n) * Math.log((t.N + 1) / (t.df.get(k) || 1)) * (k.includes(" ") ? 1.3 : 1)]).sort((a, b) => b[1] - a[1]);
+  const out = [];
+  const used = new Set();
+  for (const [k] of scored){ const ws = k.split(" "); if (ws.some(x => used.has(x))) continue; out.push(k); ws.forEach(x => used.add(x)); if (out.length === 3) break; }
+  return out.length ? out.join(", ") : "mixed topics";
+}
+async function topicClusters(onStatus){
+  const embs = await loadEmbs();
+  const ids = Array.from(embs.keys());
+  if (ids.length < 20) return null;
+  const meta = await DB.get("embmeta").catch(() => null);
+  const sig = ids.length + ":" + strHash(ids.slice().sort().join(",")) + ":" + ((meta && meta.at) || 0);
+  const cached = await DB.get("graphtopics").catch(() => null);
+  if (cached && cached.sig === sig){ G.clusters = cached; return cached; }
+  onStatus("Grouping " + ids.length + " papers into topics…");
+  await new Promise(r => setTimeout(r, 30));
+  const D = 128, X = ids.map(id => vnorm(embs.get(id).slice(0, D)));
+  const k = Math.max(4, Math.min(36, Math.round(Math.sqrt(ids.length / 3))));
+  const C = [X[Math.floor(Math.random() * X.length)]];
+  while (C.length < k){
+    const dist = X.map(x => { let best = -1; C.forEach(c => { const s = vdot(x, c); if (s > best) best = s; }); return 1 - best; });
+    const tot = dist.reduce((a, b) => a + b, 0); let r = Math.random() * tot, i = 0;
+    while (i < dist.length - 1 && (r -= dist[i]) > 0) i++;
+    C.push(X[i]);
+  }
+  let assign = new Array(X.length).fill(0);
+  for (let it = 0; it < 14; it++){
+    let moved = 0;
+    X.forEach((x, i) => { let b = 0, bs = -2; for (let c = 0; c < C.length; c++){ const s = vdot(x, C[c]); if (s > bs){ bs = s; b = c; } } if (assign[i] !== b){ assign[i] = b; moved++; } });
+    const sums = C.map(() => new Float32Array(D)), cnt = C.map(() => 0);
+    X.forEach((x, i) => { const s = sums[assign[i]]; for (let j = 0; j < D; j++) s[j] += x[j]; cnt[assign[i]]++; });
+    for (let c = 0; c < C.length; c++) C[c] = cnt[c] ? vnorm(sums[c]) : X[Math.floor(Math.random() * X.length)];
+    if (!moved && it > 2) break;
+  }
+  const groups = C.map(() => []); assign.forEach((c, i) => groups[c].push(ids[i]));
+  onStatus("Naming the topics…");
+  const topics = groups.map((g, c) => ({ c: c, ids: g, label: labelFor(g), centroid: Array.from(C[c]) })).filter(t => t.ids.length);
+  const seenLabels = new Map(); topics.forEach(t => { const n = (seenLabels.get(t.label) || 0) + 1; seenLabels.set(t.label, n); if (n > 1) t.label += " (" + n + ")"; });
+  const res = { sig: sig, topics: topics };
+  await DB.set("graphtopics", res).catch(() => {});
+  G.clusters = res; return res;
+}
+async function rqLinks(){
+  const out = new Map();
+  (await kvEntries("impl:").catch(() => [])).forEach(([k, v]) => { const id = k.slice(5); if (!v || !v.rqs) return; v.rqs.forEach(r => { if (r.relevance === "high" || r.relevance === "medium"){ if (!out.has(id)) out.set(id, []); out.get(id).push({ rq: r.id, level: r.relevance }); } }); });
+  return out;
+}
+function sharedNodes(paperIds, nodes, links, opts){
+  const inView = new Set(paperIds);
+  const tagMap = new Map(), authMap = new Map(), folderMap = new Map();
+  paperIds.forEach(id => {
+    const d = S.lib.get(id); if (!d) return;
+    (d.tags || []).forEach(t => { const k = t.trim(); if (!k) return; if (!tagMap.has(k)) tagMap.set(k, []); tagMap.get(k).push(id); });
+    (d.authors || []).forEach(a => { const k = [a.first_name, a.last_name].filter(Boolean).join(" ").trim(); if (!k) return; if (!authMap.has(k)) authMap.set(k, []); authMap.get(k).push(id); });
+  });
+  S.folders.forEach(f => { const ids = (S.members[f.id] || []).filter(id => inView.has(id)); if (ids.length >= opts.minShared) folderMap.set(f, ids); });
+  const pick = (map, max) => Array.from(map.entries()).filter(([, ids]) => ids.length >= opts.minShared).sort((a, b) => b[1].length - a[1].length).slice(0, max);
+  pick(tagMap, opts.maxTags).forEach(([t, ids]) => { const nid = "tag:" + t; nodes.push({ id: nid, type: "tag", label: t, n: ids.length }); ids.forEach(p => links.push({ source: p, target: nid, kind: "tag" })); });
+  pick(authMap, opts.maxAuthors).forEach(([a, ids]) => { const nid = "author:" + a; nodes.push({ id: nid, type: "author", label: a, n: ids.length }); ids.forEach(p => links.push({ source: p, target: nid, kind: "author" })); });
+  Array.from(folderMap.entries()).slice(0, opts.maxFolders).forEach(([f, ids]) => { const nid = "folder:" + f.id; nodes.push({ id: nid, type: "folder", label: f.name, n: ids.length, fid: f.id }); ids.forEach(p => links.push({ source: p, target: nid, kind: "folder" })); });
+  if (opts.rq){
+    const rqs = new Map();
+    paperIds.forEach(id => (opts.rq.get(id) || []).forEach(x => { if (!rqs.has(x.rq)) rqs.set(x.rq, []); rqs.get(x.rq).push({ id: id, level: x.level }); }));
+    rqs.forEach((list, rq) => { const nid = "rq:" + rq; nodes.push({ id: nid, type: "rq", label: rq, n: list.length }); list.forEach(x => links.push({ source: x.id, target: nid, kind: "rq", strong: x.level === "high" })); });
+  }
+}
+function paperNode(id, extra){ const d = S.lib.get(id); return Object.assign({ id: id, type: "paper", label: shortCite(d), title: d.title || "Untitled" }, extra || {}); }
+async function graphAround(id){
+  await loadEmbs();
+  const pool = Array.from(S.lib.keys());
+  const nb = nearest(id, pool, 12);
+  const ids = [id].concat(nb.map(x => x.id));
+  const nodes = ids.map(x => paperNode(x, x === id ? { centre: true } : {})), links = [];
+  nb.forEach(x => links.push({ source: id, target: x.id, kind: "sim", w: x.s }));
+  nb.forEach(x => nearest(x.id, ids, 2).forEach(y => { if (y.id !== id && x.id < y.id) links.push({ source: x.id, target: y.id, kind: "sim", w: y.s }); }));
+  sharedNodes(ids, nodes, links, { minShared: 2, maxTags: 12, maxAuthors: 8, maxFolders: 6, rq: await rqLinks() });
+  return { nodes: nodes, links: links, note: G.embs.has(id) ? "Linked by meaning, using your index." : "This paper isn’t indexed yet, so its links use shared words and tags." };
+}
+async function graphList(ids, title){
+  await loadEmbs();
+  ids = ids.slice(0, 150);
+  const nodes = ids.map(x => paperNode(x)), links = [], seen = new Set();
+  ids.forEach(x => nearest(x, ids, 2).forEach(y => { const k = x < y.id ? x + "|" + y.id : y.id + "|" + x; if (!seen.has(k)){ seen.add(k); links.push({ source: x, target: y.id, kind: "sim", w: y.s }); } }));
+  sharedNodes(ids, nodes, links, { minShared: Math.max(2, Math.round(ids.length / 40)), maxTags: 15, maxAuthors: 8, maxFolders: 8, rq: await rqLinks() });
+  return { nodes: nodes, links: links, note: title };
+}
+async function graphTopics(onStatus){
+  const res = await topicClusters(onStatus);
+  if (!res) return null;
+  const nodes = res.topics.map(t => ({ id: "topic:" + t.c, type: "topic", label: t.label, n: t.ids.length, ids: t.ids, centroid: t.centroid }));
+  const links = [];
+  nodes.forEach(a => { nodes.filter(b => b !== a).map(b => ({ b: b, s: vdot(a.centroid, b.centroid) })).sort((x, y) => y.s - x.s).slice(0, 2).forEach(x => { if (a.id < x.b.id || !links.some(l => l.source === x.b.id && l.target === a.id)) links.push({ source: a.id, target: x.b.id, kind: "sim", w: x.s }); }); });
+  const rq = await rqLinks(), rqCount = new Map();
+  nodes.forEach(t => t.ids.forEach(id => (rq.get(id) || []).forEach(x => { if (x.level !== "high") return; const k = t.id + "|" + x.rq; rqCount.set(k, (rqCount.get(k) || 0) + 1); })));
+  const rqs = new Set(); rqCount.forEach((c, k) => { const [tid, r] = k.split("|"); rqs.add(r); links.push({ source: tid, target: "rq:" + r, kind: "rq", strong: c >= 3 }); });
+  rqs.forEach(r => nodes.push({ id: "rq:" + r, type: "rq", label: r }));
+  return { nodes: nodes, links: links, note: res.topics.length + " topics from " + res.topics.reduce((a, t) => a + t.ids.length, 0) + " indexed papers. Bigger circles hold more papers." };
+}
+function nodeSize(n){ return n.type === "topic" ? 14 + Math.sqrt(n.n) * 4 : n.type === "paper" ? (n.centre ? 11 : 7) : n.type === "rq" ? 11 : 6 + Math.min(6, Math.sqrt(n.n || 1) * 1.5); }
+function drawGraph(box, data, onTap){
+  const d3 = window.d3;
+  const W = box.clientWidth || 360, H = box.clientHeight || 480;
+  const nodes = data.nodes.map(n => Object.assign({}, n)), ids = new Set(nodes.map(n => n.id));
+  const links = data.links.filter(l => ids.has(l.source) && ids.has(l.target)).map(l => Object.assign({}, l));
+  const sim2 = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(n => n.id).distance(l => l.kind === "sim" ? 70 - 40 * Math.max(0, Math.min(1, ((l.w || 0.6) - 0.5) * 2)) : 55).strength(l => l.kind === "sim" ? 0.5 : 0.25))
+    .force("charge", d3.forceManyBody().strength(n => n.type === "topic" ? -260 : -90))
+    .force("collide", d3.forceCollide(n => nodeSize(n) + 4))
+    .force("center", d3.forceCenter(0, 0)).stop();
+  for (let i = 0; i < 320; i++) sim2.tick();
+  const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", [-W / 2, -H / 2, W, H]).attr("class", "kg");
+  const g = svg.append("g");
+  g.append("g").selectAll("line").data(links).join("line").attr("class", l => "kg-link " + l.kind + (l.strong ? " strong" : ""))
+    .attr("x1", l => l.source.x).attr("y1", l => l.source.y).attr("x2", l => l.target.x).attr("y2", l => l.target.y);
+  const shape = n => ({ paper: d3.symbolCircle, tag: d3.symbolSquare, author: d3.symbolDiamond, folder: d3.symbolSquare, rq: d3.symbolTriangle, topic: d3.symbolCircle }[n.type]);
+  const ng = g.append("g").selectAll("g").data(nodes).join("g").attr("class", n => "kg-node " + n.type + (n.centre ? " centre" : "")).attr("transform", n => "translate(" + n.x + "," + n.y + ")")
+    .on("click", (ev, n) => { ev.stopPropagation(); svg.selectAll(".kg-node").classed("sel", x => x === n); onTap(n); });
+  ng.append("path").attr("d", n => d3.symbol().type(shape(n)).size(Math.PI * nodeSize(n) * nodeSize(n))());
+  ng.filter(n => n.type === "topic").append("text").attr("class", "kg-count").attr("dy", "0.35em").text(n => n.n);
+  ng.append("text").attr("class", n => "kg-label" + (n.type === "paper" && !n.centre ? " minor" : "")).attr("y", n => nodeSize(n) + 11).text(n => n.label.length > 34 ? n.label.slice(0, 32) + "…" : n.label);
+  const zoom = d3.zoom().extent([[-W / 2, -H / 2], [W / 2, H / 2]]).scaleExtent([0.3, 6]).on("zoom", ev => { g.attr("transform", ev.transform); svg.classed("zoomed", ev.transform.k > 1.4); });
+  svg.call(zoom).on("dblclick.zoom", null);
+  const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
+  const bw = Math.max(...xs) - Math.min(...xs) + 120, bh = Math.max(...ys) - Math.min(...ys) + 80;
+  const k = Math.min(1.4, Math.min(W / bw, H / bh));
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  svg.call(zoom.transform, d3.zoomIdentity.scale(k).translate(-cx, -cy));
+  svg.on("click", () => { svg.selectAll(".kg-node").classed("sel", false); onTap(null); });
+}
+async function openGraph(mode, centreId){
+  if (!window.d3){ toast("The graph needs a connection the first time, to load its drawing tools."); return; }
+  sheetId = null; sheetMode = "graph"; randomPick = false;
+  G.mode = mode || G.mode || "topics"; if (centreId) G.centre = centreId;
+  $("#sheetRight").replaceChildren();
+  const box = el("div", { class: "kg-box" });
+  const info = el("div", { class: "kg-info", "aria-live": "polite" });
+  const note = el("p", { class: "hint", style: "margin:6px 0" });
+  const chip = (label, m) => el("button", { class: "chip", "aria-pressed": String(G.mode === m), text: label, onclick: () => openGraph(m) });
+  const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
+  quizBody(
+    el("h2", { text: "Knowledge graph" }),
+    el("div", { class: "filters" }, chip("Topics", "topics"), chip("Around a paper", "around"), chip("Current list", "list")),
+    note, box,
+    el("p", { class: "hint kg-legend" }, "Key: ● paper, ■ tag or folder, ◆ author, ▲ research question, large circle: topic. Pinch to zoom, drag to move, tap for details."),
+    info);
+  $("#sheet").classList.add("open");
+  const showInfo = n => {
+    if (!n){ info.replaceChildren(); return; }
+    const acts = [];
+    let head = n.label, body = "";
+    if (n.type === "paper"){ const d = S.lib.get(n.id); head = d.title || "Untitled"; body = shortCite(d) + (d.source ? ". " + d.source : "");
+      acts.push(el("button", { class: "btn small", text: "Details", onclick: () => openSheet(n.id) }));
+      if (d.file_attached) acts.push(el("button", { class: "btn line small", text: "Read", onclick: () => openReaderAt(n.id, 0) }));
+      if (!n.centre) acts.push(el("button", { class: "btn line small", text: "Centre here", onclick: () => openGraph("around", n.id) })); }
+    else if (n.type === "topic"){ body = n.n + " papers. Closest to the centre of this topic:";
+      const cen = new Float32Array(n.centroid);
+      const top = n.ids.map(id => ({ id: id, s: G.embs.get(id) ? vdot(vnorm(G.embs.get(id).slice(0, 128)), cen) : 0 })).sort((a, b) => b.s - a.s).slice(0, 6);
+      info.replaceChildren(el("p", { class: "kg-head", text: "Topic: " + n.label }), el("p", { class: "hint", text: body }),
+        el("ul", { class: "impl-ev" }, ...top.map(x => el("li", {}, el("button", { class: "src-title", style: "font-size:.92rem", onclick: () => openGraph("around", x.id) }, (S.lib.get(x.id).title || "Untitled") + " (" + shortCite(S.lib.get(x.id)) + ")")))),
+        el("div", { class: "actions" }, el("button", { class: "btn small", text: "Show this topic as a graph", onclick: async () => { G.mode = "topicview"; renderData(await graphList(n.ids, "Topic: " + n.label + ". " + Math.min(150, n.ids.length) + " of " + n.ids.length + " papers.")); } })));
+      return; }
+    else if (n.type === "tag"){ body = "Tag on " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Show in library", onclick: () => { S.view.tag = n.label; S.view.shown = 150; saveView(); closeSheet(); } })); }
+    else if (n.type === "author"){ body = "Author of " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Search library", onclick: () => { closeSheet(); const si = $("#search"); if (si){ si.value = n.label.split(" ").pop(); si.dispatchEvent(new Event("input")); } } })); }
+    else if (n.type === "folder"){ body = "Folder holding " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Show in library", onclick: () => { S.view.folder = n.fid; saveView(); closeSheet(); } })); }
+    else if (n.type === "rq"){ const q = RESEARCH_QUESTIONS.find(x => x.id === n.label); body = q ? q.text : ""; acts.push(el("button", { class: "btn small", text: "Papers for " + n.label, onclick: () => openRqList(n.label, "high") })); }
+    info.replaceChildren(el("p", { class: "kg-head", text: head }), body ? el("p", { class: "hint", text: body }) : "", acts.length ? el("div", { class: "actions" }, ...acts) : "");
+  };
+  const renderData = data => {
+    box.replaceChildren(); info.replaceChildren();
+    if (!data){ return; }
+    note.textContent = data.note || "";
+    if (!data.nodes.length){ box.append(el("p", { class: "hint", style: "padding:20px", text: "Nothing to show here yet." })); return; }
+    requestAnimationFrame(() => drawGraph(box, data, showInfo));
+  };
+  try {
+    if (G.mode === "topics"){
+      note.textContent = "Working out topics…";
+      const data = await graphTopics(t => note.textContent = t);
+      if (!data){ note.textContent = ""; box.append(el("div", { style: "padding:16px" }, el("p", { text: "Topics need your library index (from Ask my library), which isn’t built yet or covers fewer than 20 papers. Building it is the only step that uses Gemini; the graph itself never does." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Show the current list instead", onclick: () => openGraph("list") })))); return; }
+      renderData(data);
+    } else if (G.mode === "around"){
+      let id = G.centre && S.lib.has(G.centre) ? G.centre : null;
+      if (!id){ const pool = visible(); id = pool.length ? pool[0].id : null; }
+      if (!id){ note.textContent = "No papers to show."; return; }
+      G.centre = id;
+      const picker = el("input", { type: "search", placeholder: "Find a paper to centre on", "aria-label": "Find a paper", autocomplete: "off", style: "width:100%;margin:4px 0;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:16px" });
+      const results = el("div", {});
+      picker.addEventListener("input", () => {
+        const w = norm(picker.value).split(" ").filter(x => x.length > 1);
+        if (!w.length){ results.replaceChildren(); return; }
+        const hits = Array.from(S.lib.values()).filter(d => { const h = norm(d.title + " " + fullAuthors(d.authors)); return w.every(x => h.includes(x)); }).slice(0, 8);
+        results.replaceChildren(...hits.map(d => el("button", { class: "src-title", style: "display:block;padding:6px 0;font-size:.92rem", onclick: () => openGraph("around", d.id) }, (d.title || "Untitled") + " (" + shortCite(d) + ")")));
+      });
+      note.before(picker, results);
+      const data = await graphAround(id);
+      data.note = "Centred on “" + (S.lib.get(id).title || "Untitled") + "”. " + data.note;
+      renderData(data);
+    } else {
+      const list = visible();
+      renderData(await graphList(list.map(d => d.id), "The current library list" + (f ? " (folder “" + f.name + "”)" : "") + (list.length > 150 ? ": first 150 of " + list.length + " papers." : ": " + list.length + " papers.") + (G.embs && G.embs.size ? "" : " Links use shared words and tags until your library is indexed.")));
+    }
+  } catch (e) { note.textContent = "Couldn’t draw the graph: " + e.message; }
 }
 
 /* ================= Export for Claude ================= */
