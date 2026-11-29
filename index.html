@@ -1234,7 +1234,7 @@ function buildSettings(){
     kokoroPossible() ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Check" }), (() => {
       const out = el("div", { class: "hint", style: "flex-basis:100%;font-size:.82rem;line-height:1.5", "aria-live": "polite" });
       const b = el("button", { class: "rd-opt", text: "Test natural voice" });
-      b.addEventListener("click", async () => { b.disabled = true; b.textContent = "Testing… (the first time downloads about 90 MB)"; await kkSelfTest(out); b.disabled = false; b.textContent = "Test natural voice"; });
+      b.addEventListener("click", async () => { kUnlock(); b.disabled = true; b.textContent = "Testing… (the first time downloads about 90 MB)"; await kkSelfTest(out); b.disabled = false; b.textContent = "Test natural voice"; });
       return el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;flex:1" }, b, out);
     })()) : null,
     useKokoro() ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Saved audio" }), (() => {
@@ -1253,7 +1253,7 @@ function buildSettings(){
     synth || useKokoro() ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (useKokoro()){ if (KA.audio) KA.audio.playbackRate = r; updatePlayer(); } else if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth && !useKokoro() ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 27" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 28" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -2071,7 +2071,13 @@ async function kkSelfTest(out){
     const secs = (Date.now() - t1) / 1000, audioSecs = r.pcm.length / r.sr;
     line("Made " + audioSecs.toFixed(1) + " s of speech in " + secs.toFixed(1) + " s" + (secs > audioSecs ? ", which is slower than real time, so playback may pause between sentences." : ", fast enough to keep up."));
     const a = kAudioEl(); a.dataset.idx = "-2"; a.src = URL.createObjectURL(wavBlob(f32ToI16(r.pcm), r.sr));
-    try { await a.play(); line("Playing the test sentence now."); } catch (e) { line("Couldn’t play audio: " + e.message); }
+    try { await a.play(); line("Playing the test sentence now. Playback works."); }
+    catch (e) {
+      line("The phone blocked playing straight away (" + (e.name || "error") + "). Tap below to check it plays from a tap, which is how Listen now starts.");
+      const pb = el("button", { class: "rd-opt", text: "▶ Play test sentence" });
+      pb.addEventListener("click", () => { const p = a.play(); if (p && p.then) p.then(() => { pb.textContent = "Played. Listen will work."; }).catch(err => { pb.textContent = "Still blocked: " + (err.message || err.name); }); });
+      out.append(pb);
+    }
   } catch (e) { line("Failed: " + e.message); }
   if (KK_LOG.length){ out.append(el("div", { style: "margin-top:6px;opacity:.8", text: "Details:" })); KK_LOG.forEach(t => line(t)); }
 }
@@ -2101,9 +2107,31 @@ function kAudioEl(){
   }
   return KA.audio;
 }
+let SILENT_URL = null, AUD_CTX = null;
 function kUnlock(){
   const a = kAudioEl();
-  try { a.src = URL.createObjectURL(wavBlob(new Int16Array(2400), 24000)); a.dataset.idx = "-1"; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  try {
+    if (!AUD_CTX && (window.AudioContext || window.webkitAudioContext)){ AUD_CTX = new (window.AudioContext || window.webkitAudioContext)(); }
+    if (AUD_CTX && AUD_CTX.state !== "running"){ const p0 = AUD_CTX.resume(); if (p0 && p0.catch) p0.catch(() => {}); }
+  } catch (e) {}
+  if (KA.unlocked) return;
+  try {
+    if (!SILENT_URL) SILENT_URL = URL.createObjectURL(wavBlob(new Int16Array(4800), 24000));
+    a.src = SILENT_URL; a.dataset.idx = "-1";
+    const p = a.play();
+    if (p && p.then) p.then(() => { KA.unlocked = true; }).catch(() => {});
+  } catch (e) {}
+}
+// Called straight from a tap: plays whatever is already loaded, which iPhone always allows.
+function kPlayFromTap(){
+  kUnlock();
+  const a = kAudioEl();
+  if (+a.dataset.idx === TTS.idx && a.src && a.src !== SILENT_URL){
+    TTS.playing = true; KA.needTap = false; kkStatus(""); updatePlayer(); wakeOn(); kMediaSetup();
+    const p = a.play(); if (p && p.then) p.then(() => { KA.unlocked = true; kMediaState(); kProduce(); }).catch(err => { TTS.playing = false; KA.needTap = true; kkStatus("Tap ▶ to start listening."); updatePlayer(); });
+    return;
+  }
+  ttsSpeak(TTS.idx);
 }
 async function kSegment(i){
   if (KA.segs.has(i)) return KA.segs.get(i);
@@ -2175,7 +2203,8 @@ async function kSpeak(i){
   if (!seg){ kSpeak(i + 1); return; }
   kkStatus("");
   a.dataset.idx = String(i); a.src = seg.url; a.playbackRate = RS.rate || 1;
-  try { await a.play(); } catch (e) { TTS.playing = false; updatePlayer(); kkStatus("Tap play to start."); }
+  try { await a.play(); KA.unlocked = true; KA.needTap = false; }
+  catch (e) { TTS.playing = false; KA.needTap = true; updatePlayer(); kkStatus("Tap ▶ to start listening."); kProduce(); return; }
   kMediaState();
   kProduce();
 }
@@ -2258,9 +2287,9 @@ function updatePlayer(){
   const b = (label, html, fn, cls) => { const x = el("button", { class: "pl-b" + (cls ? " " + cls : ""), "aria-label": label }); x.innerHTML = html; x.addEventListener("click", fn); return x; };
   const pos = TTS.queue.length ? Math.round((TTS.idx / TTS.queue.length) * 100) : 0;
   p.replaceChildren(
-    b("Previous sentence", ICON.back, () => ttsSpeak(Math.max(0, TTS.idx - 1))),
-    TTS.playing ? b("Pause", ICON.pause, ttsPause, "main") : b("Play", ICON.play, () => ttsSpeak(TTS.idx), "main"),
-    b("Next sentence", ICON.next, () => ttsSpeak(Math.min(TTS.queue.length - 1, TTS.idx + 1))),
+    b("Previous sentence", ICON.back, () => { if (useKokoro()) kUnlock(); ttsSpeak(Math.max(0, TTS.idx - 1)); }),
+    TTS.playing ? b("Pause", ICON.pause, ttsPause, "main") : b("Play", ICON.play, () => { if (useKokoro()) kPlayFromTap(); else ttsSpeak(TTS.idx); }, "main"),
+    b("Next sentence", ICON.next, () => { if (useKokoro()) kUnlock(); ttsSpeak(Math.min(TTS.queue.length - 1, TTS.idx + 1)); }),
     el("button", { class: "pl-rate", "aria-label": "Reading speed", text: (RS.rate || 1) + "×", onclick: () => {
       const i = RATES.indexOf(RS.rate || 1); RS.rate = RATES[(i + 1) % RATES.length]; lsSet("mfe-reader", RS);
       if (useKokoro()){ if (KA.audio) KA.audio.playbackRate = RS.rate; updatePlayer(); }
