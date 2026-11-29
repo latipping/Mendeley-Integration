@@ -1231,6 +1231,12 @@ function buildSettings(){
     useKokoro() && "gpu" in navigator ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed-up" }),
       opt("Standard", !RS.kokoroFast, () => { RS.kokoroFast = false; }),
       opt("Faster (bigger download)", !!RS.kokoroFast, () => { RS.kokoroFast = true; })) : null,
+    kokoroPossible() ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Check" }), (() => {
+      const out = el("div", { class: "hint", style: "flex-basis:100%;font-size:.82rem;line-height:1.5", "aria-live": "polite" });
+      const b = el("button", { class: "rd-opt", text: "Test natural voice" });
+      b.addEventListener("click", async () => { b.disabled = true; b.textContent = "Testing… (the first time downloads about 90 MB)"; await kkSelfTest(out); b.disabled = false; b.textContent = "Test natural voice"; });
+      return el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;flex:1" }, b, out);
+    })()) : null,
     useKokoro() ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Saved audio" }), (() => {
       const b = el("button", { class: "rd-opt", text: "Delete saved audio" });
       kSavedAudioSize().then(n => { if (b.isConnected) b.textContent = "Delete saved audio (" + n + " sentences)"; }).catch(() => {});
@@ -1247,7 +1253,7 @@ function buildSettings(){
     synth || useKokoro() ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (useKokoro()){ if (KA.audio) KA.audio.playbackRate = r; updatePlayer(); } else if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth && !useKokoro() ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 26" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 27" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -1977,61 +1983,97 @@ function useKokoro(){
   return isAppleMobile();
 }
 function kkStatus(t){ KK.status = t; const s = $("#rdPlayer .pl-status"); if (s) s.textContent = t; }
-function kkLoad(){
-  if (KK.ready) return Promise.resolve();
-  if (KK.loading) return KK.loading;
-  const fast = RS.kokoroFast && typeof navigator !== "undefined" && "gpu" in navigator;
-  KK.mode = fast ? { device: "webgpu", dtype: "fp16" } : { device: "wasm", dtype: "q8" };
-  KK.loading = new Promise((resolve, reject) => {
-    const src = 'import { KokoroTTS } from "' + KOKORO_URL + '";\n' +
-      'let tts = null;\n' +
-      'self.onmessage = async (e) => { const m = e.data;\n' +
+const KK_LOG = [];
+function kkLog(t){ KK_LOG.push(new Date().toLocaleTimeString("en-GB") + "  " + t); if (KK_LOG.length > 40) KK_LOG.shift(); }
+function kkProgress(files, m){
+  if (m.file && m.total) files[m.file] = [m.loaded || 0, m.total];
+  let L = 0, T = 0; Object.values(files).forEach(([x, y]) => { L += x; T += y; });
+  if (T > 5e6) kkStatus("Downloading the natural voice (one time only): " + Math.round(L / 1048576) + " of " + Math.round(T / 1048576) + " MB");
+}
+function kkLoadWorker(){
+  return new Promise((resolve, reject) => {
+    const src = 'self.onmessage = async (e) => { const m = e.data;\n' +
       '  try {\n' +
       '    if (m.type === "load"){\n' +
-      '      tts = await KokoroTTS.from_pretrained("' + KOKORO_MODEL + '", { dtype: m.dtype, device: m.device, progress_callback: (p) => self.postMessage({ type: "progress", status: p.status, file: p.file || "", loaded: p.loaded || 0, total: p.total || 0 }) });\n' +
+      '      const mod = await import("' + KOKORO_URL + '");\n' +
+      '      self.postMessage({ type: "log", text: "Voice library loaded in background" });\n' +
+      '      self.tts = await mod.KokoroTTS.from_pretrained("' + KOKORO_MODEL + '", { dtype: m.dtype, device: m.device, progress_callback: (p) => self.postMessage({ type: "progress", status: p.status, file: p.file || "", loaded: p.loaded || 0, total: p.total || 0 }) });\n' +
       '      self.postMessage({ type: "ready" });\n' +
       '    } else if (m.type === "gen"){\n' +
-      '      const a = await tts.generate(m.text, { voice: m.voice, speed: 1 });\n' +
+      '      const a = await self.tts.generate(m.text, { voice: m.voice, speed: 1 });\n' +
       '      const pcm = new Float32Array(a.audio);\n' +
       '      self.postMessage({ type: "audio", id: m.id, pcm: pcm, sr: a.sampling_rate }, [pcm.buffer]);\n' +
       '    }\n' +
       '  } catch (err) { self.postMessage({ type: "error", id: m.id, message: String((err && err.message) || err) }); }\n' +
       '};\n';
-    let w;
+    let w, settled = false, lastProgress = Date.now();
+    const done = (fn, v) => { if (!settled){ settled = true; clearInterval(timer); fn(v); } };
     try { w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })), { type: "module" }); }
-    catch (e) { reject(new Error("This browser can’t run the natural voice.")); return; }
-    KK.worker = w;
+    catch (e) { kkLog("Background worker couldn’t be created: " + e.message); reject(e); return; }
     const files = {};
+    const timer = setInterval(() => { if (!KK.ready && Date.now() - lastProgress > 45000) done(reject, new Error("The background voice stopped responding.")); }, 5000);
     w.onmessage = e => {
-      const m = e.data;
-      if (m.type === "progress"){
-        if (m.file && m.total){ files[m.file] = [m.loaded, m.total]; }
-        let L = 0, T = 0; Object.values(files).forEach(([a, b]) => { L += a; T += b; });
-        if (T > 5e6) kkStatus("Downloading the natural voice (one time only): " + Math.round(L / 1048576) + " of " + Math.round(T / 1048576) + " MB");
-        else if (m.status === "ready" || m.status === "done") kkStatus("Starting the natural voice…");
-      } else if (m.type === "ready"){ KK.ready = true; kkStatus(""); resolve(); }
+      const m = e.data; lastProgress = Date.now();
+      if (m.type === "log") kkLog(m.text);
+      else if (m.type === "progress") kkProgress(files, m);
+      else if (m.type === "ready"){ KK.worker = w; KK.gen = (text, voice) => new Promise((res, rej) => { const id = ++KK.seq; KK.waits.set(id, { resolve: res, reject: rej }); w.postMessage({ type: "gen", id: id, text: text, voice: voice }); }); done(resolve); }
       else if (m.type === "audio"){ const r = KK.waits.get(m.id); if (r){ KK.waits.delete(m.id); r.resolve(m); } }
       else if (m.type === "error"){
-        if (m.id === undefined || m.id === null){ reject(new Error(m.message)); return; }
+        if (m.id === undefined || m.id === null){ kkLog("Background voice error: " + m.message); w.terminate(); done(reject, new Error(m.message)); return; }
         const r = KK.waits.get(m.id); if (r){ KK.waits.delete(m.id); r.reject(new Error(m.message)); }
       }
     };
-    w.onerror = e => { reject(new Error((e && e.message) || "The natural voice couldn’t start.")); };
-    kkStatus("Getting the natural voice ready…");
+    w.onerror = e => { kkLog("Background worker failed: " + ((e && e.message) || "unknown error")); try { w.terminate(); } catch (x) {} done(reject, new Error((e && e.message) || "Background worker failed")); };
+    kkLog("Starting background voice (" + KK.mode.device + ", " + KK.mode.dtype + ")");
     w.postMessage({ type: "load", device: KK.mode.device, dtype: KK.mode.dtype });
-  }).catch(err => {
-    KK.loading = null;
-    if (KK.mode && KK.mode.device === "webgpu"){ RS.kokoroFast = false; lsSet("mfe-reader", RS); if (KK.worker) KK.worker.terminate(); KK.worker = null; return kkLoad(); }
-    KK.failed = true; if (KK.worker) KK.worker.terminate(); KK.worker = null;
-    throw err;
   });
+}
+async function kkLoadInPage(){
+  kkLog("Loading the voice in the page instead");
+  const mod = await import(KOKORO_URL);
+  kkLog("Voice library loaded in page");
+  const files = {};
+  const tts = await mod.KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: KK.mode.dtype, device: KK.mode.device, progress_callback: p => kkProgress(files, p) });
+  KK.gen = async (text, voice) => { const a = await tts.generate(text, { voice: voice, speed: 1 }); return { pcm: new Float32Array(a.audio), sr: a.sampling_rate }; };
+}
+function kkLoad(){
+  if (KK.ready) return Promise.resolve();
+  if (KK.loading) return KK.loading;
+  const fast = RS.kokoroFast && "gpu" in navigator;
+  KK.mode = fast ? { device: "webgpu", dtype: "fp16" } : { device: "wasm", dtype: "q8" };
+  kkStatus("Getting the natural voice ready…");
+  KK.loading = (async () => {
+    try { await kkLoadWorker(); kkLog("Background voice ready"); }
+    catch (e1) {
+      try { await kkLoadInPage(); kkLog("In-page voice ready"); }
+      catch (e2) {
+        kkLog("In-page voice failed: " + ((e2 && e2.message) || e2));
+        if (KK.mode.device === "webgpu"){ RS.kokoroFast = false; lsSet("mfe-reader", RS); KK.loading = null; return kkLoad(); }
+        KK.failed = true; KK.loading = null;
+        throw new Error((e2 && e2.message) || "The natural voice couldn’t start.");
+      }
+    }
+    KK.ready = true; kkStatus("");
+  })();
   return KK.loading;
 }
-function kkGenerate(text, voice){
-  return kkLoad().then(() => new Promise((resolve, reject) => {
-    const id = ++KK.seq; KK.waits.set(id, { resolve: resolve, reject: reject });
-    KK.worker.postMessage({ type: "gen", id: id, text: text, voice: voice });
-  }));
+function kkGenerate(text, voice){ return kkLoad().then(() => KK.gen(text, voice)); }
+async function kkSelfTest(out){
+  const line = t => out.append(el("div", { text: t }));
+  out.replaceChildren(); KK_LOG.length = 0;
+  line("Device: " + (isAppleMobile() ? "iPhone or iPad" : "other") + ". Engine setting: " + (RS.engine || "auto") + ". Natural voice in use: " + (useKokoro() ? "yes" : "no") + ".");
+  line("Background workers: " + (typeof Worker !== "undefined" ? "yes" : "no") + ". WebAssembly: " + (typeof WebAssembly !== "undefined" ? "yes" : "no") + ". Graphics speed-up available: " + ("gpu" in navigator ? "yes" : "no") + ".");
+  KK.failed = false;
+  const t0 = Date.now();
+  try {
+    await kkLoad(); line("Voice loaded in " + Math.round((Date.now() - t0) / 1000) + " s.");
+    const t1 = Date.now(); const r = await kkGenerate("This is a test of the natural voice.", kVoice());
+    const secs = (Date.now() - t1) / 1000, audioSecs = r.pcm.length / r.sr;
+    line("Made " + audioSecs.toFixed(1) + " s of speech in " + secs.toFixed(1) + " s" + (secs > audioSecs ? ", which is slower than real time, so playback may pause between sentences." : ", fast enough to keep up."));
+    const a = kAudioEl(); a.dataset.idx = "-2"; a.src = URL.createObjectURL(wavBlob(f32ToI16(r.pcm), r.sr));
+    try { await a.play(); line("Playing the test sentence now."); } catch (e) { line("Couldn’t play audio: " + e.message); }
+  } catch (e) { line("Failed: " + e.message); }
+  if (KK_LOG.length){ out.append(el("div", { style: "margin-top:6px;opacity:.8", text: "Details:" })); KK_LOG.forEach(t => line(t)); }
 }
 function f32ToI16(f){ const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++){ const v = Math.max(-1, Math.min(1, f[i])); o[i] = v < 0 ? v * 32768 : v * 32767; } return o; }
 function wavBlob(i16, sr){
@@ -2055,7 +2097,7 @@ const audKey = text => "aud:" + kVoice() + ":" + strHash(text);
 function kAudioEl(){
   if (!KA.audio){
     KA.audio = new Audio(); KA.audio.preload = "auto"; KA.audio.setAttribute("playsinline", "");
-    KA.audio.addEventListener("ended", () => { if (TTS.on && TTS.playing && KA.audio.dataset.idx == TTS.idx) kSpeak(TTS.idx + 1); });
+    KA.audio.addEventListener("ended", () => { if (+KA.audio.dataset.idx >= 0 && TTS.on && TTS.playing && KA.audio.dataset.idx == TTS.idx) kSpeak(TTS.idx + 1); });
   }
   return KA.audio;
 }
