@@ -1232,21 +1232,59 @@ function openLookup(docId){
   input.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); find(); } });
   $("#sheetRight").replaceChildren();
   const cands = el("div", {});
+  const showCands = (list, intro, extra) => {
+    if (!list.length){ setKids(cands, el("p", { class: "banner", text: intro || "No matches found." }), extra || null); return; }
+    const label = c => c.verdict ? { match: ["lvl-high", "Matches this PDF"], partial: ["lvl-medium", "Partly matches this PDF"], nomatch: ["lvl-low", "Doesn’t match this PDF"] }[c.verdict]
+      : (c.score >= 80 ? ["lvl-high", "Close match"] : c.score >= 55 ? ["lvl-medium", "Possible match"] : ["lvl-low", "Weak match"]);
+    setKids(cands,
+      intro ? el("p", { class: "hint", text: intro }) : null,
+      ...list.map(c => { const [cls, txt] = label(c); return el("div", { class: "impl-rq" + (c.verdict === "nomatch" ? " quiet" : "") },
+        el("div", { class: "impl-head" }, el("span", { class: "impl-tag " + cls, text: txt }), el("span", { class: "hint", text: c.from })),
+        el("p", { class: "kg-head", style: "font-size:.98rem;margin-top:6px", text: c.title || "(no title registered)" }),
+        el("p", { class: "hint", style: "margin:2px 0", text: [c.authors.slice(0, 3).join(", ") + (c.authors.length > 3 ? " et al." : ""), c.year, c.venue, c.type].filter(Boolean).join(". ") }),
+        el("p", { class: "hint", style: "margin:2px 0", text: (c.doi ? "DOI " + c.doi : "ISBN " + c.isbn) + (c.verdict ? ". Title found on the first page: " + c.check + "%" + (c.authors.length ? ", first author " + (c.authorOk ? "found" : "not found") : "") + "." : "") }),
+        el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: c.verdict === "nomatch" ? "btn line small" : "btn small", text: "Use this", onclick: () => { input.value = c.doi || c.isbn; cands.replaceChildren(); find(); } }))); }),
+      extra || null);
+  };
+  const fromPdf = async () => {
+    pbtn.disabled = true; pbtn.textContent = "Checking the PDF…";
+    setKids(cands, el("p", { class: "hint", text: "Reading the first pages of the PDF…" }));
+    try {
+      const m = await pdfModelFor(d, t => setKids(cands, el("p", { class: "hint", text: t })));
+      if (!m){ setKids(cands, el("p", { class: "banner", text: "The PDF couldn’t be read." })); return; }
+      const pdfTitle = pdfTitleGuess(m);
+      let list = [];
+      const dois = dois_in(m);
+      for (const x of dois){ const meta = await crossrefMeta(x); if (meta) list.push(verifyAgainstPdf(meta, m, pdfTitle)); }
+      if (pdfTitle){
+        const more = await findIdentifierCandidates({ title: pdfTitle, authors: d.authors, year: d.year, type: d.type }).catch(() => []);
+        more.forEach(c => { if (!list.some(x => (x.doi || x.isbn) === (c.doi || c.isbn))) list.push(verifyAgainstPdf(Object.assign(c, { from: c.from + ", searched by the PDF’s title" }), m, pdfTitle)); });
+      }
+      const order = { match: 0, partial: 1, nomatch: 2 };
+      list.sort((a, b) => order[a.verdict] - order[b.verdict] || b.check - a.check);
+      const good = list.some(c => c.verdict === "match");
+      const gem2 = gem().key ? el("div", { class: "section" },
+        el("p", { class: "hint", text: good ? "Not right? Gemini can read the first page and work out the title and authors, which are then searched and checked against the PDF in the same way." : "None of these clearly matches. Gemini can read the first page and work out the title and authors, which are then searched and checked against the PDF." }),
+        el("div", { class: "actions" }, el("button", { class: good ? "btn line small" : "btn small", text: "Ask Gemini", onclick: async ev => {
+          ev.target.disabled = true; ev.target.textContent = "Gemini is reading…";
+          try {
+            const g = await geminiReadsTitle(m);
+            const gl = await findIdentifierCandidates({ title: g.title, authors: (g.authors || []).map(a => ({ last_name: String(a).split(" ").pop() })), year: g.year, type: d.type });
+            const checked = gl.map(c => verifyAgainstPdf(Object.assign(c, { from: c.from + ", from Gemini’s reading" }), m, g.title)).sort((a, b) => order[a.verdict] - order[b.verdict] || b.check - a.check);
+            showCands(checked, "Gemini read the title as “" + g.title + "”" + (g.authors && g.authors.length ? " by " + g.authors.slice(0, 3).join(", ") : "") + ". Each match is checked against the PDF.");
+          } catch (e) { ev.target.disabled = false; ev.target.textContent = "Ask Gemini"; toast(e.message, 6000); }
+        } }))) : null;
+      showCands(list, (dois.length ? dois.length + " DOI" + (dois.length === 1 ? "" : "s") + " found in the PDF. " : "No DOI is printed in the PDF. ") + (pdfTitle ? "The PDF’s title looks like “" + pdfTitle + "”. " : "") + "Each candidate is checked against the PDF’s first page. Nothing changes until you’ve checked the details and tapped Apply.", gem2);
+      if (!list.length) showCands([], "Nothing found from the PDF" + (pdfTitle ? " (its title looks like “" + pdfTitle + "”)" : "") + ".", gem2);
+    } catch (e) { setKids(cands, el("p", { class: "banner", text: e.message })); }
+    finally { pbtn.disabled = false; pbtn.textContent = "Find it from the PDF"; }
+  };
+  const pbtn = el("button", { class: "btn line", text: "Find it from the PDF", onclick: fromPdf });
   const search = async () => {
     sbtn.disabled = true; sbtn.textContent = "Searching…"; cands.replaceChildren(el("p", { class: "hint", text: "Searching Crossref, OpenAlex and Open Library by the title, first author and year…" }));
     try {
       const list = await findIdentifierCandidates(d);
-      if (!list.length){ setKids(cands, el("p", { class: "banner", text: "No matches found. Check the title in Edit details, or search by hand." })); }
-      else setKids(cands,
-        el("p", { class: "hint", text: "Tap the one that matches this paper. Nothing changes until you’ve checked the details and tapped Apply." }),
-        ...list.map(c => el("div", { class: "impl-rq" },
-          el("div", { class: "impl-head" },
-            el("span", { class: "impl-tag " + (c.score >= 80 ? "lvl-high" : c.score >= 55 ? "lvl-medium" : "lvl-low"), text: c.score >= 80 ? "Close match" : c.score >= 55 ? "Possible match" : "Weak match" }),
-            el("span", { class: "hint", text: c.from })),
-          el("p", { class: "kg-head", style: "font-size:.98rem;margin-top:6px", text: c.title || "Untitled" }),
-          el("p", { class: "hint", style: "margin:2px 0", text: [c.authors.slice(0, 3).join(", ") + (c.authors.length > 3 ? " et al." : ""), c.year, c.venue, c.type].filter(Boolean).join(". ") }),
-          el("p", { class: "hint", style: "margin:2px 0", text: (c.doi ? "DOI " + c.doi : "ISBN " + c.isbn) }),
-          el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: "btn small", text: "Use this", onclick: () => { input.value = c.doi || c.isbn; cands.replaceChildren(); find(); } })))));
+      showCands(list, list.length ? "Tap the one that matches this paper. Nothing changes until you’ve checked the details and tapped Apply." : "No matches found for Mendeley’s title. If the title is wrong, try Find it from the PDF.");
     } catch (e) { setKids(cands, el("p", { class: "banner", text: e.message })); }
     sbtn.disabled = false; sbtn.textContent = "Find it from the title";
   };
@@ -1257,7 +1295,7 @@ function openLookup(docId){
     el("p", { class: "hint", text: "Fetches the full details and shows them to you before anything changes in Mendeley." }),
     el("div", { class: "section" }, el("h3", { text: "Don’t know it?" }),
       el("p", { class: "hint", text: "The app can search for “" + ((d.title || "").length > 70 ? d.title.slice(0, 68) + "…" : (d.title || "")) + "” and show you the likely matches." }),
-      el("div", { class: "actions" }, sbtn), cands),
+      el("div", { class: "actions" }, sbtn, d.file_attached ? pbtn : null), cands),
     el("label", { class: "field" }, el("span", { text: "DOI or ISBN" }), input),
     el("div", { class: "actions" }, btn, el("button", { class: "btn line", text: "Cancel", onclick: navBack })),
     result);
@@ -1352,7 +1390,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 38" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 39" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -4459,6 +4497,73 @@ async function findIdentifierCandidates(d){
     } catch (e) {}
   }
   return out.sort((a, b) => b.score - a.score).slice(0, 6);
+}
+
+/* ================= Finding the real identity of a paper from its PDF, with every candidate checked against the PDF ================= */
+async function pdfModelFor(d, onStatus){
+  const cm = await cachedModelFor(d.id); if (cm) return cm.m;
+  if (!d.file_attached) return null;
+  onStatus && onStatus("Reading the PDF…");
+  const src = await exportSource(d, false, () => {}).catch(() => null);
+  return src && src.m;
+}
+function pageText(m, maxPage, joiner){
+  return m.items.filter(it => it.p <= maxPage).sort((a, b) => a.p - b.p || b.y - a.y || a.x - b.x).map(it => it.s).join(joiner);
+}
+function dois_in(m){
+  const found = new Set();
+  const its = m.items.filter(it => it.p <= 2).sort((a, b) => a.p - b.p || b.y - a.y || a.x - b.x);
+  let glued = ""; its.forEach((it, k) => { const prev = k ? its[k - 1].s : ""; glued += (k && !(/[\/.\-_:]$/.test(prev) && its[k - 1].p === it.p && Math.abs(its[k - 1].y - it.y) < 25) ? " " : "") + it.s; });
+  [pageText(m, 2, " "), glued].forEach(t => {
+    (t.match(/\b10\.\d{4,9}\/[^\s"<>]+/g) || []).forEach(x => {
+      const c = x.replace(/[.,;:)\]}'"’”]+$/, "").replace(/(https?:\/\/|www\.).*$/i, "").toLowerCase();
+      if (c.length > 8) found.add(c);
+    });
+  });
+  return Array.from(found).slice(0, 8);
+}
+function pdfTitleGuess(m){
+  const lines = new Map();
+  m.items.forEach(it => { if (it.p !== 1 || it.l === undefined) return; let L = lines.get(it.l); if (!L){ L = { id: it.l, size: 0, text: "" }; lines.set(it.l, L); } L.size = Math.max(L.size, it.h); L.text += it.s; });
+  const arr = Array.from(lines.values()).filter(L => L.text.replace(/\s+/g, " ").trim().length >= 3 && !/^(research )?article$|^original (research|article)$|^review$|^abstract$/i.test(L.text.trim()));
+  if (!arr.length) return "";
+  const max = Math.max(...arr.map(L => L.size));
+  const top = arr.filter(L => L.size >= max * 0.93).sort((a, b) => a.id - b.id);
+  const groups = []; top.forEach(L => { const g = groups[groups.length - 1]; if (g && L.id - g[g.length - 1].id <= 2) g.push(L); else groups.push([L]); });
+  const best = groups.sort((a, b) => b.reduce((n, L) => n + L.text.length, 0) - a.reduce((n, L) => n + L.text.length, 0))[0] || [];
+  const t = best.map(L => L.text).join(" ").replace(/\s+/g, " ").trim();
+  return t.length >= 10 && t.length <= 300 ? t : "";
+}
+function verifyAgainstPdf(c, m, pdfTitle){
+  const page = norm(pageText(m, 2, " "));
+  const words = norm(c.title).split(" ").filter(w => w.length > 2);
+  const cover = words.length ? words.filter(w => page.includes(w)).length / words.length : 0;
+  const sim = pdfTitle ? titleSim(c.title, pdfTitle) : 0;
+  const titleOk = Math.max(cover, sim);
+  const first = c.authors && c.authors[0] ? norm(c.authors[0]).split(" ").pop() : "";
+  const authorOk = first ? page.includes(first) : false;
+  const verdict = titleOk >= 0.85 && (authorOk || !first) ? "match" : titleOk >= 0.6 ? "partial" : "nomatch";
+  return Object.assign(c, { verdict: verdict, check: Math.round(titleOk * 100), authorOk: authorOk });
+}
+async function crossrefMeta(doi){
+  try {
+    const r = await fetch("https://api.crossref.org/works/" + encodeURIComponent(doi).replace(/%2F/gi, "/"));
+    if (!r.ok) return null;
+    const it = (await r.json()).message || {};
+    return { doi: doi, title: (it.title && it.title[0]) || "", year: it.issued && it.issued["date-parts"] && it.issued["date-parts"][0] && it.issued["date-parts"][0][0],
+      authors: (it.author || []).map(a => [a.given, a.family].filter(Boolean).join(" ")).filter(Boolean), venue: (it["container-title"] && it["container-title"][0]) || "", type: (it.type || "").replace(/-/g, " "), from: "DOI printed in the PDF" };
+  } catch (e) { return null; }
+}
+async function geminiReadsTitle(m){
+  const text = pageText(m, 1, " ").replace(/\s+/g, " ").slice(0, 2500);
+  const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Here is the start of the first page of an academic paper, extracted from its PDF. Identify this paper's own title, its authors and its year of publication. Ignore journal names, running headers, other papers mentioned and references. If you are unsure of something, leave it empty rather than guessing.\n\n" + text }] }],
+      generationConfig: { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { title: { type: "STRING" }, authors: { type: "ARRAY", items: { type: "STRING" } }, year: { type: "INTEGER" } }, required: ["title"] }, temperature: 0 } })
+  }, 60000);
+  const cand = body && body.candidates && body.candidates[0];
+  const t = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
+  return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, ""));
 }
 
 /* ================= Export for Claude ================= */
