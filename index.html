@@ -408,11 +408,16 @@ function signOut(){
 }
 
 /* ================= API ================= */
+// The sending helper's address (a Cloudflare Worker). Mendeley blocks changes sent straight from web pages.
+const BUILT_IN_HELPER = "";
+function helperUrl(){ return (BUILT_IN_HELPER || (lsGet("mfe-helper", {}).url || "")).replace(/\/+$/, ""); }
 class ApiError extends Error { constructor(code, msg, status){ super(msg); this.code = code; this.status = status; } }
 async function api(method, path, opts){
   opts = opts || {};
   if (!tokenValid()){ S.authNeeded = true; throw new ApiError("auth", "Signed out"); }
-  const url = (path.startsWith("http") ? path : API + path);
+  let url = (path.startsWith("http") ? path : API + path);
+  const helper = helperUrl();
+  if (helper && method !== "GET" && url.startsWith(API)) url = helper + url.slice(API.length);
   const full = url + (url.includes("?") ? "&" : "?") + "access_token=" + encodeURIComponent(S.tok.token);
   const headers = Object.assign({}, opts.headers || {});
   if (opts.accept) headers["Accept"] = opts.accept;
@@ -750,6 +755,7 @@ function buildLibraryShell(app){
       el("button", { class: "btn quiet small", text: "Export for Claude", onclick: openExport }),
       el("button", { class: "btn quiet small", text: "Gemini settings", onclick: () => { sheetId = null; openGeminiSettings(null); } }),
       el("button", { class: "btn quiet small", text: "Backup and restore", onclick: openBackup }),
+      el("button", { class: "btn quiet small", text: "Sending helper", onclick: openPending }),
       el("button", { class: "btn quiet small", text: "Research questions", onclick: openRqOverview }),
       el("button", { class: "btn quiet small", text: "Knowledge graph", onclick: () => openGraph("topics") }),
       el("button", { class: "btn quiet small", text: "E-book of this list", onclick: () => {
@@ -873,6 +879,29 @@ function navRender(){
 }
 
 /* ================= Changes waiting: what they are and why they haven’t been sent ================= */
+function helperSection(){
+  const input = el("input", { type: "url", autocapitalize: "off", autocorrect: "off", placeholder: "https://papers-helper.yourname.workers.dev", "aria-label": "Sending helper address" });
+  input.value = helperUrl();
+  const out = el("p", { class: "hint", "aria-live": "polite" });
+  const test = async () => {
+    const u = input.value.trim().replace(/\/+$/, "");
+    if (!/^https:\/\/\S+$/.test(u)){ out.textContent = "Paste the full address, starting with https://"; return false; }
+    out.textContent = "Checking…";
+    try { const r = await fetch(u + "/"); const t = await r.text(); if (r.ok && /sending helper is running/i.test(t)){ out.textContent = "The helper is working."; return true; } out.textContent = "That address answered, but it isn’t the helper (" + r.status + ")."; }
+    catch (e) { out.textContent = "Couldn’t reach that address. Check it’s deployed, and that the app’s address is allowed in its code."; }
+    return false;
+  };
+  const save = el("button", { class: "btn", text: "Save and test" });
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    if (await test()){ lsSet("mfe-helper", { url: input.value.trim().replace(/\/+$/, "") }); localStorage.removeItem("mfe-flusherr"); out.textContent = "Saved. Tap Try sending now."; }
+    save.disabled = false;
+  });
+  return el("div", { class: "section" }, el("h3", { text: "Sending helper" }),
+    el("p", { class: "hint", text: helperUrl() ? "Changes are sent through your helper at the address below." : "Mendeley only accepts changes from a server, so the app needs a small free helper to pass them on. Paste its address here once it’s set up." }),
+    el("label", { class: "field" }, el("span", { text: "Helper address" }), input),
+    el("div", { class: "actions" }, save), out);
+}
 const OP_LABEL = { patch: "paper details (read, star, tags, abstract and edits)", fadd: "papers added to folders", fdel: "papers removed from folders", trash: "papers moved to trash", annNew: "new highlights and notes", annPatch: "edited highlights and notes", annDel: "deleted highlights and notes" };
 function flushErrorText(err){
   if (!err) return "No error has been recorded yet. Tap Try sending now.";
@@ -881,7 +910,7 @@ function flushErrorText(err){
   if (err.code === "network"){
     const recentRead = S.meta.lastSyncAt && Math.abs(err.at - S.meta.lastSyncAt) < 10 * 60000;
     return (recentRead
-      ? "Mendeley refused the change before it was sent, while reading your library at the same time worked. That almost always means Mendeley doesn’t allow web pages to make changes"
+      ? (helperUrl() ? "The change couldn’t get through your sending helper. Check its address below and that it’s deployed" : "Mendeley refused the change before it was sent, while reading your library at the same time worked. Mendeley doesn’t accept changes from web pages, so the app needs the sending helper below")
       : "The change couldn’t reach Mendeley") + when + ". Technical detail: " + (err.detail || "none") + " (" + err.method + " " + err.kind + ").";
   }
   if (err.code === "retry") return "Mendeley was busy" + when + " and asked the app to try later.";
@@ -921,6 +950,7 @@ function openPending(){
     el("h2", { text: S.outbox.length ? S.outbox.length + " change" + (S.outbox.length === 1 ? "" : "s") + " waiting" : "Nothing waiting" }),
     S.outbox.length ? el("ul", { class: "impl-ev" }, ...Object.keys(counts).map(k => el("li", { text: counts[k] + " " + (OP_LABEL[k] || k) }))) : el("p", { text: "Everything you’ve changed has reached Mendeley." }),
     S.outbox.length ? el("div", { class: "section" }, el("h3", { text: "Why they’re waiting" }), el("p", { class: "banner", text: flushErrorText(err) })) : null,
+    S.outbox.length || helperUrl() ? helperSection() : null,
     S.outbox.length ? el("div", { class: "actions" }, tryBtn) : null, status,
     S.outbox.length ? el("div", { class: "section" }, el("h3", { text: "If they’ll never send" }),
       el("p", { class: "hint", text: "Changes are sent in order, so one stuck change holds up the rest. Skipping it lets the others try. Discarding everything puts your library back to how Mendeley has it; highlights and notes made in the app since would be lost." }),
@@ -1322,7 +1352,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 37" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 38" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
