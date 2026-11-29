@@ -1207,6 +1207,42 @@ async function lookupIdentifier(raw){
       }
     } catch (e) {}
   }
+  // 2b. Any DOI registry (DataCite for arXiv, mEDRA, etc.) via the DOI system itself
+  if (id.kind === "doi"){
+    try {
+      const r = await fetch("https://doi.org/" + encodeURI(id.value), { headers: { accept: "application/vnd.citationstyles.csl+json" } });
+      if (r.ok){
+        const m = await r.json();
+        const title = Array.isArray(m.title) ? m.title[0] : m.title;
+        if (title){
+          const dp = (m.issued && m.issued["date-parts"] && m.issued["date-parts"][0]) || (m.published && m.published["date-parts"] && m.published["date-parts"][0]) || [];
+          const typeMap = { "article-journal": "journal", "article": "journal", "book": "book", "chapter": "book_section", "paper-conference": "conference_proceedings", "report": "report", "thesis": "thesis", "dataset": "generic" };
+          const out = { source_db: "the DOI registry", type: typeMap[m.type] || (/arxiv/i.test(id.value) ? "working_paper" : "journal"), title: title };
+          if (m.author) out.authors = m.author.map(a => ({ first_name: a.given || "", last_name: a.family || a.literal || "" })).filter(a => a.last_name);
+          if (dp[0]) out.year = +dp[0];
+          const src = Array.isArray(m["container-title"]) ? m["container-title"][0] : m["container-title"]; if (src) out.source = src;
+          if (m.volume) out.volume = String(m.volume); if (m.issue) out.issue = String(m.issue); if (m.page) out.pages = String(m.page);
+          if (m.publisher) out.publisher = m.publisher;
+          if (m.abstract) out.abstract = stripHtml(String(m.abstract).replace(/<\/?jats:[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+          out.identifiers = { doi: id.value };
+          return out;
+        }
+      }
+    } catch (e) {}
+    try {
+      const w = await oaGet("/works/doi:" + encodeURI(id.value), { select: "display_name,publication_year,authorships,primary_location,type,biblio,abstract_inverted_index" });
+      if (w && w.display_name){
+        const out = { source_db: "OpenAlex", title: w.display_name, type: /chapter/.test(w.type || "") ? "book_section" : /book/.test(w.type || "") ? "book" : /preprint|posted/.test(w.type || "") ? "working_paper" : "journal" };
+        out.authors = (w.authorships || []).map(a => { const n = ((a.author && a.author.display_name) || "").trim().split(/\s+/); const last = n.pop() || ""; return { first_name: n.join(" "), last_name: last }; }).filter(a => a.last_name);
+        if (w.publication_year) out.year = w.publication_year;
+        const v = oaVenue(w); if (v) out.source = v;
+        if (w.biblio){ if (w.biblio.volume) out.volume = w.biblio.volume; if (w.biblio.issue) out.issue = w.biblio.issue; if (w.biblio.first_page) out.pages = w.biblio.first_page + (w.biblio.last_page ? "-" + w.biblio.last_page : ""); }
+        const ab = oaAbstract(w.abstract_inverted_index); if (ab) out.abstract = ab;
+        out.identifiers = { doi: id.value };
+        return out;
+      }
+    } catch (e) {}
+  }
   // 3. Open Library for ISBNs
   if (id.kind === "isbn"){
     try {
@@ -1236,13 +1272,25 @@ function openLookup(docId){
   const input = el("input", { type: "text", autocapitalize: "off", autocorrect: "off", placeholder: "10.1038/nature14539 or 978-0-19-…", enterkeyhint: "search" });
   input.value = pre;
   const result = el("div", {});
+  let picked = null;
+  const fromCandidate = c => {
+    const typeMap = { "journal article": "journal", "journal-article": "journal", "book chapter": "book_section", "book-chapter": "book_section", "book": "book", "proceedings article": "conference_proceedings", "preprint": "working_paper", "posted content": "working_paper", "article": "journal" };
+    const out = { source_db: c.from + " (the search result)", title: c.title, type: typeMap[(c.type || "").toLowerCase()] || d.type || "journal" };
+    out.authors = (c.authors || []).map(n => { const p = String(n).trim().split(/\s+/); const last = p.pop() || ""; return { first_name: p.join(" "), last_name: last }; }).filter(a => a.last_name);
+    if (c.year) out.year = +c.year; if (c.venue) out.source = c.venue;
+    out.identifiers = c.doi ? { doi: c.doi } : { isbn: c.isbn };
+    return out;
+  };
   const find = async () => {
     btn.disabled = true; btn.textContent = "Looking up…"; result.replaceChildren();
     try {
       const found = await lookupIdentifier(input.value);
       showLookupResult(d, found, result);
     } catch (e) {
-      result.replaceChildren(el("p", { class: "banner", text: e.code === "auth" ? "Sign in again to look this up." : e.message }));
+      const typed = input.value.trim().toLowerCase();
+      if (e.code !== "auth" && picked && ((picked.doi || "").toLowerCase() === typed.replace(/^https?:\/\/(dx\.)?doi\.org\//, "") || (picked.isbn || "") === typed.replace(/[^0-9x]/g, "")))
+        showLookupResult(d, fromCandidate(picked), result);
+      else result.replaceChildren(el("p", { class: "banner", text: e.code === "auth" ? "Sign in again to look this up." : e.message }));
     }
     btn.disabled = false; btn.textContent = "Look up";
   };
@@ -1261,7 +1309,7 @@ function openLookup(docId){
         el("p", { class: "kg-head", style: "font-size:.98rem;margin-top:6px", text: c.title || "(no title registered)" }),
         el("p", { class: "hint", style: "margin:2px 0", text: [c.authors.slice(0, 3).join(", ") + (c.authors.length > 3 ? " et al." : ""), c.year, c.venue, c.type].filter(Boolean).join(". ") }),
         el("p", { class: "hint", style: "margin:2px 0", text: (c.doi ? "DOI " + c.doi : "ISBN " + c.isbn) + (c.verdict ? ". Title found on the first page: " + c.check + "%" + (c.authors.length ? ", first author " + (c.authorOk ? "found" : "not found") : "") + "." : "") }),
-        el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: c.verdict === "nomatch" ? "btn line small" : "btn small", text: "Use this", onclick: () => { input.value = c.doi || c.isbn; cands.replaceChildren(); find(); } }))); }),
+        el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: c.verdict === "nomatch" ? "btn line small" : "btn small", text: "Use this", onclick: () => { picked = c; input.value = c.doi || c.isbn; cands.replaceChildren(); find(); } }))); }),
       extra || null);
   };
   const fromPdf = async () => {
@@ -1408,7 +1456,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 41" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 42" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
