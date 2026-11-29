@@ -201,6 +201,8 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 .rd-text .rd-small{font-size:.82em;color:var(--rd-muted)}
 .rd-text mark{background:rgba(var(--hl),var(--rd-hl-a));color:inherit;border-radius:2px;padding:0;cursor:pointer}
 .rd-sticky{border:0;background:rgba(var(--hl),.9);color:#1E1E1E;border-radius:6px;font-size:.75em;line-height:1;padding:3px 5px;margin:0 3px;vertical-align:.1em;cursor:pointer}
+.tr-pending{opacity:.45}
+.tr-banner{font-family:var(--sans);font-size:.82rem;color:var(--rd-muted);border:1px solid var(--rd-line);border-radius:10px;padding:8px 10px;margin:0 0 1.2em;line-height:1.45}
 .rd-msg{color:var(--rd-muted);text-align:center;margin-top:3em}
 .rd-msg-box{text-align:left;max-width:30em;margin:2em auto;font-family:var(--sans);font-size:1rem;line-height:1.5}
 .rd-msg-box ol{padding-left:1.2rem}
@@ -252,6 +254,7 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
     <button class="rd-tb" id="rdListenBtn" aria-pressed="false">Listen</button>
     <button class="rd-tb" id="rdTapBtn" aria-pressed="false">Highlight</button>
     <button class="rd-tb" id="rdNotesBtn" aria-pressed="false">Notes</button>
+    <button class="rd-tb" id="rdTrBtn" aria-pressed="false" aria-label="Translate to English"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>
     <button class="rd-tb" id="rdFindBtn" aria-pressed="false" aria-label="Search in this paper"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     <button class="rd-tb" id="rdSetBtn" aria-expanded="false" aria-label="Reading settings">Aa</button>
     <div class="rd-bar" id="rdBar" hidden></div>
@@ -260,7 +263,7 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
   <div class="rd-find" id="rdFind" hidden></div>
   <div class="rd-prog"><div id="rdProg"></div></div>
   <div class="rd-set" id="rdSet" hidden></div>
-  <div class="rd-scroll" id="rdScroll"><article class="rd-text" id="rdText"></article></div>
+  <div class="rd-scroll" id="rdScroll"><article class="rd-text" id="rdText"></article><article class="rd-text" id="rdTrans" hidden></article></div>
   <div class="rd-panel" id="rdPanel" hidden></div>
   <input type="file" id="rdPick" accept="application/pdf,.pdf" class="sr" aria-hidden="true" tabindex="-1">
 </section>
@@ -884,6 +887,7 @@ function fillSheet(){
     doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
     !doi && web ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: web, target: "_blank", rel: "noopener noreferrer", text: web })) : null,
     d.abstract ? el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: d.abstract })) : null,
+    !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? (() => { const box = el("div", {}); return el("div", {}, el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Translate title and abstract", onclick: () => translateDetails(d, box) })), box); })() : null,
     tagSection(d),
     folderSection(d),
     noteSection(d),
@@ -1187,7 +1191,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 23" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 24" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -1330,7 +1334,7 @@ async function openReader(docId){
   R.title = d.title || "Paper"; $("#rdTitle").textContent = R.title; $("#rdTitle").classList.remove("hint");
   applyReaderSettings();
   $("#rdSet").hidden = true; $("#rdSetBtn").setAttribute("aria-expanded", "false");
-  ttsReset(); if (FIND.on) setFind(false); hidePanel(); R.tapMode = false; $("#rdTapBtn").setAttribute("aria-pressed", "false"); $("#rd").classList.remove("tapmode"); R.lastRange = null; R.tapAnchor = null; clearPreview(); hideBar();
+  ttsReset(); if (FIND.on) setFind(false); R.translated = false; TR.queue.clear(); TR.stopped = false; if (TR.io) TR.io.disconnect(); $("#rdTrBtn").setAttribute("aria-pressed", "false"); $("#rdText").hidden = false; $("#rdTrans").hidden = true; $("#rdTrans").replaceChildren(); hidePanel(); R.tapMode = false; $("#rdTapBtn").setAttribute("aria-pressed", "false"); $("#rd").classList.remove("tapmode"); R.lastRange = null; R.tapAnchor = null; clearPreview(); hideBar();
   $("#rdText").replaceChildren(el("p", { class: "rd-msg", text: "Getting the PDF…" }));
   $("#rdProg").style.width = "0";
   $("#rd").classList.add("open"); document.body.style.overflow = "hidden";
@@ -1434,7 +1438,7 @@ $("#rdScroll").addEventListener("scroll", () => {
   posTimer = setTimeout(() => { if (!R.model) return; const all = lsGet("mfe-pos", {}); all[R.docId] = +f.toFixed(4); lsSet("mfe-pos", all); }, 400);
 }, { passive: true });
 function closeReader(){
-  ttsReset(); if (FIND.on) setFind(false); R.gen++; hidePanel(); R.lastRange = null; R.tapAnchor = null; clearPreview(); hideBar();
+  ttsReset(); if (FIND.on) setFind(false); R.translated = false; TR.queue.clear(); if (TR.io) TR.io.disconnect(); $("#rdText").hidden = false; $("#rdTrans").hidden = true; $("#rdTrans").replaceChildren(); R.gen++; hidePanel(); R.lastRange = null; R.tapAnchor = null; clearPreview(); hideBar();
   $("#rd").classList.remove("open"); document.body.style.overflow = "";
   $("#rdText").replaceChildren(); R.model = null; R.spanEls = [];
 }
@@ -1597,7 +1601,7 @@ function setTapMode(on){
   $("#rd").classList.toggle("tapmode", on);
   cancelSelection();
 }
-$("#rdTapBtn").addEventListener("click", () => setTapMode(!R.tapMode));
+$("#rdTapBtn").addEventListener("click", async () => { if (R.translated){ await setTranslated(false); toast("Switched back to the original, as highlights belong to the original text."); } setTapMode(!R.tapMode); });
 document.addEventListener("selectionchange", () => {
   if (!$("#rd").classList.contains("open") || !R.model || !R.tapMode) return;
   const sel = window.getSelection();
@@ -1617,7 +1621,7 @@ function wordAt(x, y){
   let node = null, off = 0;
   if (document.caretRangeFromPoint){ const r = document.caretRangeFromPoint(x, y); if (r){ node = r.startContainer; off = r.startOffset; } }
   else if (document.caretPositionFromPoint){ const p = document.caretPositionFromPoint(x, y); if (p){ node = p.offsetNode; off = p.offset; } }
-  if (!node || node.nodeType !== 3 || !$("#rdText").contains(node)) return null;
+  if (!node || node.nodeType !== 3 || !textRoot().contains(node)) return null;
   const t = node.data; let s = Math.min(off, t.length);
   if ((s >= t.length || /\s/.test(t[s])) && s > 0 && /\S/.test(t[s - 1])) s--;
   let e = s;
@@ -1761,9 +1765,10 @@ $("#rdText").addEventListener("click", e => {
   if (R.tapMode) handleTap(e);
   else if (TTS.on) jumpToTap(e);
 });
-$("#rdNotesBtn").addEventListener("click", () => {
+$("#rdNotesBtn").addEventListener("click", async () => {
   if (!$("#rdPanel").hidden){ hidePanel(); return; }
   if (R.tapMode) setTapMode(false);
+  if (R.translated){ await setTranslated(false); }
   showNotesList();
 });
 function showNotesList(){
@@ -1857,7 +1862,7 @@ function splitSentences(t){
 }
 function buildQueue(){
   const q = [];
-  $("#rdText").querySelectorAll("p, h3").forEach(block => {
+  textRoot().querySelectorAll("p, h3").forEach(block => {
     if (block.classList.contains("rd-small") || block.classList.contains("rd-msg")) return;
     const { text } = textParts(block);
     splitSentences(text).forEach(([s, e]) => q.push({ el: block, s: s, e: e, text: text.slice(s, e) }));
@@ -1878,7 +1883,7 @@ function rangeFor(block, s, e){
   return r;
 }
 function markSpoken(it){
-  $("#rdText").querySelectorAll(".rd-speaking").forEach(n => n.classList.remove("rd-speaking"));
+  textRoot().querySelectorAll(".rd-speaking").forEach(n => n.classList.remove("rd-speaking"));
   const r = rangeFor(it.el, it.s, it.e);
   if (HAS_HL_API && r){ try { CSS.highlights.set("rd-speak", new Highlight(r)); } catch (e) {} }
   else it.el.classList.add("rd-speaking");
@@ -1891,7 +1896,7 @@ function markSpoken(it){
 }
 function clearSpoken(){
   if (HAS_HL_API){ try { CSS.highlights.delete("rd-speak"); } catch (e) {} }
-  $("#rdText").querySelectorAll(".rd-speaking").forEach(n => n.classList.remove("rd-speaking"));
+  textRoot().querySelectorAll(".rd-speaking").forEach(n => n.classList.remove("rd-speaking"));
 }
 async function wakeOn(){ try { if (navigator.wakeLock && !TTS.wake) TTS.wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
 function wakeOff(){ try { if (TTS.wake) TTS.wake.release(); } catch (e) {} TTS.wake = null; }
@@ -2008,7 +2013,8 @@ function runFind(q, keepPlace){
   clearFind(); FIND.q = q;
   const needle = q.trim().replace(/\s+/g, " ").toLowerCase();
   if (needle.length < 2 || !R.model){ findCount(); return; }
-  $("#rdText").querySelectorAll("p, h3").forEach(block => {
+  textRoot().querySelectorAll("p, h3").forEach(block => {
+    if (block.classList.contains("tr-banner")) return;
     const low = textParts(block).text.toLowerCase();
     let i = 0;
     while ((i = low.indexOf(needle, i)) >= 0){ const r = rangeFor(block, i, i + needle.length); if (r) FIND.ranges.push(r); i += needle.length; }
@@ -2047,6 +2053,158 @@ function setFind(on){
   setTimeout(() => input.focus(), 50);
 }
 $("#rdFindBtn").addEventListener("click", () => setFind(!FIND.on));
+
+/* ================= Translate to English (Gemini, paragraph by paragraph, saved on device) ================= */
+function textRoot(){ return R.translated ? $("#rdTrans") : $("#rdText"); }
+const EN_WORDS = new Set("the of and to in a is that for are this with as on by be from at an or which was not it its were can their has have these also between such been more than other into they this those our we".split(" "));
+function looksEnglish(t){
+  const w = (t || "").toLowerCase().match(/[a-zà-ÿ]+/g) || [];
+  if (w.length < 6) return true;
+  let n = 0; w.forEach(x => { if (EN_WORDS.has(x)) n++; });
+  return n / w.length >= 0.14;
+}
+const TR = { cache: null, fid: null, queue: new Set(), busy: false, io: null, stopped: false };
+const TR_SCHEMA = { type: "OBJECT", properties: { source_language: { type: "STRING" }, translations: { type: "ARRAY", items: { type: "OBJECT", properties: { i: { type: "INTEGER" }, text: { type: "STRING" } }, required: ["i", "text"] } } }, required: ["translations"] };
+function paraText(m, p){ return p.t.map(x => x === " " ? " " : disp(m.items[x])).join("").replace(/\s+/g, " ").trim(); }
+async function trLoad(){
+  if (TR.fid === R.file.id && TR.cache) return TR.cache;
+  TR.fid = R.file.id;
+  const sig = R.model.paras.length + ":" + R.model.items.length;
+  const c = await DB.get("tr:" + R.file.id).catch(() => null);
+  TR.cache = c && c.sig === sig ? c : { sig: sig, lang: "", paras: {} };
+  return TR.cache;
+}
+function trSave(){ if (TR.cache && TR.fid) DB.set("tr:" + TR.fid, TR.cache).catch(() => {}); }
+function trBanner(){
+  const b = $("#rdTrans .tr-banner"); if (!b) return;
+  const n = R.model.paras.length, done = Object.keys(TR.cache.paras).length;
+  b.textContent = "Translated" + (TR.cache.lang ? " from " + TR.cache.lang : "") + " by Gemini" + (done < n ? ", " + done + " of " + n + " paragraphs so far (more are translated as you scroll)" : "") + ". Tap the translate button again to see the original." + (TR.stopped ? " " + TR.stopped : "");
+}
+function fillTransPara(node, i){
+  const t = TR.cache.paras[i];
+  if (t !== undefined){ node.textContent = t; node.classList.remove("tr-pending"); return true; }
+  return false;
+}
+async function renderTrans(){
+  const m = R.model, box = $("#rdTrans");
+  await trLoad();
+  const frag = document.createDocumentFragment();
+  frag.append(el("p", { class: "tr-banner hint" }));
+  const docEnglish = looksEnglish(m.paras.slice(0, 40).map(p => paraText(m, p)).join(" "));
+  const wordsIn = t => (t.match(/[A-Za-zÀ-ÿ]+/g) || []).length;
+  m.paras.forEach((p, i) => {
+    const node = document.createElement(p.k === "h" ? "h3" : "p");
+    if (p.k === "s") node.className = "rd-small";
+    node.dataset.pi = i;
+    const orig = paraText(m, p);
+    if (!fillTransPara(node, i)){
+      const hasLetters = /[A-Za-zÀ-ÿ\u0370-\u03FF\u0400-\u04FF\u4E00-\u9FFF]{3}/.test(orig);
+      const clearlyEnglish = wordsIn(orig) >= 6 ? looksEnglish(orig) : docEnglish;
+      if (!hasLetters || clearlyEnglish){ TR.cache.paras[i] = orig; node.textContent = orig; }
+      else { node.textContent = orig; node.classList.add("tr-pending"); }
+    }
+    frag.append(node);
+  });
+  box.replaceChildren(frag);
+  trBanner();
+  if (TR.io) TR.io.disconnect();
+  TR.io = new IntersectionObserver(entries => {
+    entries.forEach(en => { if (en.isIntersecting && en.target.classList.contains("tr-pending")) TR.queue.add(+en.target.dataset.pi); });
+    clearTimeout(TR.timer); TR.timer = setTimeout(trPump, 250);
+  }, { root: $("#rdScroll"), rootMargin: "1500px 0px" });
+  box.querySelectorAll(".tr-pending").forEach(n => TR.io.observe(n));
+}
+async function trPump(){
+  if (TR.busy || !R.translated || TR.stopped) return;
+  const m = R.model; if (!m) return;
+  const pending = Array.from(TR.queue).filter(i => TR.cache.paras[i] === undefined).sort((a, b) => a - b);
+  if (!pending.length) return;
+  const batch = []; let size = 0;
+  for (const i of pending){ const t = paraText(m, m.paras[i]); if (batch.length && size + t.length > 6000) break; batch.push({ i: i, t: t }); size += t.length; if (batch.length >= 20) break; }
+  TR.busy = true;
+  const gen = R.gen;
+  try {
+    const prompt = [
+      "Translate these numbered paragraphs from an academic paper into clear British English.",
+      "Translate everything faithfully: do not summarise, shorten or add anything.",
+      "Keep technical terms precise. Where a term has no settled English equivalent, give the English followed by the original in brackets, e.g. “theory of knowledge (Erkenntnistheorie)”.",
+      "Keep citations, author names, numbers, symbols, formulae, and figure and table labels exactly as they are.",
+      "If a paragraph is already in English, return it unchanged.",
+      "Also give the source language's English name, e.g. German.",
+      "",
+      "Paper: " + (R.title || ""),
+      "",
+      ...batch.map(b => "[" + b.i + "] " + b.t)
+    ].join("\n");
+    const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: TR_SCHEMA, temperature: 0.2 } })
+    }, 120000);
+    const cand = body && body.candidates && body.candidates[0];
+    const txt = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
+    const data = JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    if (gen !== R.gen) return;
+    if (data.source_language && !TR.cache.lang && !/english/i.test(data.source_language)) TR.cache.lang = data.source_language;
+    const want = new Set(batch.map(b => b.i));
+    (data.translations || []).forEach(x => { if (want.has(x.i) && typeof x.text === "string" && x.text.trim()){ TR.cache.paras[x.i] = x.text.trim(); const node = $('#rdTrans [data-pi="' + x.i + '"]'); if (node) fillTransPara(node, x.i); TR.queue.delete(x.i); } });
+    batch.forEach(b => TR.queue.delete(b.i));
+    trSave(); trBanner();
+    if (FIND.on && FIND.q) runFind(FIND.q, true);
+  } catch (e) {
+    if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")) TR.stopped = "Gemini’s daily limit has been reached, so translation will continue tomorrow. Everything translated so far is saved.";
+    else if (e.status === 429){ TR.busy = false; setTimeout(trPump, 20000); return; }
+    else { TR.stopped = "Translation paused: " + e.message; batch.forEach(b => TR.queue.delete(b.i)); }
+    trBanner();
+  } finally { TR.busy = false; }
+  if (!TR.stopped) setTimeout(trPump, 50);
+}
+function topParaIndex(root){
+  const top = $("#rdScroll").getBoundingClientRect().top;
+  const nodes = root.querySelectorAll("p, h3");
+  for (let k = 0; k < nodes.length; k++){ const r = nodes[k].getBoundingClientRect(); if (r.bottom > top + 4) return k; }
+  return 0;
+}
+async function setTranslated(on){
+  if (on === R.translated) return;
+  if (on && !gem().key){ toast("Add your Gemini key in Gemini settings (at the bottom of the library) to translate."); return; }
+  if (!R.model){ toast("Wait for the paper to finish loading."); return; }
+  ttsReset(); if (FIND.on) setFind(false); if (R.tapMode) setTapMode(false); hidePanel();
+  const fromRoot = textRoot(); const k = topParaIndex(fromRoot);
+  R.translated = on; TR.stopped = false;
+  $("#rdTrBtn").setAttribute("aria-pressed", String(on));
+  if (on){ await renderTrans(); }
+  $("#rdText").hidden = on; $("#rdTrans").hidden = !on;
+  const target = textRoot().querySelectorAll("p, h3")[on ? k + 1 : Math.max(0, k - 1)];
+  if (target) target.scrollIntoView({ block: "start" });
+  if (on){
+    const firstPending = $("#rdTrans .tr-pending");
+    if (!firstPending && looksEnglish(R.model.paras.slice(0, 30).map(p => paraText(R.model, p)).join(" "))) toast("This paper already looks like it’s in English.");
+  } else if (TR.io) TR.io.disconnect();
+  updateProgress();
+}
+$("#rdTrBtn").addEventListener("click", () => setTranslated(!R.translated));
+$("#rdTrans").addEventListener("click", e => { if (TTS.on) jumpToTap(e); });
+async function translateDetails(d, box){
+  if (!gem().key){ toast("Add your Gemini key in Gemini settings first."); return; }
+  const cached = await DB.get("trd:" + d.id).catch(() => null);
+  const show = r => setKids(box, el("div", { class: "section" }, el("h3", { text: "In English" + (r.lang ? " (from " + r.lang + ")" : "") }),
+    el("p", { class: "kg-head", text: r.title || "" }), r.abstract ? el("p", { class: "abstract", text: r.abstract }) : null));
+  if (cached){ show(cached); return; }
+  setKids(box, el("p", { class: "hint", text: "Translating…" }));
+  try {
+    const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Translate this academic paper's title and abstract into clear British English, faithfully and in full. Keep technical terms precise, adding the original in brackets where there is no settled English equivalent. Give the source language's English name.\n\nTitle: " + (d.title || "") + "\n\nAbstract: " + (d.abstract || "") }] }],
+        generationConfig: { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { title: { type: "STRING" }, abstract: { type: "STRING" }, lang: { type: "STRING" } }, required: ["title"] }, temperature: 0.2 } })
+    }, 60000);
+    const cand = body && body.candidates && body.candidates[0];
+    const txt = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
+    const r = JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    if (/english/i.test(r.lang || "")) r.lang = "";
+    await DB.set("trd:" + d.id, r).catch(() => {});
+    show(r);
+  } catch (e) { setKids(box, el("p", { class: "hint", text: "Couldn’t translate: " + e.message })); }
+}
 
 /* ================= Folders: create, rename, delete ================= */
 function folderTree(){
@@ -3232,7 +3390,7 @@ async function openAsk(startIndexing){
 }
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
-const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:"];
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:"];
 const BK_SINGLE = ["embmeta", "askhist"];
 const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap"];
 function f32ToB64(a){ const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -3284,7 +3442,7 @@ async function restoreBackup(file, onStatus){
   }
   const batch = []; let n = 0;
   for (const [k, raw] of data.entries){
-    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
+    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|tr:|trd:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
     let v = unpackVal(raw);
     if (k === "askhist"){
       const mine = (await DB.get("askhist").catch(() => null)) || [];
