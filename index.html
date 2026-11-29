@@ -1140,14 +1140,38 @@ function openLookup(docId){
   const btn = el("button", { class: "btn", text: "Look up", onclick: find });
   input.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); find(); } });
   $("#sheetRight").replaceChildren();
+  const cands = el("div", {});
+  const search = async () => {
+    sbtn.disabled = true; sbtn.textContent = "Searching…"; cands.replaceChildren(el("p", { class: "hint", text: "Searching Crossref, OpenAlex and Open Library by the title, first author and year…" }));
+    try {
+      const list = await findIdentifierCandidates(d);
+      if (!list.length){ setKids(cands, el("p", { class: "banner", text: "No matches found. Check the title in Edit details, or search by hand." })); }
+      else setKids(cands,
+        el("p", { class: "hint", text: "Tap the one that matches this paper. Nothing changes until you’ve checked the details and tapped Apply." }),
+        ...list.map(c => el("div", { class: "impl-rq" },
+          el("div", { class: "impl-head" },
+            el("span", { class: "impl-tag " + (c.score >= 80 ? "lvl-high" : c.score >= 55 ? "lvl-medium" : "lvl-low"), text: c.score >= 80 ? "Close match" : c.score >= 55 ? "Possible match" : "Weak match" }),
+            el("span", { class: "hint", text: c.from })),
+          el("p", { class: "kg-head", style: "font-size:.98rem;margin-top:6px", text: c.title || "Untitled" }),
+          el("p", { class: "hint", style: "margin:2px 0", text: [c.authors.slice(0, 3).join(", ") + (c.authors.length > 3 ? " et al." : ""), c.year, c.venue, c.type].filter(Boolean).join(". ") }),
+          el("p", { class: "hint", style: "margin:2px 0", text: (c.doi ? "DOI " + c.doi : "ISBN " + c.isbn) }),
+          el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: "btn small", text: "Use this", onclick: () => { input.value = c.doi || c.isbn; cands.replaceChildren(); find(); } })))));
+    } catch (e) { setKids(cands, el("p", { class: "banner", text: e.message })); }
+    sbtn.disabled = false; sbtn.textContent = "Find it from the title";
+  };
+  const sbtn = el("button", { class: pre ? "btn line" : "btn", text: "Find it from the title", onclick: search });
+  if (!pre) btn.className = "btn line";
   $("#sheetBody").replaceChildren(
     el("h2", { text: "Update from DOI or ISBN" }),
     el("p", { class: "hint", text: "Fetches the full details and shows them to you before anything changes in Mendeley." }),
+    el("div", { class: "section" }, el("h3", { text: "Don’t know it?" }),
+      el("p", { class: "hint", text: "The app can search for “" + ((d.title || "").length > 70 ? d.title.slice(0, 68) + "…" : (d.title || "")) + "” and show you the likely matches." }),
+      el("div", { class: "actions" }, sbtn), cands),
     el("label", { class: "field" }, el("span", { text: "DOI or ISBN" }), input),
     el("div", { class: "actions" }, btn, el("button", { class: "btn line", text: "Cancel", onclick: navBack })),
     result);
   $("#sheet").scrollTop = 0;
-  if (!pre) setTimeout(() => input.focus(), 200);
+  if (!pre) search();
 }
 function showLookupResult(d, f, box){
   const rows = [];
@@ -1237,7 +1261,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 35" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 36" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -4298,6 +4322,52 @@ function foundAbstractSection(d){
   if (ABSX.has(d.id)) setTimeout(() => show(ABSX.get(d.id)), 0);
   else findAbstract(d).then(show).catch(() => show({ text: "" }));
   return box;
+}
+
+/* ================= Finding a DOI or ISBN from the title (Crossref, OpenAlex, Open Library) ================= */
+function titleSim(a, b){
+  const A = new Set(norm(a).split(" ").filter(w => w.length > 2)), B = new Set(norm(b).split(" ").filter(w => w.length > 2));
+  if (!A.size || !B.size) return 0;
+  let n = 0; A.forEach(w => { if (B.has(w)) n++; });
+  return n / Math.max(A.size, B.size);
+}
+function scoreCandidate(d, c){
+  let s = titleSim(d.title, c.title) * 70;
+  const sur = d.authors && d.authors[0] && norm(d.authors[0].last_name);
+  if (sur && c.authors.some(a => norm(a).includes(sur))) s += 20;
+  if (d.year && c.year){ if (+d.year === +c.year) s += 10; else if (Math.abs(d.year - c.year) === 1) s += 5; }
+  return Math.round(Math.min(100, s));
+}
+async function findIdentifierCandidates(d){
+  if (!d.title) throw new Error("This paper has no title to search with.");
+  const sur = d.authors && d.authors[0] ? (d.authors[0].last_name || "") : "";
+  const out = [], seen = new Set();
+  const add = c => { const k = (c.doi || c.isbn || "").toLowerCase(); if (!k || seen.has(k)) return; seen.add(k); c.score = scoreCandidate(d, c); out.push(c); };
+  try {
+    const q = new URLSearchParams({ "query.bibliographic": [d.title, sur, d.year].filter(Boolean).join(" "), rows: "6", select: "DOI,title,author,issued,container-title,type" });
+    const r = await fetch("https://api.crossref.org/works?" + q.toString());
+    if (r.ok){
+      ((await r.json()).message.items || []).forEach(it => add({
+        doi: it.DOI, title: (it.title && it.title[0]) || "", year: it.issued && it.issued["date-parts"] && it.issued["date-parts"][0] && it.issued["date-parts"][0][0],
+        authors: (it.author || []).map(a => [a.given, a.family].filter(Boolean).join(" ")).filter(Boolean),
+        venue: (it["container-title"] && it["container-title"][0]) || "", type: (it.type || "").replace(/-/g, " "), from: "Crossref" }));
+    }
+  } catch (e) {}
+  try {
+    const r = await oaGet("/works", { search: d.title, "per-page": "5", select: "doi,display_name,publication_year,authorships,primary_location,type" });
+    ((r && r.results) || []).forEach(w => { if (w.doi) add({ doi: cleanDoi(w.doi), title: w.display_name || "", year: w.publication_year, authors: (w.authorships || []).map(a => a.author && a.author.display_name).filter(Boolean), venue: oaVenue(w), type: w.type || "", from: "OpenAlex" }); });
+  } catch (e) {}
+  if (!out.length || /book/i.test(d.type || "")){
+    try {
+      const q = new URLSearchParams({ title: d.title, limit: "5", fields: "title,author_name,first_publish_year,isbn,publisher" });
+      if (sur) q.set("author", sur);
+      const r = await fetch("https://openlibrary.org/search.json?" + q.toString());
+      if (r.ok){
+        ((await r.json()).docs || []).forEach(b => { const isbn = (b.isbn || []).find(x => x.length === 13) || (b.isbn || [])[0]; if (isbn) add({ isbn: isbn, title: b.title || "", year: b.first_publish_year, authors: b.author_name || [], venue: (b.publisher || [])[0] || "", type: "book", from: "Open Library" }); });
+      }
+    } catch (e) {}
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, 6);
 }
 
 /* ================= Export for Claude ================= */
