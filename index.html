@@ -172,11 +172,10 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 .rd[data-theme="dark"]{--rd-bg:#16191D;--rd-ink:#E2E4E6;--rd-muted:#9AA3AD;--rd-line:#2C3238;--rd-bar:#1E2227;--rd-accent:#A39BF4;--rd-hl-a:.32}
 .rd-top{position:relative;z-index:5;flex:none;display:flex;align-items:center;gap:4px;padding:calc(env(safe-area-inset-top,0px) + 6px) 6px 6px;background:var(--rd-bar);border-bottom:1px solid var(--rd-line)}
 .rd-tb{border:0;background:none;color:var(--rd-accent);font-weight:600;font-size:.92rem;padding:8px 7px;border-radius:8px;flex:none}
-.rd-player{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:8px 12px;background:var(--rd-bar);border-bottom:1px solid var(--rd-line)}
+.rd-player{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;background:var(--rd-bar);border-bottom:1px solid var(--rd-line)}
 .pl-b{width:44px;height:44px;border-radius:50%;border:1px solid var(--rd-line);background:var(--rd-bg);color:var(--rd-ink);display:flex;align-items:center;justify-content:center;padding:0}
 .pl-b.main{width:52px;height:52px;background:var(--rd-accent);border-color:var(--rd-accent);color:var(--rd-bg)}
 .pl-rate{min-width:52px;height:36px;border-radius:999px;border:1px solid var(--rd-line);background:var(--rd-bg);color:var(--rd-ink);font-weight:600;font-variant-numeric:tabular-nums}
-.rd-player{flex-wrap:wrap}
 .pl-pos{font-size:.82rem;color:var(--rd-muted);min-width:2.6rem;text-align:right;font-variant-numeric:tabular-nums}
 .rd-find{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--rd-bar);border-bottom:1px solid var(--rd-line)}
 .rd-find input{flex:1;min-width:0;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--rd-line);background:var(--rd-bg);color:var(--rd-ink)}
@@ -1227,7 +1226,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 30" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 31" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -2002,7 +2001,9 @@ function updatePlayer(){
       if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer();
     }}),
     el("span", { class: "pl-pos", text: pos + "%" }),
-    el("button", { class: "pl-rate", style: "min-width:auto;padding:0 12px", text: "Better voices…", "aria-label": "Open for listening in Edge", onclick: () => { ttsPause(); openListenFromReader(); } })
+    (() => { const x = el("button", { class: "pl-b", "aria-label": "Better voices: open for listening in Edge", title: "Better voices" });
+      x.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path fill="currentColor" d="M20.5 1.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z"/></svg>';
+      x.addEventListener("click", () => { ttsPause(); openListenFromReader(); }); return x; })()
   );
   p.hidden = false;
 }
