@@ -627,6 +627,7 @@ async function attachPdf(id, file){
     const f = await api("POST", "/files", { accept: MT.file, type: "application/pdf", headers: { "Content-Disposition": 'attachment; filename="' + asciiName(file.name) + '"', "Link": "<" + API + "/documents/" + id + '>; rel="document"' }, body: file });
     S.files[id] = (S.files[id] || []).concat(f ? [f] : []);
     const d = S.lib.get(id); if (d){ const n = Object.assign({}, d, { file_attached: true }); S.lib.set(id, n); DB.put(n); }
+    if (LK_PENDING && LK_PENDING.id === id){ LK_PENDING = null; localStorage.removeItem("mfe-libkey-pending"); }
     toast("PDF attached in Mendeley."); render(); if (sheetId === id) fillSheet();
   } catch (e) { toast(e.message, 6000); }
 }
@@ -1004,7 +1005,7 @@ function fillSheet(){
       const canAI = d.file_attached || d.abstract;
       return el("div", { class: "detail-actions" },
         el("div", { class: "btn-grid main" },
-          d.file_attached ? B("Read", () => openReader(d.id), "") : B("Attach PDF", () => $("#pdfIn").click(), ""),
+          d.file_attached ? B("Read", () => openReader(d.id), "") : (d.identifiers && d.identifiers.doi ? B("Get PDF via LibKey", () => libkeyGo(d.id, d.identifiers.doi), "") : B("Attach PDF", () => $("#pdfIn").click(), "")),
           canAI ? B("My research", () => openImplications(d.id)) : null),
         el("div", { class: "btn-grid small" }, ...[
           canAI ? B("Quiz me", () => openQuiz(d.id)) : null,
@@ -1015,8 +1016,9 @@ function fillSheet(){
           B("Citations", () => openCitations(d.id)),
           B(d.read ? "Mark unread" : "Mark read", () => edit(d.id, { read: !d.read })),
           B("Edit details", () => openEdit(d.id)),
-          B("Update via DOI", () => openLookup(d.id))
-        ].filter(Boolean)));
+          B("Update via DOI", () => openLookup(d.id)),
+          !d.file_attached && d.identifiers && d.identifiers.doi ? B("Attach PDF", () => $("#pdfIn").click()) : null
+        ].filter(Boolean)), libkeyBanner(d));
     })(),
     doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
     !doi && web ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: web, target: "_blank", rel: "noopener noreferrer", text: web })) : null,
@@ -1456,7 +1458,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 42" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 43" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -4392,8 +4394,22 @@ async function openCitations(docId, tab, sort){
     const ctx = el("div", {});
     const abs = el("div", {});
     const acts = [];
-    if (inLib) acts.push(el("button", { class: "btn small", text: "Open", onclick: () => openSheet(inLib) }));
-    else if (w.doi) acts.push(el("button", { class: "btn line small", text: "Add to Mendeley", onclick: async ev => { ev.target.disabled = true; ev.target.textContent = "Adding…"; const id = await addByDoi(cleanDoi(w.doi)); ev.target.textContent = id ? "Added" : "Add to Mendeley"; ev.target.disabled = !!id; } }));
+    if (inLib){
+      acts.push(el("button", { class: "btn small", text: "Open", onclick: () => openSheet(inLib) }));
+      const x = S.lib.get(inLib);
+      if (w.doi && x && !x.file_attached) acts.push(el("button", { class: "btn line small", text: "LibKey", onclick: () => libkeyGo(inLib, w.doi) }));
+    } else if (w.doi){
+      acts.push(el("button", { class: "btn line small", text: "Add to Mendeley", onclick: async ev => { ev.target.disabled = true; ev.target.textContent = "Adding…"; const id = await addByDoi(cleanDoi(w.doi)); ev.target.textContent = id ? "Added" : "Add to Mendeley"; ev.target.disabled = !!id; } }));
+      acts.push(el("button", { class: "btn small", text: "Add + LibKey", onclick: async ev => {
+        const win = window.open("about:blank", "_blank");
+        ev.target.disabled = true; ev.target.textContent = "Adding…";
+        const id = await addByDoi(cleanDoi(w.doi));
+        if (!id){ ev.target.disabled = false; ev.target.textContent = "Add + LibKey"; if (win) win.close(); return; }
+        ev.target.textContent = "Added, opening LibKey";
+        libkeyGo(id, w.doi, win);
+      } }));
+      acts.push(el("a", { class: "btn line small", href: libkeyUrl(w.doi), target: "_blank", rel: "noopener", style: "text-decoration:none", text: "LibKey" }));
+    }
     acts.push(el("button", { class: "btn line small", text: "Abstract", onclick: async ev => {
       if (abs.childNodes.length){ abs.replaceChildren(); return; }
       ev.target.disabled = true;
@@ -4631,6 +4647,34 @@ async function geminiReadsTitle(m){
   const cand = body && body.candidates && body.candidates[0];
   const t = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
   return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+}
+
+/* ================= LibKey (your library’s access to full text) ================= */
+const libkeyUrl = doi => "https://libkey.io/" + encodeURI(cleanDoi(doi)) + "?utm_source=papers_for_mendeley";
+let LK_PENDING = lsGet("mfe-libkey-pending", null);
+function libkeyGo(docId, doi, win){
+  LK_PENDING = docId ? { id: docId, at: Date.now() } : null;
+  lsSet("mfe-libkey-pending", LK_PENDING);
+  const url = libkeyUrl(doi);
+  if (win && !win.closed){ try { win.location.href = url; return; } catch (e) {} }
+  window.open(url, "_blank", "noopener");
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !LK_PENDING) return;
+  if (Date.now() - LK_PENDING.at > 6 * 3600000){ LK_PENDING = null; localStorage.removeItem("mfe-libkey-pending"); return; }
+  const d = S.lib.get(LK_PENDING.id);
+  if (!d || d.file_attached){ LK_PENDING = null; localStorage.removeItem("mfe-libkey-pending"); return; }
+  if ($("#rd").classList.contains("open")) return;
+  setTimeout(() => { if (sheetId !== d.id) openSheet(d.id); }, 400);
+});
+function libkeyBanner(d){
+  if (!LK_PENDING || LK_PENDING.id !== d.id || d.file_attached) return null;
+  return el("div", { class: "banner", style: "display:block;margin:10px 0" },
+    el("p", { style: "margin:0 0 8px", text: "Got the PDF from LibKey? Save it to Files in Safari (Share, then Save to Files), then attach it here." }),
+    el("div", { class: "actions", style: "margin:0" },
+      el("button", { class: "btn small", text: "Attach PDF", onclick: () => $("#pdfIn").click() }),
+      el("button", { class: "btn line small", text: "Open LibKey again", onclick: () => libkeyGo(d.id, d.identifiers.doi) }),
+      el("button", { class: "btn quiet small", text: "Dismiss", onclick: () => { LK_PENDING = null; localStorage.removeItem("mfe-libkey-pending"); fillSheet(); } })));
 }
 
 /* ================= Export for Claude ================= */
