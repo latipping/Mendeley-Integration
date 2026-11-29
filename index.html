@@ -976,7 +976,7 @@ function openRandom(){
 
 /* ================= Sheet: paper details ================= */
 let sheetId = null, sheetMode = null, delArmed = false;
-function openSheet(id){ const d0 = S.lib.get(id); navEnter(openSheet, [id], d0 ? "“" + ((d0.title || "the paper").length > 40 ? (d0.title || "").slice(0, 38) + "…" : (d0.title || "the paper")) + "”" : "the paper"); sheetId = id; sheetMode = "doc"; delArmed = false; fillSheet(); const s = $("#sheet"); s.classList.add("open"); s.scrollTop = 0; }
+function openSheet(id){ if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); const d0 = S.lib.get(id); navEnter(openSheet, [id], d0 ? "“" + ((d0.title || "the paper").length > 40 ? (d0.title || "").slice(0, 38) + "…" : (d0.title || "the paper")) + "”" : "the paper"); sheetId = id; sheetMode = "doc"; delArmed = false; fillSheet(); const s = $("#sheet"); s.classList.add("open"); s.scrollTop = 0; }
 function closeSheet(){ NAV.stack = []; NAV.cur = null; if ($("#sheetFoot")) $("#sheetFoot").replaceChildren(); sheetId = null; sheetMode = null; randomPick = false; $("#sheet").classList.remove("open"); render(); }
 $("#sheetClose").addEventListener("click", closeSheet);
 document.addEventListener("keydown", e => {
@@ -1089,14 +1089,16 @@ function deleteButton(d){
 $("#pdfIn").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f && sheetId) attachPdf(sheetId, f); });
 
 /* ================= Sheet: edit details ================= */
-function openEdit(id){
-  navEnter(openEdit, arguments, "Edit details");
+function openEdit(id, focusField){
+  navEnter(openEdit, [id], "Edit details");
   const d = S.lib.get(id); if (!d) return;
   sheetMode = "edit";
   const f = {
     title: el("input", { type: "text" }), authors: el("textarea", { style: "min-height:90px" }), year: el("input", { type: "number", inputmode: "numeric" }),
-    source: el("input", { type: "text" }), volume: el("input", { type: "text" }), issue: el("input", { type: "text" }), pages: el("input", { type: "text" }), doi: el("input", { type: "text", autocapitalize: "off" })
+    source: el("input", { type: "text" }), volume: el("input", { type: "text" }), issue: el("input", { type: "text" }), pages: el("input", { type: "text" }), doi: el("input", { type: "text", autocapitalize: "off" }),
+    abstract: el("textarea", { style: "min-height:160px;line-height:1.5", placeholder: "Paste or type the abstract here" })
   };
+  f.abstract.value = d.abstract || "";
   f.title.value = d.title || ""; f.year.value = d.year || ""; f.source.value = d.source || ""; f.volume.value = d.volume || ""; f.issue.value = d.issue || ""; f.pages.value = d.pages || "";
   f.doi.value = (d.identifiers && d.identifiers.doi) || "";
   f.authors.value = (d.authors || []).map(a => [a.last_name, a.first_name].filter(Boolean).join(", ")).join("\n");
@@ -1106,6 +1108,8 @@ function openEdit(id){
     const y = parseInt(f.year.value, 10); if ((y || null) !== (d.year || null) && y) data.year = y;
     ["source", "volume", "issue", "pages"].forEach(k => { const v = f[k].value.trim(); if (v !== (d[k] || "")) data[k] = v; });
     const doi = f.doi.value.trim(); if (doi !== ((d.identifiers && d.identifiers.doi) || "")) data.identifiers = Object.assign({}, d.identifiers || {}, { doi: doi });
+    const ab = f.abstract.value.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim().replace(/^abstract\s*[:.\-–—]?\s*/i, "");
+    if (ab !== (d.abstract || "").trim()) data.abstract = ab;
     const authors = f.authors.value.split("\n").map(l => l.trim()).filter(Boolean).map(l => { const [last, ...rest] = l.split(","); return { last_name: last.trim(), first_name: rest.join(",").trim() }; });
     if (JSON.stringify(authors) !== JSON.stringify((d.authors || []).map(a => ({ last_name: a.last_name || "", first_name: a.first_name || "" })))) data.authors = authors;
     if (Object.keys(data).length) edit(id, data);
@@ -1117,8 +1121,11 @@ function openEdit(id){
     L("Title", f.title), L("Authors, one per line as Surname, First names", f.authors), L("Year", f.year), L("Journal or source", f.source),
     el("div", { style: "display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px" }, L("Volume", f.volume), L("Issue", f.issue), L("Pages", f.pages)),
     L("DOI", f.doi),
+    L("Abstract", f.abstract),
+    el("p", { class: "hint", style: "margin-top:-6px", text: "Pasting from a PDF is fine: line breaks and a leading “Abstract” are tidied up when you save." }),
     el("button", { class: "btn line", text: "Cancel", onclick: navBack }));
   $("#sheet").scrollTop = 0;
+  if (focusField === "abstract") setTimeout(() => { f.abstract.scrollIntoView({ block: "center" }); f.abstract.focus(); }, 250);
 }
 
 /* ================= Sheet: add paper ================= */
@@ -1390,7 +1397,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 39" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 40" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -4441,12 +4448,13 @@ function foundAbstractSection(d){
   const box = el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "hint", text: "Not in Mendeley. Looking for one…" }));
   const show = r => {
     if (!box.isConnected && sheetId !== d.id) return;
-    if (!r.text){ setKids(box, el("h3", { text: "Abstract" }), el("p", { class: "hint", text: "No abstract in Mendeley, and none could be found" + (cleanDoi(d.identifiers && d.identifiers.doi) ? "." : ". Adding a DOI with Update via DOI may help.") })); return; }
+    if (!r.text){ setKids(box, el("h3", { text: "Abstract" }), el("p", { class: "hint", text: "No abstract in Mendeley, and none could be found" + (cleanDoi(d.identifiers && d.identifiers.doi) ? "." : ". Adding a DOI with Update via DOI may help.") }),
+      el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: "btn line small", text: "Add one yourself", onclick: () => openEdit(d.id, "abstract") }))); return; }
     const save = el("button", { class: "btn line small", text: "Save to Mendeley" });
     save.addEventListener("click", () => { edit(d.id, { abstract: r.text }); toast("Abstract saved to Mendeley."); });
     setKids(box, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: r.text }),
       el("p", { class: "hint", text: "Found in " + r.source + ", as Mendeley doesn’t have one. Saving it makes it searchable and available everywhere." }),
-      el("div", { class: "actions", style: "margin-top:6px" }, save));
+      el("div", { class: "actions", style: "margin-top:6px" }, save, el("button", { class: "btn line small", text: "Edit before saving", onclick: () => { ABSX.set(d.id, r); openEdit(d.id, "abstract"); setTimeout(() => { const ta = $("#sheetBody textarea[placeholder^=\"Paste\"]"); if (ta && !ta.value) ta.value = r.text; }, 50); } })));
   };
   if (ABSX.has(d.id)) setTimeout(() => show(ABSX.get(d.id)), 0);
   else findAbstract(d).then(show).catch(() => show({ text: "" }));
