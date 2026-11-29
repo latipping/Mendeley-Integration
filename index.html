@@ -42,6 +42,7 @@ a{color:var(--accent)}
 .top-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
 h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margin:0;letter-spacing:-.01em}
 .status{font-size:.86rem;color:var(--muted);margin-top:5px;min-height:1.2em}
+#statusLine{cursor:pointer}
 .status button{border:0;background:none;color:var(--accent);padding:0;font-size:inherit;text-decoration:underline}
 .btn{border:0;border-radius:999px;padding:10px 16px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:.95rem;white-space:nowrap}
 .btn.line{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -418,7 +419,7 @@ async function api(method, path, opts){
   if (opts.type) headers["Content-Type"] = opts.type;
   let res;
   try { res = await fetch(full, { method: method, headers: headers, body: opts.body }); }
-  catch (e) { throw new ApiError("network", "Couldn’t reach Mendeley. Check your connection."); }
+  catch (e) { const er = new ApiError("network", "Couldn’t reach Mendeley. Check your connection."); er.detail = ((e && e.name) || "Error") + ": " + ((e && e.message) || ""); er.method = method; throw er; }
   if (res.status === 401){ S.tok = null; localStorage.removeItem(K.tok); S.authNeeded = true; throw new ApiError("auth", "Your Mendeley session ended."); }
   if (!res.ok){
     let t = ""; try { t = await res.text(); } catch (e) {}
@@ -484,9 +485,13 @@ async function flush(){
           const id = resolveAnnId(op.id);
           if (!String(id).startsWith("tmp-")) await api("DELETE", "/annotations/" + id);
         }
-        S.outbox.shift(); saveOutbox();
+        S.outbox.shift(); saveOutbox(); localStorage.removeItem("mfe-flusherr");
       } catch (e) {
-        if (e.code === "auth" || e.code === "network" || e.code === "retry"){ op.sending = false; break; }
+        if (e.code === "auth" || e.code === "network" || e.code === "retry"){
+          op.sending = false;
+          lsSet("mfe-flusherr", { code: e.code, msg: e.message, detail: e.detail || "", status: e.status || 0, method: e.method || "", kind: op.t, at: Date.now() });
+          break;
+        }
         if (e.status === 404 && op.t !== "patch"){ S.outbox.shift(); saveOutbox(); continue; }
         toast("Mendeley rejected a change: " + e.message, 6000);
         if (op.t === "annNew") dropTempAnn(op.doc, op.tmp);
@@ -665,7 +670,7 @@ function setStatus(t){ const s = $("#statusLine"); if (s) s.textContent = t; }
 function statusText(){
   if (S.syncing) return "Syncing with Mendeley…";
   const bits = ["Synced " + ago(S.meta.lastSyncAt)];
-  if (S.outbox.length) bits.push(S.outbox.length + " change" + (S.outbox.length === 1 ? "" : "s") + " waiting");
+  if (S.outbox.length) bits.push(S.outbox.length + " change" + (S.outbox.length === 1 ? "" : "s") + " waiting (tap to see why)");
   return bits.join(", ");
 }
 function render(){
@@ -720,7 +725,7 @@ function buildLibraryShell(app){
   app.replaceChildren(
     el("header", { class: "top" },
       el("div", { class: "top-row" },
-        el("div", {}, el("h1", { text: "Papers" }), el("div", { class: "status", id: "statusLine" })),
+        el("div", {}, el("h1", { text: "Papers" }), el("div", { class: "status", id: "statusLine", role: "button", tabindex: "0", onclick: () => { if (S.outbox.length) openPending(); } })),
         el("div", { style: "display:flex;gap:8px" },
           el("button", { class: "icon", "aria-label": "Sync now", title: "Sync now", text: "↻", onclick: () => sync() }),
           (() => { const b = el("button", { class: "icon", "aria-label": "Random paper", title: "Random paper", onclick: openRandom });
@@ -865,6 +870,62 @@ function navRender(){
   setKids(foot,
     prev ? el("button", { class: "btn line", text: "‹ Back", "aria-label": "Back to " + prev.label, onclick: navBack }) : null,
     el("button", { class: prev ? "btn quiet" : "btn line", text: "Done", onclick: closeSheet }));
+}
+
+/* ================= Changes waiting: what they are and why they haven’t been sent ================= */
+const OP_LABEL = { patch: "paper details (read, star, tags, abstract and edits)", fadd: "papers added to folders", fdel: "papers removed from folders", trash: "papers moved to trash", annNew: "new highlights and notes", annPatch: "edited highlights and notes", annDel: "deleted highlights and notes" };
+function flushErrorText(err){
+  if (!err) return "No error has been recorded yet. Tap Try sending now.";
+  const when = " (" + ago(err.at) + ")";
+  if (err.code === "auth") return "Your Mendeley sign-in had expired" + when + ". Signing in again lets them send.";
+  if (err.code === "network"){
+    const recentRead = S.meta.lastSyncAt && Math.abs(err.at - S.meta.lastSyncAt) < 10 * 60000;
+    return (recentRead
+      ? "Mendeley refused the change before it was sent, while reading your library at the same time worked. That almost always means Mendeley doesn’t allow web pages to make changes"
+      : "The change couldn’t reach Mendeley") + when + ". Technical detail: " + (err.detail || "none") + " (" + err.method + " " + err.kind + ").";
+  }
+  if (err.code === "retry") return "Mendeley was busy" + when + " and asked the app to try later.";
+  return (err.msg || "Unknown problem") + when + ".";
+}
+function openPending(){
+  sheetId = null; sheetMode = "pending";
+  navEnter(openPending, [], "Changes waiting");
+  const counts = {};
+  S.outbox.forEach(o => { counts[o.t] = (counts[o.t] || 0) + 1; });
+  const err = lsGet("mfe-flusherr", null);
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  const tryBtn = el("button", { class: "btn", text: "Try sending now" });
+  tryBtn.addEventListener("click", async () => {
+    if (!tokenValid()){ signIn(); return; }
+    tryBtn.disabled = true; status.textContent = "Sending…";
+    const before = S.outbox.length;
+    await flush();
+    const sent = before - S.outbox.length;
+    status.textContent = sent ? sent + " sent." + (S.outbox.length ? " " + S.outbox.length + " still waiting." : " All done.") : "Nothing could be sent. " + flushErrorText(lsGet("mfe-flusherr", null));
+    tryBtn.disabled = false; render();
+  });
+  let armed1 = false, armedAll = false;
+  const skip = el("button", { class: "btn line", text: "Skip the first change" });
+  skip.addEventListener("click", () => {
+    if (!armed1){ armed1 = true; skip.textContent = "Tap again to skip it"; return; }
+    const op = S.outbox.shift(); saveOutbox(); if (op && op.t === "annNew") dropTempAnn(op.doc, op.tmp);
+    toast("Skipped one change."); openPending(); render();
+  });
+  const discard = el("button", { class: "btn danger", text: "Discard all " + S.outbox.length });
+  discard.addEventListener("click", () => {
+    if (!armedAll){ armedAll = true; discard.textContent = "Tap again to discard them all"; return; }
+    S.outbox = []; saveOutbox(); toast("Discarded. Your library will match Mendeley at the next sync."); render(); sync({ full: true }); openPending();
+  });
+  $("#sheetRight").replaceChildren();
+  quizBody(
+    el("h2", { text: S.outbox.length ? S.outbox.length + " change" + (S.outbox.length === 1 ? "" : "s") + " waiting" : "Nothing waiting" }),
+    S.outbox.length ? el("ul", { class: "impl-ev" }, ...Object.keys(counts).map(k => el("li", { text: counts[k] + " " + (OP_LABEL[k] || k) }))) : el("p", { text: "Everything you’ve changed has reached Mendeley." }),
+    S.outbox.length ? el("div", { class: "section" }, el("h3", { text: "Why they’re waiting" }), el("p", { class: "banner", text: flushErrorText(err) })) : null,
+    S.outbox.length ? el("div", { class: "actions" }, tryBtn) : null, status,
+    S.outbox.length ? el("div", { class: "section" }, el("h3", { text: "If they’ll never send" }),
+      el("p", { class: "hint", text: "Changes are sent in order, so one stuck change holds up the rest. Skipping it lets the others try. Discarding everything puts your library back to how Mendeley has it; highlights and notes made in the app since would be lost." }),
+      el("div", { class: "actions" }, skip, discard)) : null);
+  $("#sheet").classList.add("open");
 }
 
 /* ================= Random paper ================= */
@@ -1261,7 +1322,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 36" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 37" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
