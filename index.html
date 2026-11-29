@@ -705,6 +705,7 @@ function buildLibraryShell(app){
     el("p", { class: "hint", style: "margin-top:28px" },
       el("button", { class: "btn quiet small", text: "Export for Claude", onclick: openExport }),
       el("button", { class: "btn quiet small", text: "Gemini settings", onclick: () => { sheetId = null; openGeminiSettings(null); } }),
+      el("button", { class: "btn quiet small", text: "Backup and restore", onclick: openBackup }),
       el("button", { class: "btn quiet small", text: "E-book of this list", onclick: () => {
         const docs = visible(); if (!docs.length){ toast("The list is empty."); return; }
         const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
@@ -1156,7 +1157,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 19" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 20" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3191,11 +3192,138 @@ async function openAsk(startIndexing){
     hist.length ? el("div", { class: "section" }, el("h3", { text: "Recent questions" }),
       ...hist.map(h => el("button", { class: "src-title", style: "display:block;padding:8px 0;border-top:1px solid var(--line);width:100%", onclick: () => showAnswer(h) }, h.question))) : null,
     el("div", { class: "section" }, el("h3", { text: "Library index" }), idxStatus, el("div", { class: "actions" }, idxBtn),
-      el("p", { class: "hint", text: "Indexing sends each paper’s details, abstract, notes and highlights to Gemini once, to make a meaning fingerprint that’s stored on this device. Only new or changed papers are sent next time. Keep this screen open while it runs." })),
+      el("p", { class: "hint", text: "Indexing sends each paper’s details, abstract, notes and highlights to Gemini once, to make a meaning fingerprint that’s stored on this device. Only new or changed papers are sent next time. Keep this screen open while it runs." }),
+      el("p", { class: "hint" }, "Already indexed in Safari or on another device? ", el("button", { class: "btn quiet small", style: "padding:0", text: "Move it here with Backup and restore", onclick: openBackup }))),
     folderBoxes.length ? el("div", { class: "section" }, el("h3", { text: "Search inside the full text of" }),
       el("p", { class: "hint", text: "Papers you’ve opened are always included. Tick folders to include their papers too. Their PDFs are downloaded once, so large folders take a while." }),
       el("div", { class: "folders" }, ...folderBoxes)) : null);
   if (startIndexing) startIdx();
+}
+
+/* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:"];
+const BK_SINGLE = ["embmeta", "askhist"];
+const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap"];
+function f32ToB64(a){ const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function b64ToF32(b){ const s = atob(b); const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return new Float32Array(u8.buffer); }
+function packVal(v){
+  if (Object.prototype.toString.call(v) === "[object Float32Array]") return { __f32: f32ToB64(v) };
+  if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) return null;
+  if (Array.isArray(v)) return v.map(packVal);
+  if (v && typeof v === "object"){ const o = {}; for (const k of Object.keys(v)) o[k] = packVal(v[k]); return o; }
+  return v;
+}
+function unpackVal(v){
+  if (v && typeof v === "object" && !Array.isArray(v) && typeof v.__f32 === "string") return b64ToF32(v.__f32);
+  if (Array.isArray(v)) return v.map(unpackVal);
+  if (v && typeof v === "object"){ const o = {}; for (const k of Object.keys(v)) o[k] = unpackVal(v[k]); return o; }
+  return v;
+}
+async function kvEntries(prefix){
+  const range = IDBKeyRange.bound(prefix, prefix + "\uffff");
+  const keys = (await DB.tx("kv", "readonly", s => s.getAllKeys(range))) || [];
+  const vals = (await DB.tx("kv", "readonly", s => s.getAll(range))) || [];
+  return keys.map((k, i) => [k, vals[i]]);
+}
+async function buildBackup(opts, onStatus){
+  const entries = [];
+  const prefixes = BK_PREFIXES.concat(opts.text ? ["txt:", "files:"] : []);
+  for (const p of prefixes){ onStatus("Collecting " + p.replace(":", "") + "…"); (await kvEntries(p)).forEach(([k, v]) => entries.push([k, packVal(v)])); }
+  for (const k of BK_SINGLE){ const v = await DB.get(k).catch(() => null); if (v != null) entries.push([k, packVal(v)]); }
+  const local = {};
+  BK_LOCAL.forEach(k => { const v = localStorage.getItem(k); if (v != null) local[k] = v; });
+  const g = gem(); const gCopy = Object.assign({}, g); if (!opts.key) delete gCopy.key;
+  local[GEM_KEY] = JSON.stringify(gCopy);
+  onStatus("Writing the file…");
+  const counts = { index: entries.filter(e => /^emb:/.test(e[0])).length, deep: entries.filter(e => /^chk:/.test(e[0])).length, quizzes: entries.filter(e => /^quiz:/.test(e[0])).length, analyses: entries.filter(e => /^impl:/.test(e[0])).length, texts: entries.filter(e => /^txt:/.test(e[0])).length };
+  const askhist = entries.find(e => e[0] === "askhist"); counts.questions = askhist ? (askhist[1] || []).length : 0;
+  const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: counts, local: local, entries: entries });
+  return { file: new File([json], "papers-backup-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: counts };
+}
+async function restoreBackup(file, onStatus){
+  onStatus("Reading the file…");
+  let data;
+  try { data = JSON.parse(await file.text()); } catch (e) { throw new Error("That file couldn’t be read. Choose a backup made by this app."); }
+  if (!data || data.app !== "papers-for-mendeley" || data.kind !== "backup" || !Array.isArray(data.entries)) throw new Error("That isn’t a backup from this app.");
+  const incomingMeta = (data.entries.find(e => e[0] === "embmeta") || [])[1];
+  const currentMeta = await DB.get("embmeta").catch(() => null);
+  if (incomingMeta && currentMeta && currentMeta.model && incomingMeta.model && currentMeta.model !== incomingMeta.model){
+    onStatus("Replacing this device’s index, which used a different Gemini model…");
+    await kvDeletePrefix("emb:"); await kvDeletePrefix("chk:");
+  }
+  const batch = []; let n = 0;
+  for (const [k, raw] of data.entries){
+    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
+    let v = unpackVal(raw);
+    if (k === "askhist"){
+      const mine = (await DB.get("askhist").catch(() => null)) || [];
+      const seen = new Set(mine.map(h => h.made + "|" + h.question));
+      v = mine.concat((v || []).filter(h => !seen.has(h.made + "|" + h.question))).sort((a, b) => b.made - a.made).slice(0, 60);
+    } else if (/^(quiz:|impl:)/.test(k)){
+      const mine = await DB.get(k).catch(() => null);
+      if (mine && mine.made && v && v.made && mine.made > v.made) continue;
+    }
+    batch.push([k, v]); n++;
+    if (batch.length >= 200){ onStatus("Restoring… " + n); await kvPutMany(batch.splice(0)); }
+  }
+  if (batch.length) await kvPutMany(batch);
+  const local = data.local || {};
+  BK_LOCAL.forEach(k => { if (typeof local[k] === "string") localStorage.setItem(k, local[k]); });
+  if (typeof local[GEM_KEY] === "string"){
+    try { const inc = JSON.parse(local[GEM_KEY]); const mine = gem(); lsSet(GEM_KEY, Object.assign({}, inc, mine.key && !inc.key ? { key: mine.key } : {}, mine.key && inc.key ? { key: inc.key } : {})); } catch (e) {}
+  }
+  Object.assign(RS, lsGet("mfe-reader", {}));
+  return data.counts || {};
+}
+function openBackup(){
+  sheetId = null; sheetMode = "backup";
+  const withText = el("input", { type: "checkbox" });
+  const withKey = el("input", { type: "checkbox" });
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  const result = el("div", {});
+  const lab = (input, text, hint) => el("label", { style: "display:flex;gap:10px;align-items:flex-start;padding:8px 0" }, input, el("span", {}, text, hint ? el("span", { class: "hint", style: "display:block", text: hint }) : null));
+  const make = el("button", { class: "btn", text: "Make backup file" });
+  make.addEventListener("click", async () => {
+    make.disabled = true; result.replaceChildren();
+    try {
+      const r = await buildBackup({ text: withText.checked, key: withKey.checked }, t => status.textContent = t);
+      const c = r.counts;
+      status.textContent = "Ready (" + (r.file.size / 1048576).toFixed(1) + " MB): " + c.index + " papers indexed, full text for " + c.deep + ", " + c.quizzes + " quizzes, " + c.analyses + " analyses, " + c.questions + " questions" + (withText.checked ? ", " + c.texts + " paper texts" : "") + ".";
+      const canShare = navigator.canShare && navigator.canShare({ files: [r.file] });
+      setKids(result, el("div", { class: "actions" },
+        canShare ? el("button", { class: "btn", text: "Share or save…", onclick: () => navigator.share({ files: [r.file], title: "Papers backup" }).catch(() => {}) }) : null,
+        el("button", { class: canShare ? "btn line" : "btn", text: "Save to Files", onclick: () => {
+          const url = URL.createObjectURL(r.file); const a = document.createElement("a");
+          a.href = url; a.download = r.file.name; document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }})));
+    } catch (e) { status.textContent = "Couldn’t make the backup: " + e.message; }
+    make.disabled = false;
+  });
+  const pick = el("input", { type: "file", accept: "application/json,.json", class: "sr", "aria-hidden": "true", tabindex: "-1" });
+  const rstatus = el("p", { class: "hint", "aria-live": "polite" });
+  pick.addEventListener("change", async () => {
+    const f = pick.files && pick.files[0]; pick.value = ""; if (!f) return;
+    try {
+      const c = await restoreBackup(f, t => rstatus.textContent = t);
+      rstatus.textContent = "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your Gemini key in Gemini settings to use them.");
+      toast("Backup restored.");
+    } catch (e) { rstatus.textContent = e.message; }
+  });
+  $("#sheetRight").replaceChildren();
+  quizBody(
+    el("h2", { text: "Backup and restore" }),
+    el("p", { text: "Moves the things this app keeps on this device to another copy of the app: Safari, the home-screen app, or another device such as your Boox." }),
+    el("div", { class: "section" }, el("h3", { text: "Make a backup" }),
+      el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, My research analyses, Ask my library questions, and reader and Gemini settings." }),
+      lab(withText, "Include the text of papers you’ve opened", "Bigger file, but saves downloading and reading them again."),
+      lab(withKey, "Include my Gemini API key", "Only if you’ll keep the file private. Otherwise you’ll paste the key in again."),
+      el("div", { class: "actions" }, make), status, result),
+    el("div", { class: "section" }, el("h3", { text: "Restore a backup" }),
+      el("p", { class: "hint", text: "Adds the backup to whatever is already here. Newer quizzes and analyses on this device are kept." }),
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose backup file", onclick: () => pick.click() })), pick, rstatus),
+    el("p", { class: "hint", text: "Not included: PDFs, your Mendeley sign-in and changes still waiting to reach Mendeley. Your library, notes and highlights come from Mendeley anyway." }));
+  $("#sheet").classList.add("open");
 }
 
 /* ================= Export for Claude ================= */
