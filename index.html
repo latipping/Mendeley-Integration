@@ -1116,8 +1116,19 @@ function openEdit(id, focusField){
     navBack();
   }}));
   const L = (label, input) => el("label", { class: "field" }, el("span", { text: label }), input);
+  const clearNote = el("p", { class: "hint", "aria-live": "polite" });
+  let clearArmed = false;
+  const clearBtn = el("button", { class: "btn danger", text: "Clear all fields" });
+  clearBtn.addEventListener("click", () => {
+    if (!clearArmed){ clearArmed = true; clearBtn.textContent = "Tap again to clear"; setTimeout(() => { clearArmed = false; if (clearBtn.isConnected) clearBtn.textContent = "Clear all fields"; }, 4000); return; }
+    Object.values(f).forEach(x => { x.value = ""; });
+    clearArmed = false; clearBtn.textContent = "Clear all fields";
+    clearNote.textContent = "All fields cleared. Nothing changes in Mendeley until you tap Save. Mendeley needs a title, so if you leave it empty the current one is kept.";
+    f.title.focus();
+  });
   $("#sheetBody").replaceChildren(el("h2", { text: "Edit details" }),
-    el("div", { class: "actions", style: "margin-top:4px" }, el("button", { class: "btn line", text: "Update from DOI or ISBN", onclick: () => openLookup(id) })),
+    el("div", { class: "actions", style: "margin-top:4px" }, el("button", { class: "btn line", text: "Update from DOI or ISBN", onclick: () => openLookup(id) }), clearBtn),
+    clearNote,
     L("Title", f.title), L("Authors, one per line as Surname, First names", f.authors), L("Year", f.year), L("Journal or source", f.source),
     el("div", { style: "display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px" }, L("Volume", f.volume), L("Issue", f.issue), L("Pages", f.pages)),
     L("DOI", f.doi),
@@ -1397,7 +1408,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 40" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 41" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
