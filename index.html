@@ -86,8 +86,17 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 @keyframes rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
 .sheet-bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:8px;background:var(--surface);border-bottom:1px solid var(--line);z-index:2}
 .sheet-body{max-width:640px;margin:0 auto;padding:18px 18px 48px}
-.sheet-foot{max-width:640px;margin:0 auto;padding:4px 18px calc(env(safe-area-inset-bottom,0px) + 28px);display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}
+.sheet-foot{max-width:640px;margin:0 auto;padding:16px 18px calc(env(safe-area-inset-bottom,0px) + 28px);display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);overflow:hidden}
+.sheet-foot .btn{flex:none}
 .sheet-foot:empty{display:none}
+.detail-actions{margin:16px 0 4px}
+.btn-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn-grid.main{margin-bottom:14px}
+.grid-btn{width:100%;padding:10px 8px;font-size:.9rem;text-align:center;line-height:1.25;white-space:normal}
+.btn-grid.main .grid-btn{padding:12px 8px;font-size:1rem}
+.btn.accent{background:var(--accent-soft);color:var(--accent);border:1.5px solid var(--accent)}
+.btn-group{margin:0 0 12px}
+.btn-group-title{font-size:.78rem;font-weight:600;color:var(--muted);margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em}
 .sheet h2{font-family:var(--serif);font-size:1.5rem;line-height:1.2;margin:4px 0 10px;font-weight:600}
 .meta{font-size:.95rem;margin:0 0 4px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
@@ -856,7 +865,7 @@ function navRender(){
   if (!$("#sheet").classList.contains("open")){ foot.replaceChildren(); return; }
   const prev = NAV.stack[NAV.stack.length - 1];
   setKids(foot,
-    prev ? el("button", { class: "btn line", text: "‹ Back to " + prev.label, onclick: navBack }) : null,
+    prev ? el("button", { class: "btn line", text: "‹ Back", "aria-label": "Back to " + prev.label, onclick: navBack }) : null,
     el("button", { class: prev ? "btn quiet" : "btn line", text: "Done", onclick: closeSheet }));
 }
 
@@ -901,21 +910,27 @@ function fillSheet(){
     d.authors && d.authors.length ? el("p", { class: "meta", text: fullAuthors(d.authors) }) : null,
     (venue(d) || d.year) ? el("p", { class: "meta venue", text: [venue(d), d.year].filter(Boolean).join(", ") }) : null,
     randomPick ? el("div", { class: "actions", style: "margin:4px 0 0" }, el("button", { class: "btn line small", text: "Another random paper", onclick: openRandom })) : null,
-    el("div", { class: "actions" },
-      d.file_attached ? el("button", { class: "btn", text: "Read", onclick: () => openReader(d.id) }) : null,
-      d.file_attached
-        ? el("button", { class: "btn line", text: "Original PDF", onclick: () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); } })
-        : el("button", { class: "btn", text: "Attach PDF", onclick: () => $("#pdfIn").click() }),
-      el("button", { class: "btn line", text: d.read ? "Mark unread" : "Mark read", onclick: () => edit(d.id, { read: !d.read }) }),
-      el("button", { class: "btn line", text: "Edit details", onclick: () => openEdit(d.id) }),
-      el("button", { class: "btn line", text: "Update from DOI or ISBN", onclick: () => openLookup(d.id) }),
-      d.file_attached ? el("button", { class: "btn line", text: "E-book", onclick: () => openEbook([d], d.title || "Paper") }) : null,
-      d.file_attached || d.abstract ? el("button", { class: "btn line", text: "Quiz me", onclick: () => openQuiz(d.id) }) : null,
-      d.file_attached || d.abstract ? el("button", { class: "btn line", text: "My research", onclick: () => openImplications(d.id) }) : null,
-      el("button", { class: "btn line", text: "Connections", onclick: () => openGraph("around", d.id) }),
-      el("button", { class: "btn line", text: "Citations", onclick: () => openCitations(d.id) }),
-      el("button", { class: "btn line", text: "Open for listening", onclick: () => openListenSheet(d.id) })
-    ),
+    (() => {
+      const B = (label, fn, cls) => el("button", { class: "btn " + (cls || "line") + " grid-btn", text: label, onclick: fn });
+      const canAI = d.file_attached || d.abstract;
+      const group = (title, ...btns) => { btns = btns.filter(Boolean); return btns.length ? el("div", { class: "btn-group" }, el("p", { class: "btn-group-title", text: title }), el("div", { class: "btn-grid" }, ...btns)) : null; };
+      return el("div", { class: "detail-actions" },
+        el("div", { class: "btn-grid main" },
+          d.file_attached ? B("Read", () => openReader(d.id), "") : B("Attach PDF", () => $("#pdfIn").click(), ""),
+          canAI ? B("My research", () => openImplications(d.id), "accent") : null),
+        group("Study",
+          canAI ? B("Quiz me", () => openQuiz(d.id)) : null,
+          B("Open for listening", () => openListenSheet(d.id)),
+          d.file_attached ? B("E-book", () => openEbook([d], d.title || "Paper")) : null,
+          d.file_attached ? B("Original PDF", () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); }) : null),
+        group("Explore",
+          B("Connections", () => openGraph("around", d.id)),
+          B("Citations", () => openCitations(d.id))),
+        group("Manage",
+          B(d.read ? "Mark unread" : "Mark read", () => edit(d.id, { read: !d.read })),
+          B("Edit details", () => openEdit(d.id)),
+          B("Update from DOI or ISBN", () => openLookup(d.id))));
+    })(),
     doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
     !doi && web ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: web, target: "_blank", rel: "noopener noreferrer", text: web })) : null,
     d.abstract ? el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: d.abstract })) : null,
@@ -1226,7 +1241,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 31" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 32" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3119,8 +3134,7 @@ function showImplications(d, r){
     el("div", { class: "actions" },
       el("button", { class: "btn", text: "Copy as text", onclick: async () => toast(await copyTextSafe(implText(d, r)) ? "Copied." : "Couldn’t copy. Your browser blocked it.") }),
       el("button", { class: "btn line", text: "Redo", onclick: () => newImplications(d) }),
-      el("button", { class: "btn line", text: "All papers by RQ", onclick: openRqOverview }),
-      el("button", { class: "btn line", text: "Done", onclick: () => openSheet(d.id) })));
+      el("button", { class: "btn line", text: "All papers by RQ", onclick: openRqOverview })));
 }
 async function copyTextSafe(t){
   try { await navigator.clipboard.writeText(t); return true; }
