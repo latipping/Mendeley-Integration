@@ -1348,6 +1348,17 @@ function openLookup(docId){
     finally { pbtn.disabled = false; pbtn.textContent = "Find it from the PDF"; }
   };
   const pbtn = el("button", { class: "btn line", text: "Find it from the PDF", onclick: fromPdf });
+  const gbtn = el("button", { class: "btn line", text: "Read details from the PDF (Gemini)" });
+  gbtn.addEventListener("click", async () => {
+    if (!gem().key){ openGeminiSettings(() => openLookup(d.id)); return; }
+    gbtn.disabled = true; cands.replaceChildren(); result.replaceChildren(el("p", { class: "hint", text: "Reading the PDF…" }));
+    try {
+      const f = await geminiReadsDetails(d, t => { result.replaceChildren(el("p", { class: "hint", text: t })); });
+      showLookupResult(d, f, result);
+      result.prepend(el("p", { class: "hint", text: "Gemini read these from the PDF itself, using only what’s printed there. Check each one before applying, especially names and page numbers." + (f._warning ? " " + f._warning : "") }));
+    } catch (e) { result.replaceChildren(el("p", { class: "banner", text: e.message })); }
+    gbtn.disabled = false;
+  });
   const search = async () => {
     sbtn.disabled = true; sbtn.textContent = "Searching…"; cands.replaceChildren(el("p", { class: "hint", text: "Searching Crossref, OpenAlex and Open Library by the title, first author and year…" }));
     try {
@@ -1363,7 +1374,7 @@ function openLookup(docId){
     el("p", { class: "hint", text: "Fetches the full details and shows them to you before anything changes in Mendeley." }),
     el("div", { class: "section" }, el("h3", { text: "Don’t know it?" }),
       el("p", { class: "hint", text: "The app can search for “" + ((d.title || "").length > 70 ? d.title.slice(0, 68) + "…" : (d.title || "")) + "” and show you the likely matches." }),
-      el("div", { class: "actions" }, sbtn, d.file_attached ? pbtn : null), cands),
+      el("div", { class: "actions" }, sbtn, d.file_attached ? pbtn : null, d.file_attached ? gbtn : null), cands),
     el("label", { class: "field" }, el("span", { text: "DOI or ISBN" }), input),
     el("div", { class: "actions" }, btn, el("button", { class: "btn line", text: "Cancel", onclick: navBack })),
     result);
@@ -1379,6 +1390,11 @@ function showLookupResult(d, f, box){
   add("Journal or source", d.source, f.source);
   add("Volume", d.volume, f.volume); add("Issue", d.issue, f.issue); add("Pages", d.pages, f.pages);
   add("Publisher", d.publisher, f.publisher);
+  add("Place", d.city, f.city);
+  add("Institution", d.institution, f.institution);
+  add("Edition", d.edition, f.edition);
+  add("Editors", fullAuthors(d.editors), f.editors ? fullAuthors(f.editors) : "");
+  add("Type", (d.type || "").replace(/_/g, " "), (f.type || "").replace(/_/g, " "));
   add("DOI", d.identifiers && d.identifiers.doi, f.identifiers && f.identifiers.doi);
   add("ISBN", d.identifiers && d.identifiers.isbn, f.identifiers && f.identifiers.isbn);
   if (f.abstract && f.abstract !== d.abstract) rows.push(["Abstract", d.abstract ? "(replaced)" : "–", f.abstract.length > 220 ? f.abstract.slice(0, 220) + "…" : f.abstract]);
@@ -1393,7 +1409,8 @@ function showLookupResult(d, f, box){
     d.abstract && f.abstract ? el("label", { style: "display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.9rem" }, keepAbstract, "Keep my current abstract") : null,
     el("div", { class: "actions" }, el("button", { class: "btn", text: "Apply to Mendeley", onclick: () => {
       const data = {};
-      ["title", "type", "year", "source", "volume", "issue", "pages", "publisher", "city", "edition"].forEach(k => { if (f[k] !== undefined && f[k] !== "" && String(f[k]) !== String(d[k] || "")) data[k] = f[k]; });
+      if (f.editors && f.editors.length) data.editors = f.editors;
+      ["title", "type", "year", "source", "volume", "issue", "pages", "publisher", "city", "edition", "institution"].forEach(k => { if (f[k] !== undefined && f[k] !== "" && String(f[k]) !== String(d[k] || "")) data[k] = f[k]; });
       if (f.authors && f.authors.length) data.authors = f.authors;
       if (f.abstract && !(keepAbstract.checked)) data.abstract = f.abstract;
       data.identifiers = Object.assign({}, d.identifiers || {}, f.identifiers || {});
@@ -1458,7 +1475,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 43" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 44" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -4675,6 +4692,59 @@ function libkeyBanner(d){
       el("button", { class: "btn small", text: "Attach PDF", onclick: () => $("#pdfIn").click() }),
       el("button", { class: "btn line small", text: "Open LibKey again", onclick: () => libkeyGo(d.id, d.identifiers.doi) }),
       el("button", { class: "btn quiet small", text: "Dismiss", onclick: () => { LK_PENDING = null; localStorage.removeItem("mfe-libkey-pending"); fillSheet(); } })));
+}
+
+/* ================= Gemini reads a paper’s details from its PDF (for references without a DOI) ================= */
+const MENDELEY_TYPES = ["journal", "book", "book_section", "conference_proceedings", "report", "thesis", "working_paper", "generic", "magazine_article", "newspaper_article", "web_page", "patent"];
+async function geminiReadsDetails(d, onStatus){
+  const m = await pdfModelFor(d, onStatus);
+  if (!m) throw new Error("The PDF couldn’t be read.");
+  const text = pageText(m, 4, " ").replace(/\s+/g, " ").slice(0, 7000);
+  if (text.length < 80) throw new Error("The PDF has too little text to read (it may be a scanned image).");
+  onStatus && onStatus("Gemini is reading the first pages…");
+  const schema = { type: "OBJECT", properties: {
+    title: { type: "STRING" }, authors: { type: "ARRAY", items: { type: "OBJECT", properties: { first_name: { type: "STRING" }, last_name: { type: "STRING" } }, required: ["last_name"] } },
+    editors: { type: "ARRAY", items: { type: "OBJECT", properties: { first_name: { type: "STRING" }, last_name: { type: "STRING" } }, required: ["last_name"] } },
+    year: { type: "INTEGER" }, type: { type: "STRING", enum: MENDELEY_TYPES }, source: { type: "STRING" }, volume: { type: "STRING" }, issue: { type: "STRING" }, pages: { type: "STRING" },
+    publisher: { type: "STRING" }, city: { type: "STRING" }, institution: { type: "STRING" }, edition: { type: "STRING" }, doi: { type: "STRING" }, isbn: { type: "STRING" }, abstract: { type: "STRING" } },
+    required: ["title"] };
+  const prompt = [
+    "Below is text from the first pages of a PDF of an academic work. Extract its bibliographic details for a reference manager.",
+    "Rules:",
+    "- Use only information printed in the text. Never fill anything in from memory. If a detail is not clearly present, leave it empty.",
+    "- The title is this work's own title, not a journal name, running header, series title or a cited work.",
+    "- source is the journal name for an article, the book title for a chapter, or the conference name for proceedings. Leave it empty for a whole book, report or thesis.",
+    "- For a chapter in an edited book, list the chapter's authors in authors and the book's editors in editors.",
+    "- doi and isbn only if printed exactly in the text.",
+    "- abstract only if the text contains one, copied as written without its heading.",
+    "- type must be one of: " + MENDELEY_TYPES.join(", ") + ".",
+    "",
+    text
+  ].join("\n");
+  const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0 } })
+  }, 90000);
+  const cand = body && body.candidates && body.candidates[0];
+  const raw = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
+  const g = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  const plain = norm(text), squashed = text.replace(/\s+/g, "").toLowerCase();
+  const out = { source_db: "Gemini, reading the PDF" };
+  const keep = v => typeof v === "string" ? v.trim() : v;
+  ["title", "source", "volume", "issue", "pages", "publisher", "city", "institution", "edition", "abstract"].forEach(k => { const v = keep(g[k]); if (v) out[k] = v; });
+  if (g.type && MENDELEY_TYPES.includes(g.type)) out.type = g.type;
+  if (g.year && g.year > 1500 && g.year <= new Date().getFullYear() + 1) out.year = g.year;
+  const people = a => (a || []).map(x => ({ first_name: keep(x.first_name) || "", last_name: keep(x.last_name) || "" })).filter(x => x.last_name);
+  if (people(g.authors).length) out.authors = people(g.authors);
+  if (people(g.editors).length) out.editors = people(g.editors);
+  const ids = {};
+  const doi = cleanDoi(g.doi || ""); if (doi && squashed.includes(doi.replace(/\s+/g, ""))) ids.doi = doi;
+  const isbn = (g.isbn || "").replace(/[^0-9Xx]/g, ""); if ((isbn.length === 10 || isbn.length === 13) && text.replace(/[^0-9Xx]/g, "").includes(isbn)) ids.isbn = isbn.toUpperCase();
+  if (Object.keys(ids).length) out.identifiers = ids;
+  const words = norm(out.title).split(" ").filter(w => w.length > 2);
+  const cover = words.length ? words.filter(w => plain.includes(w)).length / words.length : 0;
+  out._warning = cover < 0.8 ? "The title Gemini gave doesn’t fully appear in the PDF’s first pages, so check it carefully." : "";
+  return out;
 }
 
 /* ================= Export for Claude ================= */
