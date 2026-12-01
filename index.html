@@ -167,6 +167,7 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 .kg-info{margin-top:10px}
 .kg-head{font-family:var(--serif);font-weight:600;font-size:1.02rem;margin:0 0 4px}
 .kg-legend{font-size:.8rem}
+.sum-points li{margin-bottom:8px;line-height:1.5;font-size:1rem}
 .ask-p{font-size:1.02rem;line-height:1.6;margin:0 0 1em}
 .cite{border:0;background:var(--accent-soft);color:var(--ink);border-radius:6px;padding:1px 6px;font-size:.88em;font-weight:600;cursor:pointer}
 .src-title{border:0;background:none;padding:0;text-align:left;font-family:var(--serif);font-weight:600;font-size:1rem;color:var(--accent);cursor:pointer}
@@ -1008,6 +1009,7 @@ function fillSheet(){
           d.file_attached ? B("Read", () => openReader(d.id), "") : (d.identifiers && d.identifiers.doi ? B("Get PDF via LibKey", () => libkeyGo(d.id, d.identifiers.doi), "") : B("Attach PDF", () => $("#pdfIn").click(), "")),
           canAI ? B("My research", () => openImplications(d.id)) : null),
         el("div", { class: "btn-grid small" }, ...[
+          canAI ? B("Summarise", () => openSummary(d.id)) : null,
           canAI ? B("Quiz me", () => openQuiz(d.id)) : null,
           B("Listen link", () => openListenSheet(d.id)),
           d.file_attached ? B("E-book", () => openEbook([d], d.title || "Paper")) : null,
@@ -1475,7 +1477,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 44" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 46" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3772,7 +3774,7 @@ async function openAsk(startIndexing){
 }
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
-const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:"];
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:"];
 const BK_SINGLE = ["embmeta", "askhist"];
 const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap"];
 function f32ToB64(a){ const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -3824,7 +3826,7 @@ async function restoreBackup(file, onStatus){
   }
   const batch = []; let n = 0;
   for (const [k, raw] of data.entries){
-    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|tr:|trd:|absx:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
+    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|tr:|trd:|absx:|sum:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
     let v = unpackVal(raw);
     if (k === "askhist"){
       const mine = (await DB.get("askhist").catch(() => null)) || [];
@@ -4745,6 +4747,122 @@ async function geminiReadsDetails(d, onStatus){
   const cover = words.length ? words.filter(w => plain.includes(w)).length / words.length : 0;
   out._warning = cover < 0.8 ? "The title Gemini gave doesn’t fully appear in the PDF’s first pages, so check it carefully." : "";
   return out;
+}
+
+/* ================= Summarise (Gemini): key points plus checked quotes with page numbers ================= */
+const squash = t => norm(t).replace(/ /g, "");
+function pageSquashes(m){
+  const pages = new Map();
+  m.items.forEach(it => { pages.set(it.p, (pages.get(it.p) || "") + " " + it.s); });
+  const out = new Map(); pages.forEach((t, p) => out.set(p, squash(t)));
+  return out;
+}
+function locateQuote(q, pages){
+  const s = squash(q); if (s.length < 15) return 0;
+  const keys = Array.from(pages.keys()).sort((a, b) => a - b);
+  for (const p of keys){ if (pages.get(p).includes(s)) return p; }
+  for (let i = 0; i + 1 < keys.length; i++){ if ((pages.get(keys[i]) + pages.get(keys[i + 1])).includes(s)) return keys[i]; }
+  return 0;
+}
+// Works out the journal's printed page numbers from the page numbers in headers and footers (PDF page 3 might be printed page 247).
+function printedPageOffset(m){
+  const byPage = new Map();
+  m.items.forEach(it => { if (!byPage.has(it.p)) byPage.set(it.p, []); byPage.get(it.p).push(it); });
+  const votes = new Map(); let pagesSeen = 0;
+  byPage.forEach((its, p) => {
+    const ys = its.map(i => i.y); const top = Math.max(...ys), bottom = Math.min(...ys);
+    const nums = its.filter(i => (i.y > top - 45 || i.y < bottom + 45) && /^\s*\d{1,5}\s*$/.test(i.s)).map(i => parseInt(i.s, 10));
+    if (!nums.length) return;
+    pagesSeen++;
+    new Set(nums.map(n => n - p)).forEach(off => votes.set(off, (votes.get(off) || 0) + 1));
+  });
+  if (pagesSeen < 2) return null;
+  let best = 0, bestN = 0; votes.forEach((n, off) => { if (n > bestN){ best = off; bestN = n; } });
+  return bestN >= Math.max(2, pagesSeen * 0.5) ? best : null;
+}
+async function makeSummary(d, onStatus){
+  onStatus("Reading the paper…");
+  const src = await exportSource(d, false, onStatus);
+  const m = src && src.m;
+  const full = m ? quizSourceText(m) : "";
+  if (!full && !d.abstract) throw new Error("There’s no text to summarise. The paper needs a readable PDF or at least an abstract.");
+  const prompt = [
+    "Summarise this academic paper for a doctoral researcher.",
+    "Give 6 to 10 key points as short, plain British English bullet points covering: what the paper sets out to do, its approach or method, its main findings or arguments, and its limitations. Each point should stand on its own and be one or two sentences.",
+    full ? "Then give 3 to 6 short quotes that capture the paper’s central claims, copied exactly, word for word, from the text, each under 40 words, with the page number from the [Page N] markers and a few words on why it matters. Never paraphrase inside a quote." : "Only the abstract is available, so give no quotes.",
+    "",
+    "Title: " + (d.title || "Untitled"),
+    d.authors && d.authors.length ? "Authors: " + fullAuthors(d.authors) : "",
+    d.year ? "Year: " + d.year : "",
+    d.abstract ? "Abstract: " + d.abstract : "",
+    "",
+    full ? "Full text:\n" + full : ""
+  ].filter(x => x !== "").join("\n");
+  const model = gem().model || "gemini-3.6-flash";
+  onStatus("Gemini is summarising. This usually takes 20 to 40 seconds…");
+  const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.2,
+      responseSchema: { type: "OBJECT", properties: { points: { type: "ARRAY", items: { type: "STRING" } }, quotes: { type: "ARRAY", items: { type: "OBJECT", properties: { text: { type: "STRING" }, page: { type: "INTEGER" }, why: { type: "STRING" } }, required: ["text"] } } }, required: ["points"] } } })
+  }, 150000);
+  const cand = body && body.candidates && body.candidates[0];
+  const raw = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
+  let a; try { a = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("Gemini’s answer couldn’t be read. Try again."); }
+  const pages = m ? pageSquashes(m) : null;
+  let dropped = 0;
+  const quotes = (a.quotes || []).map(q => {
+    const text = String(q.text || "").replace(/^["“”']+|["“”']+$/g, "").replace(/\s+/g, " ").trim();
+    const found = pages ? locateQuote(text, pages) : 0;
+    if (!found){ dropped++; return null; }
+    return { text: text, page: found, why: (q.why || "").trim(), moved: q.page && q.page !== found };
+  }).filter(Boolean);
+  const off = m ? printedPageOffset(m) : null;
+  quotes.forEach(q => { q.printed = off !== null ? q.page + off : 0; });
+  const res = { points: (a.points || []).map(x => String(x).trim()).filter(Boolean), quotes: quotes, dropped: dropped, fromAbstract: !full, made: Date.now(), model: model, offset: off };
+  await DB.set("sum:" + d.id, res).catch(() => {});
+  return res;
+}
+function summaryText(d, r){
+  return (d.title || "Untitled") + (d.year ? " (" + d.year + ")" : "") + "\n\nKey points\n" + r.points.map(p => "- " + p).join("\n") +
+    (r.quotes.length ? "\n\nKey quotes\n" + r.quotes.map(q => "“" + q.text + "” (" + shortCite(d) + ", p. " + (q.printed || q.page) + ")").join("\n") : "");
+}
+function showSummary(d, r){
+  quizBody(
+    el("h2", { text: "Summary" }),
+    el("p", { class: "meta", text: (d.title || "") + (d.year ? " (" + d.year + ")" : "") }),
+    r.fromAbstract ? el("p", { class: "hint", text: "Based on the abstract only, as the PDF couldn’t be read." }) : null,
+    el("div", { class: "section" }, el("h3", { text: "Key points" }), el("ul", { class: "impl-ev sum-points" }, ...r.points.map(p => el("li", { text: p })))),
+    r.quotes.length ? el("div", { class: "section" }, el("h3", { text: "Key quotes" }),
+      ...r.quotes.map(q => el("div", { class: "impl-rq" },
+        el("blockquote", { class: "cite-ctx", style: "margin:0", text: "“" + q.text + "”" }),
+        el("div", { class: "impl-head", style: "margin-top:6px" },
+          d.file_attached ? el("button", { class: "btn line small", text: "p. " + (q.printed || q.page), onclick: () => openReaderAt(d.id, q.page) }) : el("span", { class: "hint", text: "p. " + (q.printed || q.page) }),
+          q.why ? el("span", { class: "hint", text: q.why }) : null)))) : null,
+    r.quotes.length || r.dropped ? el("p", { class: "hint", text: "Every quote was checked word for word against the PDF, and its page number taken from where it was actually found. " + (r.offset !== null && r.offset !== undefined ? "Page numbers are the journal’s printed ones, read from the PDF’s headers and footers." : "Page numbers are the PDF’s own pages, as no printed page numbers could be read, so check them against the published version before citing.") + (r.dropped ? " " + r.dropped + " suggested quote" + (r.dropped === 1 ? " wasn’t" : "s weren’t") + " found exactly in the PDF, so " + (r.dropped === 1 ? "it was" : "they were") + " left out." : "") }) : null,
+    el("p", { class: "hint", text: "Written by " + r.model + " on " + new Date(r.made).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + "." }),
+    el("div", { class: "actions" },
+      el("button", { class: "btn", text: "Copy as text", onclick: async () => toast(await copyTextSafe(summaryText(d, r)) ? "Copied." : "Couldn’t copy. Your browser blocked it.") }),
+      el("button", { class: "btn line", text: "Redo", onclick: () => newSummary(d) })));
+}
+async function openSummary(docId){
+  const d = S.lib.get(docId); if (!d) return;
+  sheetId = null; sheetMode = "summary";
+  navEnter(openSummary, [docId], "Summary");
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openSummary(docId)) }));
+  $("#sheet").classList.add("open");
+  if (!gem().key){ openGeminiSettings(() => openSummary(docId)); return; }
+  const saved = await DB.get("sum:" + docId).catch(() => null);
+  if (saved && saved.points) showSummary(d, saved); else newSummary(d);
+}
+async function newSummary(d){
+  const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
+  quizBody(el("h2", { text: "Summarising" }), el("p", { text: d.title || "" }), status, el("p", { class: "hint", text: "Keep this screen open while Gemini works." }));
+  try { const r = await makeSummary(d, t => status.textContent = t); if (sheetMode === "summary") showSummary(d, r); }
+  catch (e) {
+    if (sheetMode !== "summary") return;
+    quizBody(el("h2", { text: "Couldn’t summarise the paper" }), el("p", { class: "banner", text: e.message }),
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => newSummary(d) }), el("button", { class: "btn line", text: "Gemini settings", onclick: () => openGeminiSettings(() => openSummary(d.id)) })));
+  }
 }
 
 /* ================= Export for Claude ================= */
