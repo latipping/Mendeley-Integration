@@ -754,6 +754,7 @@ function buildLibraryShell(app){
     el("ul", { class: "list", id: "list" }),
     el("div", { id: "listFoot" }),
     el("p", { class: "hint", style: "margin-top:28px" },
+      el("button", { class: "btn quiet small", text: "Tidy up library", onclick: () => openTidy("all") }),
       el("button", { class: "btn quiet small", text: "Export for Claude", onclick: openExport }),
       el("button", { class: "btn quiet small", text: "Gemini settings", onclick: () => { sheetId = null; openGeminiSettings(null); } }),
       el("button", { class: "btn quiet small", text: "Backup and restore", onclick: openBackup }),
@@ -1477,7 +1478,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 46" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 47" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -4863,6 +4864,89 @@ async function newSummary(d){
     quizBody(el("h2", { text: "Couldn’t summarise the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => newSummary(d) }), el("button", { class: "btn line", text: "Gemini settings", onclick: () => openGeminiSettings(() => openSummary(d.id)) })));
   }
+}
+
+/* ================= Tidy up: papers with titles that look wrong or details missing ================= */
+const TIDY_IGNORE = () => lsGet("mfe-tidy-ignore", {});
+function titleProblem(t){
+  const x = (t || "").trim();
+  if (!x) return "No title";
+  if (/\.(pdf|docx?|pptx?|txt|rtf|html?)$/i.test(x)) return "Title is a file name";
+  if (/^(untitled|document\d*|scan\d*|img[_\- ]?\d+|microsoft word|new document|download|paper\d*|article\d*|file\d*|main|manuscript|draft)\b/i.test(x)) return "Title looks like a placeholder";
+  if (/^(ssrn|arxiv|doi|s\d{4,}|[a-z]{2,6})[-_ ]?\d{4,}/i.test(x) || /^\d[\d._\-]*$/.test(x)) return "Title looks like an ID number";
+  if (/https?:\/\/|www\.|10\.\d{4,9}\//i.test(x)) return "Title contains a web or DOI address";
+  if (/_/.test(x) && !/\s/.test(x.replace(/_/g, ""))) return "Title looks like a file name";
+  if ((x.match(/_/g) || []).length >= 2) return "Title looks like a file name";
+  if (x.length < 8) return "Title is very short";
+  if (x.length > 60 && x === x.toUpperCase() && /[A-Z]/.test(x)) return "Title is all in capitals";
+  return "";
+}
+function tidyIssues(d){
+  const out = [];
+  const tp = titleProblem(d.title); if (tp) out.push({ k: "title", label: tp, weight: 5 });
+  if (!d.authors || !d.authors.length) out.push({ k: "authors", label: "No authors", weight: 3 });
+  if (!d.year) out.push({ k: "year", label: "No year", weight: 2 });
+  const t = d.type || "journal";
+  if (!d.source && /journal|book_section|conference/.test(t)) out.push({ k: "source", label: t === "book_section" ? "No book title" : "No journal", weight: 2 });
+  if (!(d.identifiers && (d.identifiers.doi || d.identifiers.isbn)) && /journal|book_section|conference/.test(t) && (!d.year || d.year >= 1995)) out.push({ k: "doi", label: "No DOI", weight: 1 });
+  if (!d.abstract && /journal|conference/.test(t)) out.push({ k: "abstract", label: "No abstract", weight: 1 });
+  const ign = TIDY_IGNORE()[d.id] || [];
+  return out.filter(i => !ign.includes(i.k));
+}
+function tidyDuplicates(){
+  const byKey = new Map();
+  S.lib.forEach(d => {
+    const keys = [];
+    const doi = cleanDoi(d.identifiers && d.identifiers.doi); if (doi) keys.push("doi:" + doi);
+    const t = norm(d.title); if (t.length > 25 && !titleProblem(d.title)) keys.push("t:" + t);
+    keys.forEach(k => { if (!byKey.has(k)) byKey.set(k, new Set()); byKey.get(k).add(d.id); });
+  });
+  const groups = [], seen = new Set();
+  byKey.forEach(ids => { if (ids.size < 2) return; const key = Array.from(ids).sort().join("|"); if (seen.has(key)) return; seen.add(key); groups.push(Array.from(ids)); });
+  return groups;
+}
+function openTidy(filter, shown){
+  sheetId = null; sheetMode = "tidy"; randomPick = false;
+  navEnter(openTidy, [filter || "all", shown || 40], "Tidy up");
+  filter = filter || "all"; shown = shown || 40;
+  const rows = [];
+  S.lib.forEach(d => { const iss = tidyIssues(d); if (iss.length) rows.push({ d: d, iss: iss, score: iss.reduce((a, i) => a + i.weight, 0) }); });
+  const counts = {}; rows.forEach(r => r.iss.forEach(i => { counts[i.k] = (counts[i.k] || 0) + 1; }));
+  const dups = tidyDuplicates();
+  const chip = (k, label, n) => el("button", { class: "chip", "aria-pressed": String(filter === k), text: label + (n !== undefined ? " (" + n + ")" : ""), onclick: () => openTidy(k) });
+  const list = (filter === "all" ? rows : rows.filter(r => r.iss.some(i => i.k === filter))).sort((a, b) => b.score - a.score || (a.d.title || "").localeCompare(b.d.title || ""));
+  const ignore = (d, keys) => { const all = TIDY_IGNORE(); all[d.id] = Array.from(new Set((all[d.id] || []).concat(keys))); lsSet("mfe-tidy-ignore", all); openTidy(filter, shown); };
+  const card = r => el("div", { class: "impl-rq" },
+    el("button", { class: "src-title", style: "display:block", onclick: () => openSheet(r.d.id) }, r.d.title || "(no title)"),
+    el("p", { class: "hint", style: "margin:2px 0 6px", text: [authorLine(r.d.authors), r.d.year, r.d.source].filter(Boolean).join(". ") || "No details" }),
+    el("div", { class: "tags" }, ...r.iss.map(i => el("span", { class: "tag", style: "padding:3px 8px", text: i.label }))),
+    el("div", { class: "actions", style: "margin-top:8px" },
+      el("button", { class: "btn small", text: "Fix", onclick: () => openLookup(r.d.id) }),
+      el("button", { class: "btn line small", text: "Edit", onclick: () => openEdit(r.d.id) }),
+      el("button", { class: "btn quiet small", text: "Ignore", onclick: () => ignore(r.d, r.iss.map(i => i.k)) })));
+  const dupCard = ids => el("div", { class: "impl-rq" },
+    el("p", { class: "hint", style: "margin:0 0 6px", text: "These look like the same paper:" }),
+    ...ids.map(id => { const x = S.lib.get(id); return el("div", { style: "padding:4px 0" },
+      el("button", { class: "src-title", onclick: () => openSheet(id) }, x.title || "(no title)"),
+      el("p", { class: "hint", style: "margin:2px 0", text: [authorLine(x.authors), x.year, x.file_attached ? "has PDF" : "no PDF", x.read ? "read" : ""].filter(Boolean).join(". ") })); }),
+    el("p", { class: "hint", style: "margin:6px 0 0", text: "Open each to compare, then move the one you don’t need to the trash from its details." }));
+  quizBody(
+    el("h2", { text: "Tidy up your library" }),
+    el("p", { class: "hint", text: rows.length ? rows.length + " paper" + (rows.length === 1 ? "" : "s") + " with a title that looks wrong or details missing, worst first. Fix opens the DOI and PDF finders, and nothing changes until you approve it." : "Every paper looks complete. Nice." }),
+    el("div", { class: "filters", style: "flex-wrap:wrap" },
+      chip("all", "All", rows.length),
+      counts.title ? chip("title", "Odd titles", counts.title) : null,
+      counts.authors ? chip("authors", "No authors", counts.authors) : null,
+      counts.year ? chip("year", "No year", counts.year) : null,
+      counts.source ? chip("source", "No journal", counts.source) : null,
+      counts.doi ? chip("doi", "No DOI", counts.doi) : null,
+      counts.abstract ? chip("abstract", "No abstract", counts.abstract) : null,
+      dups.length ? chip("dups", "Duplicates", dups.length) : null),
+    ...(filter === "dups" ? dups.slice(0, shown).map(dupCard) : list.slice(0, shown).map(card)),
+    (filter === "dups" ? dups.length : list.length) > shown ? el("button", { class: "btn line more", text: "Show more", onclick: () => openTidy(filter, shown + 40) }) : null,
+    Object.keys(TIDY_IGNORE()).length ? el("p", { class: "hint" }, "Ignored papers are hidden. ", el("button", { class: "btn quiet small", style: "padding:0", text: "Show them again", onclick: () => { localStorage.removeItem("mfe-tidy-ignore"); openTidy(filter); } })) : null);
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
 }
 
 /* ================= Export for Claude ================= */
