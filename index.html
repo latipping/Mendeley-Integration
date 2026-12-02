@@ -1478,7 +1478,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 49" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 50" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -1504,8 +1504,15 @@ async function cachePdf(fid, buf){
 async function downloadPdf(f){
   if (!tokenValid()) throw new ApiError("auth", "Signed out");
   let res;
-  try { res = await fetch(API + "/files/" + f.id + "?access_token=" + encodeURIComponent(S.tok.token)); }
-  catch (e) { throw new ApiError("blocked", "Download blocked"); }
+  const q = "/files/" + f.id + "?access_token=" + encodeURIComponent(S.tok.token);
+  try { res = await fetch(API + q); }
+  catch (e) {
+    // Some browsers (Chrome, Boox) block reading Mendeley's file storage directly, so ask the sending helper to fetch it.
+    const h = helperUrl();
+    if (!h) throw new ApiError("blocked", "Download blocked");
+    try { res = await fetch(h + q); } catch (e2) { throw new ApiError("helperold", "Helper needs updating"); }
+    if (res.status === 403 || res.status === 302 || res.status === 303 || res.type === "opaqueredirect") throw new ApiError("helperold", "Helper needs updating");
+  }
   if (res.status === 401){ S.tok = null; localStorage.removeItem(K.tok); throw new ApiError("auth", "Signed out"); }
   if (!res.ok) throw new ApiError("http", "Mendeley replied " + res.status);
   return res.arrayBuffer();
@@ -1637,7 +1644,7 @@ async function openReader(docId){
     let buf = await DB.get("pdf:" + f.id).catch(() => null);
     if (!buf){
       try { buf = await downloadPdf(f); await cachePdf(f.id, buf); }
-      catch (e) { if (gen !== R.gen) return; return readerError(e.code === "auth" ? "Sign in again to fetch this paper." : "Mendeley wouldn’t let the app download this PDF directly.", e.code !== "auth"); }
+      catch (e) { if (gen !== R.gen) return; return readerError(e.code === "auth" ? "Sign in again to fetch this paper." : e.code === "helperold" ? "Your sending helper needs a small update to download PDFs on this device. Until then, you can load the PDF by hand." : "Mendeley wouldn’t let the app download this PDF directly.", e.code !== "auth"); }
     }
     if (gen !== R.gen) return;
     try { model = await buildModel(buf, f, gen); } catch (e) { return readerError(e.message || "This file couldn’t be read as a PDF.", false); }
@@ -1663,8 +1670,8 @@ function readerError(msg, offerPick){
     el("p", { text: msg }),
     offerPick ? el("p", { text: "You can load it by hand instead:" }) : null,
     offerPick ? el("ol", {},
-      el("li", { text: "Tap Original PDF below. It opens in Safari." }),
-      el("li", { text: "Tap the Share button, then Save to Files." }),
+      el("li", { text: "Tap Original PDF below. It opens or downloads in your browser." }),
+      el("li", { text: "Save it: on iPhone use Share, then Save to Files; on Android or Boox it usually goes to Downloads." }),
       el("li", { text: "Come back here and tap Choose PDF." })) : null,
     el("div", { class: "actions" },
       R.docId && (S.lib.get(R.docId) || {}).file_attached ? el("button", { class: "btn line", text: "Original PDF", onclick: () => { const w = window.open("about:blank", "_blank"); openPdf(R.docId, w); } }) : null,
