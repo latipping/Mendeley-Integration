@@ -756,7 +756,7 @@ function buildLibraryShell(app){
     el("p", { class: "hint", style: "margin-top:28px" },
       el("button", { class: "btn quiet small", text: "Tidy up library", onclick: () => openTidy("all") }),
       el("button", { class: "btn quiet small", text: "Export for Claude", onclick: openExport }),
-      el("button", { class: "btn quiet small", text: "Gemini settings", onclick: () => { sheetId = null; openGeminiSettings(null); } }),
+      el("button", { class: "btn quiet small", text: "AI settings", onclick: () => { sheetId = null; openGeminiSettings(null); } }),
       el("button", { class: "btn quiet small", text: "Backup and restore", onclick: openBackup }),
       el("button", { class: "btn quiet small", text: "Sending helper", onclick: openPending }),
       el("button", { class: "btn quiet small", text: "Research questions", onclick: openRqOverview }),
@@ -1334,7 +1334,7 @@ function openLookup(docId){
       const order = { match: 0, partial: 1, nomatch: 2 };
       list.sort((a, b) => order[a.verdict] - order[b.verdict] || b.check - a.check);
       const good = list.some(c => c.verdict === "match");
-      const gem2 = gem().key ? el("div", { class: "section" },
+      const gem2 = aiKeyReady() ? el("div", { class: "section" },
         el("p", { class: "hint", text: good ? "Not right? Gemini can read the first page and work out the title and authors, which are then searched and checked against the PDF in the same way." : "None of these clearly matches. Gemini can read the first page and work out the title and authors, which are then searched and checked against the PDF." }),
         el("div", { class: "actions" }, el("button", { class: good ? "btn line small" : "btn small", text: "Ask Gemini", onclick: async ev => {
           ev.target.disabled = true; ev.target.textContent = "Gemini is reading…";
@@ -1353,7 +1353,7 @@ function openLookup(docId){
   const pbtn = el("button", { class: "btn line", text: "Find it from the PDF", onclick: fromPdf });
   const gbtn = el("button", { class: "btn line", text: "Read details from the PDF (Gemini)" });
   gbtn.addEventListener("click", async () => {
-    if (!gem().key){ openGeminiSettings(() => openLookup(d.id)); return; }
+    if (!aiKeyReady()){ openGeminiSettings(() => openLookup(d.id)); return; }
     gbtn.disabled = true; cands.replaceChildren(); result.replaceChildren(el("p", { class: "hint", text: "Reading the PDF…" }));
     try {
       const f = await geminiReadsDetails(d, t => { result.replaceChildren(el("p", { class: "hint", text: t })); });
@@ -1478,7 +1478,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 47" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 48" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -2426,7 +2426,7 @@ async function trPump(){
       "",
       ...batch.map(b => "[" + b.i + "] " + b.t)
     ].join("\n");
-    const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+    const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: TR_SCHEMA, temperature: 0.2 } })
     }, 120000);
@@ -2456,7 +2456,7 @@ function topParaIndex(root){
 }
 async function setTranslated(on){
   if (on === R.translated) return;
-  if (on && !gem().key){ toast("Add your Gemini key in Gemini settings (at the bottom of the library) to translate."); return; }
+  if (on && !aiKeyReady()){ toast("Set up an AI key in AI settings (at the bottom of the library) to translate."); return; }
   if (!R.model){ toast("Wait for the paper to finish loading."); return; }
   ttsReset(); if (FIND.on) setFind(false); if (R.tapMode) setTapMode(false); hidePanel();
   const fromRoot = textRoot(); const k = topParaIndex(fromRoot);
@@ -2475,14 +2475,14 @@ async function setTranslated(on){
 $("#rdTrBtn").addEventListener("click", () => setTranslated(!R.translated));
 $("#rdTrans").addEventListener("click", e => { if (TTS.on) jumpToTap(e); });
 async function translateDetails(d, box){
-  if (!gem().key){ toast("Add your Gemini key in Gemini settings first."); return; }
+  if (!aiKeyReady()){ toast("Set up an AI key in AI settings first."); return; }
   const cached = await DB.get("trd:" + d.id).catch(() => null);
   const show = r => setKids(box, el("div", { class: "section" }, el("h3", { text: "In English" + (r.lang ? " (from " + r.lang + ")" : "") }),
     el("p", { class: "kg-head", text: r.title || "" }), r.abstract ? el("p", { class: "abstract", text: r.abstract }) : null));
   if (cached){ show(cached); return; }
   setKids(box, el("p", { class: "hint", text: "Translating…" }));
   try {
-    const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+    const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Translate this academic paper's title and abstract into clear British English, faithfully and in full. Keep technical terms precise, adding the original in brackets where there is no settled English equivalent. Give the source language's English name.\n\nTitle: " + (d.title || "") + "\n\nAbstract: " + (d.abstract || "") }] }],
         generationConfig: { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { title: { type: "STRING" }, abstract: { type: "STRING" }, lang: { type: "STRING" } }, required: ["title"] }, temperature: 0.2 } })
@@ -3007,7 +3007,70 @@ function gemError(status, body){
   if (status >= 500) return "Gemini is having problems right now. Try again shortly.";
   return "Gemini replied " + status + (msg ? ": " + msg.slice(0, 160) : ".");
 }
+/* ================= Choice of AI provider: Gemini or OpenAI (ChatGPT Pro API credits) ================= */
+// The writing features (summaries, quizzes, My research, translation, answers, reading details) can use either.
+// The library index (meaning fingerprints for Ask my library) always stays on Gemini's free tier.
+const OAI_KEY = "mfe-openai";
+const oai = () => lsGet(OAI_KEY, {});
+const aiProvider = () => (gem().provider === "openai" && oai().key) ? "openai" : "gemini";
+const aiModel = () => aiProvider() === "openai" ? (oai().model || "") : (aiModel());
+const aiKeyReady = () => aiProvider() === "openai" ? !!(oai().key && oai().model) : !!gem().key;
+function toOpenAISchema(s){
+  if (!s || typeof s !== "object") return s;
+  const out = {};
+  if (s.type) out.type = String(s.type).toLowerCase();
+  if (s.enum) out.enum = s.enum;
+  if (s.items) out.items = toOpenAISchema(s.items);
+  if (s.properties){ out.properties = {}; Object.keys(s.properties).forEach(k => { out.properties[k] = toOpenAISchema(s.properties[k]); }); out.additionalProperties = false; }
+  if (s.required) out.required = s.required;
+  return out;
+}
+function openaiError(status, body){
+  const e = (body && body.error) || {};
+  if (status === 401) return "OpenAI didn’t accept that API key. Check it in AI settings.";
+  if (status === 403) return "That OpenAI key isn’t allowed to use this model. Check the key’s project permissions.";
+  if (status === 404) return "That OpenAI model isn’t available to your key. Pick another one in AI settings.";
+  if (status === 429 && /quota|billing|credit/i.test((e.code || "") + " " + (e.message || ""))) return "Your OpenAI credits for this month are used up, or haven’t been claimed yet. Check API credits in your OpenAI account.";
+  if (status === 429) return "OpenAI asked the app to slow down. Wait a minute and try again.";
+  if (status >= 500) return "OpenAI is having problems right now. Try again shortly.";
+  return "OpenAI replied " + status + (e.message ? ": " + String(e.message).slice(0, 160) : ".");
+}
+async function openaiGenerate(geminiBody, timeoutMs){
+  const o = oai();
+  const prompt = ((geminiBody.contents || []).flatMap(c => c.parts || []).map(p => p.text || "")).join("\n\n");
+  const gc = geminiBody.generationConfig || {};
+  const req = { model: o.model, input: prompt };
+  if (gc.responseSchema) req.text = { format: { type: "json_schema", name: "result", schema: toOpenAISchema(gc.responseSchema), strict: false } };
+  else if (gc.responseMimeType === "application/json") req.text = { format: { type: "json_object" } };
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs || 120000);
+  let res;
+  try { res = await fetch("https://api.openai.com/v1/responses", { method: "POST", signal: ctl.signal, headers: { "content-type": "application/json", authorization: "Bearer " + o.key }, body: JSON.stringify(req) }); }
+  catch (e) { throw new Error(e.name === "AbortError" ? "OpenAI took too long to answer. Try again." : "Couldn’t reach OpenAI. Check your connection."); }
+  finally { clearTimeout(t); }
+  let body = null; try { body = await res.json(); } catch (e) {}
+  if (!res.ok){
+    const err = new Error(openaiError(res.status, body)); err.status = res.status;
+    const code = (body && body.error && (body.error.code || "")) + " " + (body && body.error && body.error.message || "");
+    err.raw = /quota|billing|credit/i.test(code) ? "credits used up for the period, treat as daily limit" : code;
+    throw err;
+  }
+  let text = typeof body.output_text === "string" ? body.output_text : "";
+  if (!text) (body.output || []).forEach(item => (item.content || []).forEach(c => { if ((c.type === "output_text" || c.type === "text") && typeof c.text === "string") text += c.text; }));
+  if (!text) throw new Error(body.status === "incomplete" ? "OpenAI stopped early (" + ((body.incomplete_details && body.incomplete_details.reason) || "incomplete") + "). Try again." : "OpenAI didn’t return an answer.");
+  return { candidates: [{ finishReason: "STOP", content: { parts: [{ text: text }] } }] };
+}
+async function openaiModels(key){
+  let res;
+  try { res = await fetch("https://api.openai.com/v1/models", { headers: { authorization: "Bearer " + key } }); }
+  catch (e) { throw new Error("Couldn’t reach OpenAI. Check your connection."); }
+  let body = null; try { body = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error(openaiError(res.status, body));
+  return (body.data || []).filter(m => /^(gpt|o\d|chatgpt)/i.test(m.id) && !/(audio|realtime|tts|transcribe|image|embedding|search|moderation|codex|instruct|whisper|dall)/i.test(m.id))
+    .sort((a, b) => (b.created || 0) - (a.created || 0)).map(m => m.id);
+}
+
 async function gemFetch(path, init, timeoutMs){
+  if (/:generateContent$/.test(path) && aiProvider() === "openai") return openaiGenerate(JSON.parse(init.body), timeoutMs);
   const g = gem(); if (!g.key) throw new Error("Add your Gemini API key first.");
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs || 30000);
   let res;
@@ -3062,7 +3125,7 @@ async function makeQuiz(d, onStatus){
     "",
     full ? "Full text:\n" + full : "(Only the abstract is available for this paper, so base the questions on it and keep them to what it supports.)"
   ].filter(x => x !== "").join("\n");
-  const model = gem().model || "gemini-3.6-flash";
+  const model = aiModel();
   onStatus("Gemini is writing 20 questions. This usually takes 20 to 60 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
@@ -3082,9 +3145,11 @@ async function makeQuiz(d, onStatus){
 }
 function quizBody(...kids){ setKids($("#sheetBody"), ...kids); $("#sheet").scrollTop = 0; }
 function openGeminiSettings(after){
-  navEnter(openGeminiSettings, arguments, "Gemini settings", true);
+  navEnter(openGeminiSettings, arguments, "AI settings", true);
   sheetMode = "quiz";
-  const g = gem();
+  const g = gem(), o = oai();
+  let provider = g.provider === "openai" ? "openai" : "gemini";
+  // Gemini
   const keyIn = el("input", { type: "password", autocomplete: "off", autocapitalize: "off", autocorrect: "off", placeholder: "Paste your Gemini API key", "aria-label": "Gemini API key" });
   keyIn.value = g.key || "";
   const modelSel = el("select", { "aria-label": "Gemini model" }, el("option", { value: g.model || "gemini-3.6-flash", text: g.model || "gemini-3.6-flash" }));
@@ -3106,34 +3171,83 @@ function openGeminiSettings(after){
     check.disabled = false;
   });
   modelSel.addEventListener("change", () => lsSet(GEM_KEY, Object.assign(gem(), { model: modelSel.value })));
+  // OpenAI
+  const oKeyIn = el("input", { type: "password", autocomplete: "off", autocapitalize: "off", autocorrect: "off", placeholder: "Paste your OpenAI API key (sk-…)", "aria-label": "OpenAI API key" });
+  oKeyIn.value = o.key || "";
+  const oModelSel = el("select", { "aria-label": "OpenAI model" }, o.model ? el("option", { value: o.model, text: o.model }) : el("option", { value: "", text: "Check the key to load models" }));
+  const oStatus = el("p", { class: "hint", "aria-live": "polite" });
+  const oCheck = el("button", { class: "btn line", text: "Check key and load models" });
+  oCheck.addEventListener("click", async () => {
+    const k = oKeyIn.value.trim(); if (!k){ oStatus.textContent = "Paste a key first."; return; }
+    oCheck.disabled = true; oStatus.textContent = "Checking…";
+    try {
+      const models = await openaiModels(k);
+      if (!models.length) throw new Error("No suitable models were found for this key.");
+      const keep = oai().model;
+      oModelSel.replaceChildren(...models.map(n => el("option", { value: n, text: n })));
+      oModelSel.value = models.includes(keep) ? keep : models[0];
+      lsSet(OAI_KEY, { key: k, model: oModelSel.value });
+      oStatus.textContent = "Key works. " + models.length + " models available, newest first. A smaller, cheaper model (often named mini) is plenty for summaries and quizzes and makes your credits go further.";
+    } catch (e) { oStatus.textContent = e.message; }
+    oCheck.disabled = false;
+  });
+  oModelSel.addEventListener("change", () => lsSet(OAI_KEY, Object.assign(oai(), { model: oModelSel.value })));
+  const choose = el("div", { class: "filters", style: "flex-wrap:wrap" });
+  const geminiBox = el("div", {}), openaiBox = el("div", {});
+  const paint = () => {
+    choose.replaceChildren(
+      el("button", { class: "chip", "aria-pressed": String(provider === "gemini"), text: "Gemini", onclick: () => { provider = "gemini"; paint(); } }),
+      el("button", { class: "chip", "aria-pressed": String(provider === "openai"), text: "OpenAI (ChatGPT Pro credits)", onclick: () => { provider = "openai"; paint(); } }));
+    openaiBox.hidden = provider !== "openai";
+  };
+  setKids(openaiBox,
+    el("div", { class: "section" }, el("h3", { text: "OpenAI" }),
+      el("p", { class: "hint", text: "With ChatGPT Pro, OpenAI gives you monthly API credits to spend on this. The key is saved only on this device and sent only to OpenAI." }),
+      el("ol", { class: "hint", style: "padding-left:1.2rem" },
+        el("li", {}, "At ", el("a", { href: "https://platform.openai.com", target: "_blank", rel: "noopener noreferrer", text: "platform.openai.com" }), ", sign in with the same email as your ChatGPT account and create an API organisation if you haven’t one."),
+        el("li", { text: "Claim the API credits included with your Pro plan by linking your subscription to that organisation (look for API credits for ChatGPT subscribers in its billing or settings)." }),
+        el("li", { text: "Create an API key in that organisation, paste it below and tap Check key." })),
+      el("label", { class: "field" }, el("span", { text: "API key" }), oKeyIn),
+      el("div", { class: "actions" }, oCheck), oStatus,
+      el("label", { class: "field" }, el("span", { text: "Model" }), oModelSel),
+      el("p", { class: "hint", text: "Credits reset each billing cycle and don’t roll over. If they run out, requests stop rather than being charged, unless you’ve added a payment method to the API account." }),
+      o.key ? el("button", { class: "btn danger small", text: "Remove OpenAI key", onclick: () => { localStorage.removeItem(OAI_KEY); lsSet(GEM_KEY, Object.assign(gem(), { provider: "gemini" })); toast("OpenAI key removed from this device."); openGeminiSettings(after); } }) : null));
+  setKids(geminiBox,
+    el("div", { class: "section" }, el("h3", { text: "Gemini" }),
+      el("p", { class: "hint", text: "Always used for your library index (Ask my library), on its free tier, so nothing needs re-indexing. Also writes everything when Gemini is chosen above." }),
+      el("ol", { class: "hint", style: "padding-left:1.2rem" },
+        el("li", {}, "Get a free key at ", el("a", { href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener noreferrer", text: "aistudio.google.com/apikey" }), "."),
+        el("li", { text: "Paste it below and tap Check key." })),
+      el("label", { class: "field" }, el("span", { text: "API key" }), keyIn),
+      el("div", { class: "actions" }, check), status,
+      el("label", { class: "field" }, el("span", { text: "Model" }), modelSel),
+      el("p", { class: "hint", text: "On Gemini’s free tier, Google may use what you send to improve its products. Paid keys aren’t used that way." }),
+      g.key ? el("button", { class: "btn danger small", text: "Remove Gemini key", onclick: () => { localStorage.removeItem(GEM_KEY); toast("Gemini key removed from this device."); closeSheet(); } }) : null));
+  paint();
   $("#sheetRight").replaceChildren();
   quizBody(
-    el("h2", { text: "Gemini settings" }),
-    el("p", { text: "Quizzes are written by Google’s Gemini using your own API key. The key is saved only in this browser on this device and is sent only to Google." }),
-    el("ol", { class: "hint", style: "padding-left:1.2rem" },
-      el("li", {}, "Get a free key at ", el("a", { href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener noreferrer", text: "aistudio.google.com/apikey" }), "."),
-      el("li", { text: "Paste it below and tap Check key." }),
-      el("li", { text: "Leave the model as suggested unless you want a different one." })),
-    el("label", { class: "field" }, el("span", { text: "API key" }), keyIn),
-    el("div", { class: "actions" }, check), status,
-    el("label", { class: "field" }, el("span", { text: "Model" }), modelSel),
-    el("p", { class: "hint", text: "On Gemini’s free tier, Google may use what you send to improve its products. Paid keys aren’t used that way." }),
+    el("h2", { text: "AI settings" }),
+    el("p", { text: "Choose which AI writes summaries, quizzes, My research analyses, translations, library answers and details read from PDFs." }),
+    choose, openaiBox, geminiBox,
     el("div", { class: "actions" },
       el("button", { class: "btn", text: after ? "Save and continue" : "Save", onclick: () => {
-        const k = keyIn.value.trim(); if (!k){ status.textContent = "Paste a key first."; return; }
-        lsSet(GEM_KEY, Object.assign(gem(), { key: k, model: modelSel.value }));
-        if (after) after(); else { sheetMode = "doc"; closeSheet(); toast("Gemini settings saved."); }
-      }}),
-      g.key ? el("button", { class: "btn danger", text: "Remove key", onclick: () => { localStorage.removeItem(GEM_KEY); toast("Gemini key removed from this device."); closeSheet(); } }) : null));
+        const gk = keyIn.value.trim(), ok = oKeyIn.value.trim();
+        if (gk) lsSet(GEM_KEY, Object.assign(gem(), { key: gk, model: modelSel.value }));
+        if (ok) lsSet(OAI_KEY, Object.assign(oai(), { key: ok, model: oModelSel.value || oai().model || "" }));
+        if (provider === "openai" && !(ok && (oModelSel.value || oai().model))){ oStatus.textContent = "Paste your OpenAI key and tap Check key to choose a model first."; return; }
+        if (provider === "gemini" && !gk){ status.textContent = "Paste your Gemini key first."; return; }
+        lsSet(GEM_KEY, Object.assign(gem(), { provider: provider }));
+        if (after) after(); else { sheetMode = "doc"; closeSheet(); toast("AI settings saved. Using " + (provider === "openai" ? "OpenAI" : "Gemini") + "."); }
+      }})));
   $("#sheet").classList.add("open");
 }
 async function openQuiz(docId){
   navEnter(openQuiz, arguments, "Quiz");
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "quiz";
-  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openQuiz(docId)) }));
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openQuiz(docId)) }));
   $("#sheet").classList.add("open");
-  if (!gem().key){ openGeminiSettings(() => openQuiz(docId)); return; }
+  if (!aiKeyReady()){ openGeminiSettings(() => openQuiz(docId)); return; }
   const saved = await DB.get("quiz:" + docId).catch(() => null);
   if (saved && saved.questions && saved.questions.length){
     quizBody(
@@ -3160,7 +3274,7 @@ async function newQuiz(d){
     quizBody(el("h2", { text: "Couldn’t make the quiz" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" },
         el("button", { class: "btn", text: "Try again", onclick: () => newQuiz(d) }),
-        el("button", { class: "btn line", text: "Gemini settings", onclick: () => openGeminiSettings(() => openQuiz(d.id)) })));
+        el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openQuiz(d.id)) })));
   }
 }
 function runQuiz(d, quiz, only){
@@ -3299,7 +3413,7 @@ async function makeImplications(d, onStatus){
     "",
     full ? "Full text:\n" + full : "(Only the abstract is available. Base the analysis on it and say clearly that it is limited.)"
   ].filter(x => x !== "").join("\n");
-  const model = gem().model || "gemini-3.6-flash";
+  const model = aiModel();
   onStatus("Gemini is weighing the paper against your research questions. This usually takes 20 to 60 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
@@ -3385,9 +3499,9 @@ async function openImplications(docId){
   navEnter(openImplications, arguments, "My research");
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "quiz";
-  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openImplications(docId)) }));
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openImplications(docId)) }));
   $("#sheet").classList.add("open");
-  if (!gem().key){ openGeminiSettings(() => openImplications(docId)); return; }
+  if (!aiKeyReady()){ openGeminiSettings(() => openImplications(docId)); return; }
   const saved = await DB.get("impl:" + docId).catch(() => null);
   if (saved && saved.rqs) showImplications(d, saved); else newImplications(d);
 }
@@ -3404,7 +3518,7 @@ async function newImplications(d){
     quizBody(el("h2", { text: "Couldn’t analyse the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" },
         el("button", { class: "btn", text: "Try again", onclick: () => newImplications(d) }),
-        el("button", { class: "btn line", text: "Gemini settings", onclick: () => openGeminiSettings(() => openImplications(d.id)) })));
+        el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openImplications(d.id)) })));
   }
 }
 
@@ -3641,7 +3755,7 @@ async function askLibrary(question, prev, onStatus){
     "Other possibly relevant papers, abstracts only (A):",
     ...refs.filter(r => r.text === null).map(paperBlock)
   ].filter(x => x !== "").join("\n\n");
-  const model = gem().model || "gemini-3.6-flash";
+  const model = aiModel();
   onStatus("Gemini is reading " + read.length + " papers and writing an answer. This usually takes 30 to 90 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
@@ -3727,7 +3841,7 @@ async function runAsk(question, prev){
 async function openAsk(startIndexing){
   navEnter(openAsk, [], "Ask my library");
   sheetId = null; sheetMode = "ask";
-  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openAsk()) }));
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openAsk()) }));
   $("#sheet").classList.add("open");
   if (!gem().key){ openGeminiSettings(() => openAsk()); return; }
   const st = await indexStatus().catch(() => ({ papers: 0, total: S.lib.size, deep: 0 }));
@@ -3911,7 +4025,7 @@ const BATCH = { running: false, stop: false };
 async function openRqOverview(){
   navEnter(openRqOverview, arguments, "Research questions");
   sheetId = null; sheetMode = "rq";
-  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openRqOverview()) }));
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openRqOverview()) }));
   $("#sheet").classList.add("open");
   const all = await allAnalyses();
   const stale = all.filter(x => x.stale).length;
@@ -3923,7 +4037,7 @@ async function openRqOverview(){
   const go = el("button", { class: todo.length ? "btn" : "btn line", text: BATCH.running ? "Stop" : "Analyse " + todo.length + " paper" + (todo.length === 1 ? "" : "s"), disabled: !todo.length && !BATCH.running });
   go.addEventListener("click", async () => {
     if (BATCH.running){ BATCH.stop = true; go.textContent = "Stopping after this paper…"; return; }
-    if (!gem().key){ openGeminiSettings(() => openRqOverview()); return; }
+    if (!aiKeyReady()){ openGeminiSettings(() => openRqOverview()); return; }
     BATCH.running = true; BATCH.stop = false; go.textContent = "Stop"; wakeOn();
     let n = 0, failed = 0, daily = false;
     try {
@@ -4659,7 +4773,7 @@ async function crossrefMeta(doi){
 }
 async function geminiReadsTitle(m){
   const text = pageText(m, 1, " ").replace(/\s+/g, " ").slice(0, 2500);
-  const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+  const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Here is the start of the first page of an academic paper, extracted from its PDF. Identify this paper's own title, its authors and its year of publication. Ignore journal names, running headers, other papers mentioned and references. If you are unsure of something, leave it empty rather than guessing.\n\n" + text }] }],
       generationConfig: { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { title: { type: "STRING" }, authors: { type: "ARRAY", items: { type: "STRING" } }, year: { type: "INTEGER" } }, required: ["title"] }, temperature: 0 } })
@@ -4724,7 +4838,7 @@ async function geminiReadsDetails(d, onStatus){
     "",
     text
   ].join("\n");
-  const body = await gemFetch("/models/" + encodeURIComponent(gem().model || "gemini-3.6-flash") + ":generateContent", {
+  const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: schema, temperature: 0 } })
   }, 90000);
@@ -4799,7 +4913,7 @@ async function makeSummary(d, onStatus){
     "",
     full ? "Full text:\n" + full : ""
   ].filter(x => x !== "").join("\n");
-  const model = gem().model || "gemini-3.6-flash";
+  const model = aiModel();
   onStatus("Gemini is summarising. This usually takes 20 to 40 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
@@ -4849,9 +4963,9 @@ async function openSummary(docId){
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "summary";
   navEnter(openSummary, [docId], "Summary");
-  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Gemini", onclick: () => openGeminiSettings(() => openSummary(docId)) }));
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openSummary(docId)) }));
   $("#sheet").classList.add("open");
-  if (!gem().key){ openGeminiSettings(() => openSummary(docId)); return; }
+  if (!aiKeyReady()){ openGeminiSettings(() => openSummary(docId)); return; }
   const saved = await DB.get("sum:" + docId).catch(() => null);
   if (saved && saved.points) showSummary(d, saved); else newSummary(d);
 }
@@ -4862,7 +4976,7 @@ async function newSummary(d){
   catch (e) {
     if (sheetMode !== "summary") return;
     quizBody(el("h2", { text: "Couldn’t summarise the paper" }), el("p", { class: "banner", text: e.message }),
-      el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => newSummary(d) }), el("button", { class: "btn line", text: "Gemini settings", onclick: () => openGeminiSettings(() => openSummary(d.id)) })));
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => newSummary(d) }), el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openSummary(d.id)) })));
   }
 }
 
