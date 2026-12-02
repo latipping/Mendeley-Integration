@@ -1335,15 +1335,15 @@ function openLookup(docId){
       list.sort((a, b) => order[a.verdict] - order[b.verdict] || b.check - a.check);
       const good = list.some(c => c.verdict === "match");
       const gem2 = aiKeyReady() ? el("div", { class: "section" },
-        el("p", { class: "hint", text: good ? "Not right? Gemini can read the first page and work out the title and authors, which are then searched and checked against the PDF in the same way." : "None of these clearly matches. Gemini can read the first page and work out the title and authors, which are then searched and checked against the PDF." }),
-        el("div", { class: "actions" }, el("button", { class: good ? "btn line small" : "btn small", text: "Ask Gemini", onclick: async ev => {
-          ev.target.disabled = true; ev.target.textContent = "Gemini is reading…";
+        el("p", { class: "hint", text: good ? "Not right? The AI can read the first page and work out the title and authors, which are then searched and checked against the PDF in the same way." : "None of these clearly matches. The AI can read the first page and work out the title and authors, which are then searched and checked against the PDF." }),
+        el("div", { class: "actions" }, el("button", { class: good ? "btn line small" : "btn small", text: "Ask AI", onclick: async ev => {
+          ev.target.disabled = true; ev.target.textContent = "The AI is reading…";
           try {
             const g = await geminiReadsTitle(m);
             const gl = await findIdentifierCandidates({ title: g.title, authors: (g.authors || []).map(a => ({ last_name: String(a).split(" ").pop() })), year: g.year, type: d.type });
-            const checked = gl.map(c => verifyAgainstPdf(Object.assign(c, { from: c.from + ", from Gemini’s reading" }), m, g.title)).sort((a, b) => order[a.verdict] - order[b.verdict] || b.check - a.check);
-            showCands(checked, "Gemini read the title as “" + g.title + "”" + (g.authors && g.authors.length ? " by " + g.authors.slice(0, 3).join(", ") : "") + ". Each match is checked against the PDF.");
-          } catch (e) { ev.target.disabled = false; ev.target.textContent = "Ask Gemini"; toast(e.message, 6000); }
+            const checked = gl.map(c => verifyAgainstPdf(Object.assign(c, { from: c.from + ", from the AI’s reading" }), m, g.title)).sort((a, b) => order[a.verdict] - order[b.verdict] || b.check - a.check);
+            showCands(checked, "The AI read the title as “" + g.title + "”" + (g.authors && g.authors.length ? " by " + g.authors.slice(0, 3).join(", ") : "") + ". Each match is checked against the PDF.");
+          } catch (e) { ev.target.disabled = false; ev.target.textContent = "Ask AI"; toast(e.message, 6000); }
         } }))) : null;
       showCands(list, (dois.length ? dois.length + " DOI" + (dois.length === 1 ? "" : "s") + " found in the PDF. " : "No DOI is printed in the PDF. ") + (pdfTitle ? "The PDF’s title looks like “" + pdfTitle + "”. " : "") + "Each candidate is checked against the PDF’s first page. Nothing changes until you’ve checked the details and tapped Apply.", gem2);
       if (!list.length) showCands([], "Nothing found from the PDF" + (pdfTitle ? " (its title looks like “" + pdfTitle + "”)" : "") + ".", gem2);
@@ -1351,14 +1351,14 @@ function openLookup(docId){
     finally { pbtn.disabled = false; pbtn.textContent = "Find it from the PDF"; }
   };
   const pbtn = el("button", { class: "btn line", text: "Find it from the PDF", onclick: fromPdf });
-  const gbtn = el("button", { class: "btn line", text: "Read details from the PDF (Gemini)" });
+  const gbtn = el("button", { class: "btn line", text: "Read details from the PDF (AI)" });
   gbtn.addEventListener("click", async () => {
     if (!aiKeyReady()){ openGeminiSettings(() => openLookup(d.id)); return; }
     gbtn.disabled = true; cands.replaceChildren(); result.replaceChildren(el("p", { class: "hint", text: "Reading the PDF…" }));
     try {
       const f = await geminiReadsDetails(d, t => { result.replaceChildren(el("p", { class: "hint", text: t })); });
       showLookupResult(d, f, result);
-      result.prepend(el("p", { class: "hint", text: "Gemini read these from the PDF itself, using only what’s printed there. Check each one before applying, especially names and page numbers." + (f._warning ? " " + f._warning : "") }));
+      result.prepend(el("p", { class: "hint", text: "The AI read these from the PDF itself, using only what’s printed there. Check each one before applying, especially names and page numbers." + (f._warning ? " " + f._warning : "") }));
     } catch (e) { result.replaceChildren(el("p", { class: "banner", text: e.message })); }
     gbtn.disabled = false;
   });
@@ -1478,7 +1478,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 48" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 49" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -1615,6 +1615,7 @@ async function extractModel(pdf, onProg){
 
 /* ---------- Opening the reader ---------- */
 async function openReader(docId){
+  R.partialOcr = null;
   const d = S.lib.get(docId); if (!d) return;
   const gen = ++R.gen;
   R.docId = docId; R.model = null; R.anns = []; R.spanEls = []; R.touched = []; R.file = null;
@@ -1644,6 +1645,7 @@ async function openReader(docId){
   }
   if (gen !== R.gen) return;
   R.model = model;
+  if (R.file && !model.ocr){ const part = await DB.get("ocrp:" + R.file.id).catch(() => null); if (part && Object.keys(part.pages || {}).length){ R.model = modelFromOcr(part.pages); R.partialOcr = { done: Object.keys(part.pages).length, total: part.total || Object.keys(part.pages).length }; } }
   renderText();
   if (!d.read) edit(docId, { read: true });
   loadAnns(docId);
@@ -1697,7 +1699,7 @@ function renderText(){
     }
     frag.append(node);
   });
-  if (!m.paras.length) frag.append(el("div", { class: "rd-msg-box" }, el("p", { text: "This PDF has no selectable text. It’s probably a scanned image, so it can only be read as the original PDF." })));
+  if (!m.paras.length || R.partialOcr || (!m.ocr && modelLooksScanned(m))){ const holder = el("div", {}); holder.append(ocrOffer(m)); frag.prepend(holder); }
   box.replaceChildren(frag);
   const pos = lsGet("mfe-pos", {})[R.docId];
   const sc = $("#rdScroll");
@@ -1756,7 +1758,7 @@ async function loadAnns(docId){
   } catch (e) {}
 }
 function paintAnns(){
-  const m = R.model; if (!m) return;
+  const m = R.model; if (!m || m.ocr) return;
   R.touched.forEach(i => { const sp = R.spanEls[i]; if (sp) sp.textContent = disp(m.items[i]); });
   R.touched = [];
   $("#rdText").querySelectorAll(".rd-sticky").forEach(n => n.remove());
@@ -1882,6 +1884,7 @@ function cancelSelection(){
   R.lastRange = null; R.tapAnchor = null; R.tapStage = 0; clearPreview(); updateBar();
 }
 function setTapMode(on){
+  if (on && R.model && R.model.ocr){ toast("Highlighting isn’t available on scanned papers, because the app can’t tell where the words sit on the page."); on = false; }
   R.tapMode = on;
   hidePanel();
   $("#rdTapBtn").setAttribute("aria-pressed", String(on));
@@ -2368,7 +2371,7 @@ function trSave(){ if (TR.cache && TR.fid) DB.set("tr:" + TR.fid, TR.cache).catc
 function trBanner(){
   const b = $("#rdTrans .tr-banner"); if (!b) return;
   const n = R.model.paras.length, done = Object.keys(TR.cache.paras).length;
-  b.textContent = "Translated" + (TR.cache.lang ? " from " + TR.cache.lang : "") + " by Gemini" + (done < n ? ", " + done + " of " + n + " paragraphs so far (more are translated as you scroll)" : "") + ". Tap the translate button again to see the original." + (TR.stopped ? " " + TR.stopped : "");
+  b.textContent = "Translated" + (TR.cache.lang ? " from " + TR.cache.lang : "") + " by AI" + (done < n ? ", " + done + " of " + n + " paragraphs so far (more are translated as you scroll)" : "") + ". Tap the translate button again to see the original." + (TR.stopped ? " " + TR.stopped : "");
 }
 function fillTransPara(node, i){
   const t = TR.cache.paras[i];
@@ -2441,7 +2444,7 @@ async function trPump(){
     trSave(); trBanner();
     if (FIND.on && FIND.q) runFind(FIND.q, true);
   } catch (e) {
-    if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")) TR.stopped = "Gemini’s daily limit has been reached, so translation will continue tomorrow. Everything translated so far is saved.";
+    if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")) TR.stopped = "The AI’s usage limit has been reached, so translation will continue later. Everything translated so far is saved.";
     else if (e.status === 429){ TR.busy = false; setTimeout(trPump, 20000); return; }
     else { TR.stopped = "Translation paused: " + e.message; batch.forEach(b => TR.queue.delete(b.i)); }
     trBanner();
@@ -3000,9 +3003,9 @@ const QUIZ_SCHEMA = {
 };
 function gemError(status, body){
   const msg = (body && body.error && body.error.message) || "";
-  if (status === 400 && /api key/i.test(msg)) return "Gemini didn’t accept that API key. Check it in Gemini settings.";
+  if (status === 400 && /api key/i.test(msg)) return "Gemini didn’t accept that API key. Check it in AI settings.";
   if (status === 403) return "That API key isn’t allowed to use Gemini here. If you restricted the key, allow the Generative Language API and this website.";
-  if (status === 404) return "That Gemini model isn’t available. Pick another one in Gemini settings.";
+  if (status === 404) return "That Gemini model isn’t available. Pick another one in AI settings.";
   if (status === 429) return "Gemini’s usage limit has been reached. Wait a minute and try again.";
   if (status >= 500) return "Gemini is having problems right now. Try again shortly.";
   return "Gemini replied " + status + (msg ? ": " + msg.slice(0, 160) : ".");
@@ -3013,7 +3016,7 @@ function gemError(status, body){
 const OAI_KEY = "mfe-openai";
 const oai = () => lsGet(OAI_KEY, {});
 const aiProvider = () => (gem().provider === "openai" && oai().key) ? "openai" : "gemini";
-const aiModel = () => aiProvider() === "openai" ? (oai().model || "") : (aiModel());
+const aiModel = () => aiProvider() === "openai" ? (oai().model || "") : (gem().model || "gemini-3.6-flash");
 const aiKeyReady = () => aiProvider() === "openai" ? !!(oai().key && oai().model) : !!gem().key;
 function toOpenAISchema(s){
   if (!s || typeof s !== "object") return s;
@@ -3037,9 +3040,12 @@ function openaiError(status, body){
 }
 async function openaiGenerate(geminiBody, timeoutMs){
   const o = oai();
-  const prompt = ((geminiBody.contents || []).flatMap(c => c.parts || []).map(p => p.text || "")).join("\n\n");
+  const parts = (geminiBody.contents || []).flatMap(c => c.parts || []);
   const gc = geminiBody.generationConfig || {};
-  const req = { model: o.model, input: prompt };
+  const hasImg = parts.some(p => p.inlineData);
+  const req = { model: o.model, input: hasImg
+    ? [{ role: "user", content: parts.map(p => p.inlineData ? { type: "input_image", image_url: "data:" + p.inlineData.mimeType + ";base64," + p.inlineData.data } : { type: "input_text", text: p.text || "" }) }]
+    : parts.map(p => p.text || "").join("\n\n") };
   if (gc.responseSchema) req.text = { format: { type: "json_schema", name: "result", schema: toOpenAISchema(gc.responseSchema), strict: false } };
   else if (gc.responseMimeType === "application/json") req.text = { format: { type: "json_object" } };
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs || 120000);
@@ -3126,19 +3132,19 @@ async function makeQuiz(d, onStatus){
     full ? "Full text:\n" + full : "(Only the abstract is available for this paper, so base the questions on it and keep them to what it supports.)"
   ].filter(x => x !== "").join("\n");
   const model = aiModel();
-  onStatus("Gemini is writing 20 questions. This usually takes 20 to 60 seconds…");
+  onStatus("The AI is writing 20 questions. This usually takes 20 to 60 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: QUIZ_SCHEMA, temperature: 0.5 } })
   }, 150000);
   const cand = body && body.candidates && body.candidates[0];
-  if (!cand){ const why = body && body.promptFeedback && body.promptFeedback.blockReason; throw new Error(why ? "Gemini declined this paper (" + why + ")." : "Gemini didn’t return any questions."); }
+  if (!cand){ const why = body && body.promptFeedback && body.promptFeedback.blockReason; throw new Error(why ? "The AI declined this paper (" + why + ")." : "The AI didn’t return any questions."); }
   const text = ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
   let data;
-  try { data = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error(cand.finishReason && cand.finishReason !== "STOP" ? "Gemini stopped early (" + cand.finishReason + "). Try again." : "Gemini’s answer couldn’t be read. Try again."); }
+  try { data = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error(cand.finishReason && cand.finishReason !== "STOP" ? "The AI stopped early (" + cand.finishReason + "). Try again." : "The AI’s answer couldn’t be read. Try again."); }
   const qs = (data.questions || []).filter(q => q && q.question && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string" && o.trim()) && Number.isInteger(q.answer_index) && q.answer_index >= 0 && q.answer_index < 4)
     .slice(0, 20).map(q => ({ question: q.question.trim(), options: q.options.map(o => o.trim()), answer: q.answer_index, explanation: (q.explanation || "").trim(), page: q.page > 0 ? q.page : 0, difficulty: q.difficulty || "" }));
-  if (qs.length < 10) throw new Error("Gemini only produced " + qs.length + " usable questions. Try again.");
+  if (qs.length < 10) throw new Error("The AI only produced " + qs.length + " usable questions. Try again.");
   const quiz = { questions: qs, made: Date.now(), model: model, fromAbstract: !full, best: null, last: null };
   await DB.set("quiz:" + d.id, quiz).catch(() => {});
   return quiz;
@@ -3264,7 +3270,7 @@ async function openQuiz(docId){
 async function newQuiz(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Making your quiz" }), el("p", { text: d.title || "" }), status,
-    el("p", { class: "hint", text: "Keep this screen open while Gemini works." }));
+    el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   try {
     const quiz = await makeQuiz(d, t => status.textContent = t);
     if (sheetMode !== "quiz") return;
@@ -3414,16 +3420,16 @@ async function makeImplications(d, onStatus){
     full ? "Full text:\n" + full : "(Only the abstract is available. Base the analysis on it and say clearly that it is limited.)"
   ].filter(x => x !== "").join("\n");
   const model = aiModel();
-  onStatus("Gemini is weighing the paper against your research questions. This usually takes 20 to 60 seconds…");
+  onStatus("The AI is weighing the paper against your research questions. This usually takes 20 to 60 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: IMPL_SCHEMA, temperature: 0.3 } })
   }, 150000);
   const cand = body && body.candidates && body.candidates[0];
-  if (!cand){ const why = body && body.promptFeedback && body.promptFeedback.blockReason; throw new Error(why ? "Gemini declined this paper (" + why + ")." : "Gemini didn’t return an analysis."); }
+  if (!cand){ const why = body && body.promptFeedback && body.promptFeedback.blockReason; throw new Error(why ? "The AI declined this paper (" + why + ")." : "The AI didn’t return an analysis."); }
   const text = ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
   let a;
-  try { a = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error(cand.finishReason && cand.finishReason !== "STOP" ? "Gemini stopped early (" + cand.finishReason + "). Try again." : "Gemini’s answer couldn’t be read. Try again."); }
+  try { a = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error(cand.finishReason && cand.finishReason !== "STOP" ? "The AI stopped early (" + cand.finishReason + "). Try again." : "The AI’s answer couldn’t be read. Try again."); }
   const byId = new Map((a.research_questions || []).map(r => [String(r.id || "").toUpperCase(), r]));
   const result = {
     overall: LEVELS.includes(a.overall_relevance) ? a.overall_relevance : "low",
@@ -3508,7 +3514,7 @@ async function openImplications(docId){
 async function newImplications(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Analysing the paper" }), el("p", { text: d.title || "" }), status,
-    el("p", { class: "hint", text: "Keep this screen open while Gemini works." }));
+    el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   try {
     const r = await makeImplications(d, t => status.textContent = t);
     if (sheetMode !== "quiz") return;
@@ -3756,15 +3762,15 @@ async function askLibrary(question, prev, onStatus){
     ...refs.filter(r => r.text === null).map(paperBlock)
   ].filter(x => x !== "").join("\n\n");
   const model = aiModel();
-  onStatus("Gemini is reading " + read.length + " papers and writing an answer. This usually takes 30 to 90 seconds…");
+  onStatus("The AI is reading " + read.length + " papers and writing an answer. This usually takes 30 to 90 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: ASK_SCHEMA, temperature: 0.3 } })
   }, 180000);
   const cand = body && body.candidates && body.candidates[0];
-  if (!cand) throw new Error("Gemini didn’t return an answer.");
+  if (!cand) throw new Error("The AI didn’t return an answer.");
   const text = ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
-  let a; try { a = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("Gemini’s answer couldn’t be read. Try again."); }
+  let a; try { a = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("The AI’s answer couldn’t be read. Try again."); }
   const refMap = {}; refs.forEach(r => { refMap[r.ref] = r.id; });
   const result = {
     question: question, prev: prev ? prev.question : null, answer: (a.answer || "").trim(), confidence: a.confidence || "",
@@ -3828,11 +3834,11 @@ function showAnswer(r){
 async function runAsk(question, prev){
   sheetMode = "ask";
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
-  quizBody(el("h2", { text: question }), status, el("p", { class: "hint", text: "Keep this screen open while Gemini works." }));
+  quizBody(el("h2", { text: question }), status, el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   try { const r = await askLibrary(question, prev, t => status.textContent = t); if (sheetMode === "ask") showAnswer(r); }
   catch (e) {
     if (sheetMode !== "ask") return;
-    if (e.daily){ quizBody(el("h2", { text: "Gemini’s daily limit has been reached" }), el("p", { text: "Your free Gemini key has used its embedding allowance for today, so questions can’t be searched until it resets. Try again tomorrow, or add billing to your key in Google AI Studio to remove the limit." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Back", onclick: () => openAsk() }))); return; }
+    if (e.daily){ quizBody(el("h2", { text: "The AI’s usage limit has been reached" }), el("p", { text: "Your free Gemini key has used its embedding allowance for today, so questions can’t be searched until it resets. Try again tomorrow, or add billing to your key in Google AI Studio to remove the limit." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Back", onclick: () => openAsk() }))); return; }
     if (e.message === "NO_INDEX"){ quizBody(el("h2", { text: "Your library needs indexing first" }), el("p", { text: "This is a one-off step that takes a few minutes." }), el("div", { class: "actions" }, el("button", { class: "btn", text: "Index my library", onclick: () => openAsk(true) }))); return; }
     quizBody(el("h2", { text: "Couldn’t answer that" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => runAsk(question, prev) }), el("button", { class: "btn line", text: "Back", onclick: () => openAsk() })));
@@ -3875,7 +3881,7 @@ async function openAsk(startIndexing){
   const hist = ((await DB.get("askhist").catch(() => null)) || []).slice(0, 12);
   quizBody(
     el("h2", { text: "Ask my library" }),
-    el("p", { text: "Ask a question in your own words. The app finds the most relevant papers, Gemini reads the best of them in full, and you get an answer that points to the papers and pages." }),
+    el("p", { text: "Ask a question in your own words. The app finds the most relevant papers, the AI reads the best of them in full, and you get an answer that points to the papers and pages." }),
     qIn, el("div", { class: "actions" }, go),
     hist.length ? el("div", { class: "section" }, el("h3", { text: "Recent questions" }),
       ...hist.map(h => el("button", { class: "src-title", style: "display:block;padding:8px 0;border-top:1px solid var(--line);width:100%", onclick: () => showAnswer(h) }, h.question))) : null,
@@ -3889,7 +3895,7 @@ async function openAsk(startIndexing){
 }
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
-const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:"];
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:"];
 const BK_SINGLE = ["embmeta", "askhist"];
 const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap"];
 function f32ToB64(a){ const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
@@ -3941,7 +3947,7 @@ async function restoreBackup(file, onStatus){
   }
   const batch = []; let n = 0;
   for (const [k, raw] of data.entries){
-    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|tr:|trd:|absx:|sum:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
+    if (typeof k !== "string" || !/^(emb:|chk:|quiz:|impl:|tr:|trd:|absx:|sum:|ocrp:|txt:|files:|embmeta$|askhist$)/.test(k)) continue;
     let v = unpackVal(raw);
     if (k === "askhist"){
       const mine = (await DB.get("askhist").catch(() => null)) || [];
@@ -3995,7 +4001,7 @@ function openBackup(){
     const f = pick.files && pick.files[0]; pick.value = ""; if (!f) return;
     try {
       const c = await restoreBackup(f, t => rstatus.textContent = t);
-      rstatus.textContent = "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your Gemini key in Gemini settings to use them.");
+      rstatus.textContent = "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
       toast("Backup restored.");
     } catch (e) { rstatus.textContent = e.message; }
   });
@@ -4004,7 +4010,7 @@ function openBackup(){
     el("h2", { text: "Backup and restore" }),
     el("p", { text: "Moves the things this app keeps on this device to another copy of the app: Safari, the home-screen app, or another device such as your Boox." }),
     el("div", { class: "section" }, el("h3", { text: "Make a backup" }),
-      el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, My research analyses, Ask my library questions, and reader and Gemini settings." }),
+      el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, My research analyses, Ask my library questions, and reader and AI settings." }),
       lab(withText, "Include the text of papers you’ve opened", "Bigger file, but saves downloading and reading them again."),
       lab(withKey, "Include my Gemini API key", "Only if you’ll keep the file private. Otherwise you’ll paste the key in again."),
       el("div", { class: "actions" }, make), status, result),
@@ -4048,7 +4054,7 @@ async function openRqOverview(){
           try { await makeImplications(d, t => { status.textContent = "Paper " + (n + 1) + " of " + todo.length + ": " + (d.title || "").slice(0, 50) + ". " + t; }); n++; break; }
           catch (e) {
             if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")){ BATCH.stop = true; daily = true; break; }
-            if (e.status === 429 && tries++ < 3){ status.textContent = "Gemini asked to slow down. Waiting 30 seconds…"; await new Promise(r => setTimeout(r, 30000)); continue; }
+            if (e.status === 429 && tries++ < 3){ status.textContent = "The AI asked to slow down. Waiting 30 seconds…"; await new Promise(r => setTimeout(r, 30000)); continue; }
             failed++; n++; break;
           }
         }
@@ -4056,7 +4062,7 @@ async function openRqOverview(){
     } finally { BATCH.running = false; wakeOff(); }
     if (sheetMode === "rq"){
       await openRqOverview();
-      const msg = "Analysed " + (n - failed) + " paper" + (n - failed === 1 ? "" : "s") + (failed ? ", " + failed + " couldn’t be done" : "") + "." + (daily ? " Gemini’s daily limit was reached, so the rest will have to wait until tomorrow. Everything so far is saved." : "");
+      const msg = "Analysed " + (n - failed) + " paper" + (n - failed === 1 ? "" : "s") + (failed ? ", " + failed + " couldn’t be done" : "") + "." + (daily ? " The AI’s usage limit was reached, so the rest will have to wait until tomorrow. Everything so far is saved." : "");
       const live = $("#sheetBody [aria-live]"); if (live) live.textContent = msg; toast(msg, 7000);
     }
   });
@@ -4073,7 +4079,7 @@ async function openRqOverview(){
     el("p", { class: "hint", text: all.length + " paper" + (all.length === 1 ? " has" : "s have") + " been analysed" + (stale ? ", " + stale + " of them with earlier versions of your questions" : "") + ". Tap a question to see its papers." }),
     ...cards,
     el("div", { class: "section" }, el("h3", { text: "Analyse more papers" }),
-      el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with your current questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards Gemini’s daily limit." }),
+      el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with your current questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards your AI usage limit." }),
       el("div", { class: "actions" }, go), status));
 }
 async function openRqList(rqId, level, role){
@@ -4481,7 +4487,7 @@ function openOpenAlexSettings(after){
     el("div", { class: "actions" },
       el("button", { class: "btn", text: after ? "Save and continue" : "Save", onclick: () => { lsSet(OA_KEY, { key: keyIn.value.trim() }); toast("OpenAlex key saved."); if (after) after(); else closeSheet(); } }),
       oaKey() ? el("button", { class: "btn danger", text: "Remove key", onclick: () => { localStorage.removeItem(OA_KEY); toast("OpenAlex key removed."); closeSheet(); } }) : null),
-    el("p", { class: "hint", text: "Only the paper’s DOI or title is sent to OpenAlex. Nothing goes to Gemini." }));
+    el("p", { class: "hint", text: "Only the paper’s DOI or title is sent to OpenAlex. Nothing goes to the AI." }));
   $("#sheet").classList.add("open");
 }
 async function openCitations(docId, tab, sort){
@@ -4818,7 +4824,7 @@ async function geminiReadsDetails(d, onStatus){
   if (!m) throw new Error("The PDF couldn’t be read.");
   const text = pageText(m, 4, " ").replace(/\s+/g, " ").slice(0, 7000);
   if (text.length < 80) throw new Error("The PDF has too little text to read (it may be a scanned image).");
-  onStatus && onStatus("Gemini is reading the first pages…");
+  onStatus && onStatus("The AI is reading the first pages…");
   const schema = { type: "OBJECT", properties: {
     title: { type: "STRING" }, authors: { type: "ARRAY", items: { type: "OBJECT", properties: { first_name: { type: "STRING" }, last_name: { type: "STRING" } }, required: ["last_name"] } },
     editors: { type: "ARRAY", items: { type: "OBJECT", properties: { first_name: { type: "STRING" }, last_name: { type: "STRING" } }, required: ["last_name"] } },
@@ -4846,7 +4852,7 @@ async function geminiReadsDetails(d, onStatus){
   const raw = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
   const g = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
   const plain = norm(text), squashed = text.replace(/\s+/g, "").toLowerCase();
-  const out = { source_db: "Gemini, reading the PDF" };
+  const out = { source_db: "AI, reading the PDF" };
   const keep = v => typeof v === "string" ? v.trim() : v;
   ["title", "source", "volume", "issue", "pages", "publisher", "city", "institution", "edition", "abstract"].forEach(k => { const v = keep(g[k]); if (v) out[k] = v; });
   if (g.type && MENDELEY_TYPES.includes(g.type)) out.type = g.type;
@@ -4860,7 +4866,7 @@ async function geminiReadsDetails(d, onStatus){
   if (Object.keys(ids).length) out.identifiers = ids;
   const words = norm(out.title).split(" ").filter(w => w.length > 2);
   const cover = words.length ? words.filter(w => plain.includes(w)).length / words.length : 0;
-  out._warning = cover < 0.8 ? "The title Gemini gave doesn’t fully appear in the PDF’s first pages, so check it carefully." : "";
+  out._warning = cover < 0.8 ? "The title the AI gave doesn’t fully appear in the PDF’s first pages, so check it carefully." : "";
   return out;
 }
 
@@ -4914,7 +4920,7 @@ async function makeSummary(d, onStatus){
     full ? "Full text:\n" + full : ""
   ].filter(x => x !== "").join("\n");
   const model = aiModel();
-  onStatus("Gemini is summarising. This usually takes 20 to 40 seconds…");
+  onStatus("The AI is summarising. This usually takes 20 to 40 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.2,
@@ -4922,7 +4928,7 @@ async function makeSummary(d, onStatus){
   }, 150000);
   const cand = body && body.candidates && body.candidates[0];
   const raw = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
-  let a; try { a = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("Gemini’s answer couldn’t be read. Try again."); }
+  let a; try { a = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("The AI’s answer couldn’t be read. Try again."); }
   const pages = m ? pageSquashes(m) : null;
   let dropped = 0;
   const quotes = (a.quotes || []).map(q => {
@@ -4971,7 +4977,7 @@ async function openSummary(docId){
 }
 async function newSummary(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
-  quizBody(el("h2", { text: "Summarising" }), el("p", { text: d.title || "" }), status, el("p", { class: "hint", text: "Keep this screen open while Gemini works." }));
+  quizBody(el("h2", { text: "Summarising" }), el("p", { text: d.title || "" }), status, el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   try { const r = await makeSummary(d, t => status.textContent = t); if (sheetMode === "summary") showSummary(d, r); }
   catch (e) {
     if (sheetMode !== "summary") return;
@@ -5061,6 +5067,98 @@ function openTidy(filter, shown){
     Object.keys(TIDY_IGNORE()).length ? el("p", { class: "hint" }, "Ignored papers are hidden. ", el("button", { class: "btn quiet small", style: "padding:0", text: "Show them again", onclick: () => { localStorage.removeItem("mfe-tidy-ignore"); openTidy(filter); } })) : null);
   $("#sheetRight").replaceChildren();
   $("#sheet").classList.add("open");
+}
+
+/* ================= Reading scanned PDFs with AI (the page images are sent to the AI, which types out the text) ================= */
+const OCR = { running: false, stop: false };
+function modelLooksScanned(m){
+  if (!m || !m.paras || !m.paras.length) return true;
+  const pages = new Set(m.items.map(i => i.p)).size || 1;
+  const chars = m.items.reduce((a, i) => a + (i.s || "").replace(/\s/g, "").length, 0);
+  return chars / pages < 150;
+}
+async function ocrPageImage(page){
+  const vp1 = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: Math.min(3, 1600 / vp1.width) });
+  const c = document.createElement("canvas"); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+  const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.82));
+  c.width = 0; c.height = 0;
+  if (!blob) throw new Error("The page couldn’t be turned into an image.");
+  const u8 = new Uint8Array(await blob.arrayBuffer());
+  let bin = ""; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function ocrOnePage(b64, n, total, title){
+  const prompt = "This is page " + n + " of " + total + " of a scanned academic document" + (title ? " titled “" + title + "”" : "") + ", which the user owns and wants to read in an accessible reader. Transcribe the text on the page exactly as printed, in reading order (for two columns, finish the left column before the right). " +
+    "Join lines into whole paragraphs and rejoin words hyphenated across lines. Mark each block as heading, paragraph or small (small for footnotes, captions, running headers and page numbers). Do not summarise, correct, translate or add anything. If the page has no text, return no blocks.";
+  const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: b64 } }] }],
+      generationConfig: { responseMimeType: "application/json", temperature: 0,
+        responseSchema: { type: "OBJECT", properties: { blocks: { type: "ARRAY", items: { type: "OBJECT", properties: { kind: { type: "STRING", enum: ["heading", "paragraph", "small"] }, text: { type: "STRING" } }, required: ["kind", "text"] } } }, required: ["blocks"] } } })
+  }, 150000);
+  const cand = body && body.candidates && body.candidates[0];
+  if (cand && cand.finishReason && !/STOP|MAX_TOKENS/.test(cand.finishReason)) throw new Error("The AI wouldn’t transcribe page " + n + " (" + cand.finishReason.toLowerCase() + "). Try the other AI provider in AI settings.");
+  const raw = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
+  const j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  return (j.blocks || []).map(b => ({ k: b.kind === "heading" ? "h" : b.kind === "small" ? "s" : "p", t: String(b.text || "").replace(/\s+/g, " ").trim() })).filter(b => b.t);
+}
+function modelFromOcr(pages){
+  const items = [], paras = [];
+  Object.keys(pages).map(Number).sort((a, b) => a - b).forEach(p => {
+    let y = 800;
+    pages[p].forEach(b => { const idx = items.length; items.push({ p: p, x: 50, y: y, w: Math.min(500, b.t.length * 5), h: b.k === "h" ? 14 : 10, s: b.t, l: idx }); paras.push({ k: b.k, t: [idx] }); y -= 20; });
+  });
+  return { v: 2, ocr: true, items: items, paras: paras };
+}
+async function runOcr(box){
+  if (OCR.running || !R.file) return;
+  if (!aiKeyReady()){ openGeminiSettings(null); return; }
+  OCR.running = true; OCR.stop = false; wakeOn();
+  const gen = R.gen, fid = R.file.id, title = (S.lib.get(R.docId) || {}).title || "";
+  const status = el("p", { "aria-live": "polite", text: "Getting the PDF…" });
+  const stopBtn = el("button", { class: "btn line", text: "Stop", onclick: () => { OCR.stop = true; stopBtn.textContent = "Stopping after this page…"; } });
+  setKids(box, el("div", { class: "rd-msg-box" }, status, el("p", { class: "hint", text: "Each page is sent to the AI as a picture and typed out. Keep this screen open. You can stop at any time and carry on later from the same page." }), el("div", { class: "actions" }, stopBtn)));
+  try {
+    let buf = await DB.get("pdf:" + fid).catch(() => null);
+    if (!buf){ buf = await downloadPdf(R.file); await cachePdf(fid, buf); }
+    const pdf = await loadPdfDoc(buf);
+    const saved = (await DB.get("ocrp:" + fid).catch(() => null)) || { pages: {} };
+    saved.total = pdf.numPages;
+    try {
+      for (let n = 1; n <= pdf.numPages; n++){
+        if (gen !== R.gen) return;
+        if (saved.pages[n]) continue;
+        if (OCR.stop) break;
+        status.textContent = "The AI is reading page " + n + " of " + pdf.numPages + "…";
+        const page = await pdf.getPage(n);
+        const b64 = await ocrPageImage(page); page.cleanup();
+        saved.pages[n] = await ocrOnePage(b64, n, pdf.numPages, title);
+        await DB.set("ocrp:" + fid, saved).catch(() => {});
+      }
+      const done = Object.keys(saved.pages).length;
+      if (gen !== R.gen) return;
+      const model = modelFromOcr(saved.pages);
+      if (done >= pdf.numPages){ await DB.set("txt:" + fid, model).catch(() => {}); DB.tx("kv", "readwrite", st => st.delete("ocrp:" + fid)).catch(() => {}); toast("The whole paper has been read. It’s saved, so it opens straight away next time."); }
+      else toast(done + " of " + pdf.numPages + " pages read so far. Open it again later to carry on.", 6000);
+      R.model = model; R.partialOcr = done < pdf.numPages ? { done: done, total: pdf.numPages } : null;
+      renderText();
+    } finally { try { pdf.destroy(); } catch (e) {} }
+  } catch (e) {
+    const daily = e.status === 429 && /per ?day|perday|daily|RPD|treat as daily/i.test(e.raw || "");
+    setKids(box, el("div", { class: "rd-msg-box" },
+      el("p", { text: daily ? "The AI’s usage limit has been reached. The pages read so far are saved, so carry on later." : "Couldn’t finish reading the scan: " + e.message }),
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => runOcr(box) }))));
+  } finally { OCR.running = false; wakeOff(); }
+}
+function ocrOffer(m){
+  const partial = R.partialOcr;
+  return el("div", { class: "rd-msg-box" },
+    el("p", { text: partial ? "Only " + partial.done + " of " + partial.total + " pages of this scan have been read so far." : (!m.paras.length ? "This PDF has no selectable text. It’s probably a scanned image." : "This PDF looks like a scan with little readable text.") }),
+    el("p", { class: "hint", text: "The AI can read the page images and type out the text, so you can use OpenDyslexic, Listen, search, summaries and quizzes with it. It uses one AI request per page, and the result is saved for next time. Highlighting isn’t available on scanned papers, because the app can’t tell where the words sit on the page." }),
+    el("div", { class: "actions" }, el("button", { class: "btn", text: partial ? "Carry on reading" : "Read the scan with AI", onclick: e => runOcr(e.target.closest(".rd-msg-box").parentNode) })));
 }
 
 /* ================= Export for Claude ================= */
