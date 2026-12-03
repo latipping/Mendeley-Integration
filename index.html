@@ -1480,7 +1480,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 51" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 52" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -5302,6 +5302,76 @@ function ocrOffer(m){
     el("div", { class: "actions" }, el("button", { class: "btn", text: partial ? "Carry on reading" : "Read the scan with AI", onclick: e => runOcr(e.target.closest(".rd-msg-box").parentNode) })));
 }
 
+/* ================= Shared PDFs (iPhone Shortcut puts the PDF in the helper's drop box, then opens #drop=<id>) ================= */
+async function firstPagesModel(buf){
+  const pdf = await loadPdfDoc(buf);
+  const n = Math.min(3, pdf.numPages);
+  const m = await extractModel({ numPages: n, getPage: k => pdf.getPage(k) });
+  pdf.destroy(); return m;
+}
+async function handleDrop(id){
+  localStorage.removeItem("mfe-drop");
+  sheetId = null; sheetMode = "drop"; randomPick = false;
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const status = el("p", { class: "hint", "aria-live": "polite", text: "Collecting the PDF…" });
+  const box = el("div", {});
+  quizBody(el("h2", { text: "Shared PDF" }), status, box);
+  const say = t => { status.textContent = t; };
+  const done = () => fetch(helperUrl() + "/drop/" + id, { method: "DELETE" }).catch(() => {});
+  let res;
+  try { res = await fetch(helperUrl() + "/drop/" + id); }
+  catch (e) { say("Couldn’t reach the sending helper. Check your connection, then share the PDF again."); return; }
+  if (res.status === 404){ say("This PDF has already been added, or was shared more than a day ago. Share it again if needed."); return; }
+  if (!res.ok){ say("The sending helper replied " + res.status + ". It may need updating to version 3."); return; }
+  let name = "Shared paper.pdf"; try { name = decodeURIComponent(res.headers.get("X-File-Name") || "") || name; } catch (e) {}
+  if (!/\.pdf$/i.test(name)) name += ".pdf";
+  const buf = await res.arrayBuffer();
+  const file = new File([buf], name, { type: "application/pdf" });
+  say("Reading the first pages…");
+  let m = null; try { m = await firstPagesModel(buf); } catch (e) {}
+  const idx = libIndex();
+  const finish = async (docId, attach, msg) => {
+    if (attach){ say("Uploading the PDF to Mendeley…"); await attachPdf(docId, file); }
+    await done(); if (msg) toast(msg, 5000); openSheet(docId);
+  };
+  // 1. A DOI printed in the PDF
+  const dois = m ? dois_in(m) : [];
+  for (const doi of dois){
+    const have = idx.byDoi.get(cleanDoi(doi));
+    if (have){ const x = S.lib.get(have); return finish(have, !(x && x.file_attached), x && x.file_attached ? "Already in your library with a PDF." : "Found it in your library. PDF attached."); }
+  }
+  // 2. The title on page 1 matches a library paper
+  const pdfTitle = m ? pdfTitleGuess(m) : "";
+  if (pdfTitle){
+    const hit = Array.from(S.lib.values()).find(x => x.title && titleSim(x.title, pdfTitle) >= 0.9);
+    if (hit) return finish(hit.id, !hit.file_attached, hit.file_attached ? "Already in your library with a PDF." : "Found it in your library. PDF attached.");
+  }
+  // 3. Look the DOI up and check it really is this paper, then add it with the PDF
+  for (const doi of dois.slice(0, 4)){
+    say("Looking up " + doi + "…");
+    let f; try { f = await lookupIdentifier(doi); } catch (e) { continue; }
+    if (!f || !f.title) continue;
+    const v = verifyAgainstPdf({ title: f.title, authors: (f.authors || []).map(a => [a.first_name, a.last_name].filter(Boolean).join(" ")) }, m, pdfTitle);
+    if (v.verdict === "nomatch") continue;
+    const body = {}; DOC_FIELDS.forEach(k => { if (f[k] !== undefined && f[k] !== null && f[k] !== "") body[k] = f[k]; });
+    body.type = body.type || "journal";
+    body.identifiers = Object.assign({}, body.identifiers || {}, { doi: cleanDoi(doi) });
+    try {
+      say("Adding to Mendeley…");
+      const d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify(body) });
+      S.lib.set(d.id, d); DB.put(d); render();
+      return finish(d.id, true, "Added to Mendeley with the PDF.");
+    } catch (e) { say(e.code === "auth" ? "Sign in again, then share the PDF again." : e.message); return; }
+  }
+  // 4. No usable DOI: let Mendeley read the details from the PDF itself
+  say("No DOI found. Mendeley is reading the details from the PDF…");
+  const before = new Set(S.lib.keys());
+  await addFromPdf(file);
+  if (Array.from(S.lib.keys()).some(k => !before.has(k))) done();
+  else setKids(box, el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => handleDrop(id) })));
+}
+
 /* ================= Send to Papers (iPhone Shortcut opens the app with #share=<link>) ================= */
 function doiFromLink(u){
   let s = u || ""; try { s = decodeURIComponent(s); } catch (e) {}
@@ -5529,6 +5599,10 @@ async function start(){
     lsSet("mfe-share", { link: link, at: Date.now() });
     history.replaceState(null, "", location.pathname);
   }
+  if (location.hash.startsWith("#drop=")){
+    lsSet("mfe-drop", { id: location.hash.slice(6).replace(/[^A-Za-z0-9]/g, ""), at: Date.now() });
+    history.replaceState(null, "", location.pathname);
+  }
   handleRedirect();
   try { await DB.open(); } catch (e) {}
   cleanupNaturalVoice();
@@ -5544,8 +5618,9 @@ async function start(){
   }
   if (tokenValid()){
     const p = sync();
-    const sh = lsGet("mfe-share", null);
-    if (sh && Date.now() - sh.at < 30 * 60000) Promise.resolve(p).catch(() => {}).then(() => handleShare(sh.link));
+    const sh = lsGet("mfe-share", null), dr = lsGet("mfe-drop", null);
+    if (dr && dr.id && Date.now() - dr.at < 86400000) Promise.resolve(p).catch(() => {}).then(() => handleDrop(dr.id));
+    else if (sh && Date.now() - sh.at < 30 * 60000) Promise.resolve(p).catch(() => {}).then(() => handleShare(sh.link));
   }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && tokenValid() && Date.now() - (S.meta.lastSyncAt || 0) > 60000) sync(); });
