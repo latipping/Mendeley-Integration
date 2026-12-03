@@ -98,6 +98,7 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .abs-clamp{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 .sheet h2{font-family:var(--serif);font-size:1.5rem;line-height:1.2;margin:4px 0 10px;font-weight:600}
 .meta{font-size:.95rem;margin:0 0 4px}
+.author-link{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px;cursor:pointer}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
 .section{margin-top:24px}
 .section h3{font-size:.85rem;font-weight:600;color:var(--muted);margin:0 0 8px}
@@ -999,7 +1000,8 @@ function fillSheet(){
   const web = (d.websites || []).find(u => /^https:\/\//i.test(u));
   body.append(...[
     el("h2", { text: d.title || "Untitled" }),
-    d.authors && d.authors.length ? el("p", { class: "meta", text: fullAuthors(d.authors) }) : null,
+    d.authors && d.authors.length ? el("p", { class: "meta authors" }, ...d.authors.flatMap((x, i) => [i ? ", " : "",
+      el("button", { class: "author-link", title: "See their work", onclick: () => openAuthor(d.id, i) }, [x.first_name, x.last_name].filter(Boolean).join(" "))])) : null,
     (venue(d) || d.year) ? el("p", { class: "meta venue", text: [venue(d), d.year].filter(Boolean).join(", ") }) : null,
     randomPick ? el("div", { class: "actions", style: "margin:4px 0 0" }, el("button", { class: "btn line small", text: "Another random paper", onclick: openRandom })) : null,
     (() => {
@@ -1478,7 +1480,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 50" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 51" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -4617,6 +4619,138 @@ function citeError(e, docId, status){
   if (e.needKey) status.after(el("div", { class: "actions" }, el("button", { class: "btn", text: oaKey() ? "Check OpenAlex key" : "Add OpenAlex key", onclick: () => openOpenAlexSettings(() => openCitations(docId)) })));
 }
 
+/* ================= Author's work (OpenAlex) ================= */
+function authorWorkItem(w, idx){
+  const inLib = inLibrary(w, idx);
+  const abs = el("div", {});
+  const acts = [];
+  if (inLib) acts.push(el("button", { class: "btn small", text: "Open", onclick: () => openSheet(inLib) }));
+  else if (w.doi){
+    acts.push(el("button", { class: "btn line small", text: "Add to Mendeley", onclick: async ev => { ev.target.disabled = true; ev.target.textContent = "Adding…"; const id = await addByDoi(cleanDoi(w.doi)); ev.target.textContent = id ? "Added" : "Add to Mendeley"; ev.target.disabled = !!id; } }));
+    acts.push(el("button", { class: "btn small", text: "Add + LibKey", onclick: async ev => {
+      const win = window.open("about:blank", "_blank");
+      ev.target.disabled = true; ev.target.textContent = "Adding…";
+      const id = await addByDoi(cleanDoi(w.doi));
+      if (!id){ ev.target.disabled = false; ev.target.textContent = "Add + LibKey"; if (win) win.close(); return; }
+      ev.target.textContent = "Added, opening LibKey"; libkeyGo(id, w.doi, win);
+    } }));
+    acts.push(el("a", { class: "btn line small", href: libkeyUrl(w.doi), target: "_blank", rel: "noopener", style: "text-decoration:none", text: "LibKey" }));
+  }
+  acts.push(el("button", { class: "btn line small", text: "Abstract", onclick: async ev => {
+    if (abs.childNodes.length){ abs.replaceChildren(); return; }
+    ev.target.disabled = true;
+    try { const full = await oaGet("/works/" + w.id.split("/").pop(), { select: "abstract_inverted_index" }); setKids(abs, el("p", { class: "impl-body", style: "font-size:.92rem", text: oaAbstract(full && full.abstract_inverted_index) || "No abstract available." })); }
+    catch (e) { setKids(abs, el("p", { class: "hint", text: e.message })); }
+    ev.target.disabled = false;
+  } }));
+  if (w.open_access && w.open_access.oa_url) acts.push(el("a", { class: "btn line small", href: w.open_access.oa_url, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Free PDF" }));
+  return el("div", { class: "impl-rq" },
+    el("p", { class: "kg-head", style: "font-size:.98rem", text: w.display_name || "Untitled" }),
+    el("p", { class: "hint", style: "margin:2px 0", text: [oaAuthors(w), w.publication_year, oaVenue(w), w.type && w.type !== "article" ? w.type.replace(/-/g, " ") : ""].filter(Boolean).join(". ") }),
+    el("div", { class: "impl-head", style: "margin:4px 0" },
+      inLib ? el("span", { class: "impl-tag lvl-high", text: "In your library" }) : null,
+      el("span", { class: "hint", text: "Cited " + (w.cited_by_count || 0) + " time" + (w.cited_by_count === 1 ? "" : "s") })),
+    abs, el("div", { class: "tags" }, ...acts));
+}
+const AUTHOR_CACHE = new Map();
+async function findOaAuthor(d, a){
+  const key = d.id + "|" + (a.last_name || "") + "|" + (a.first_name || "");
+  if (AUTHOR_CACHE.has(key)) return AUTHOR_CACHE.get(key);
+  const last = norm(a.last_name || ""), first = norm(a.first_name || "").charAt(0);
+  let id = null;
+  // Best: the author as listed on this paper's OpenAlex record (avoids mixing up people with the same name)
+  try {
+    const work = await oaWorkFor(d);
+    const hits = ((work && work.authorships) || []).filter(x => x.author && x.author.display_name && norm(x.author.display_name).split(" ").includes(last.split(" ").pop()));
+    const pick = hits.find(x => !first || norm(x.author.display_name).charAt(0) === first) || hits[0];
+    if (pick) id = pick.author.id.split("/").pop();
+  } catch (e) { if (e.needKey) throw e; }
+  let alts = [];
+  if (!id){
+    const name = [a.first_name, a.last_name].filter(Boolean).join(" ");
+    const r = await oaGet("/authors", { search: name, "per-page": "5" });
+    alts = (r && r.results) || [];
+    if (alts[0]) id = alts[0].id.split("/").pop();
+  }
+  const author = id ? await oaGet("/authors/" + id, {}) : null;
+  const out = { author: author, guessed: !!alts.length, alts: alts };
+  AUTHOR_CACHE.set(key, out); return out;
+}
+async function openAuthor(docId, ai, sort, forceId){
+  navEnter(openAuthor, arguments, "Author");
+  const d = S.lib.get(docId); if (!d) return;
+  const a = (d.authors || [])[ai]; if (!a) return;
+  sheetId = null; sheetMode = "author"; randomPick = false;
+  sort = sort || "cited_by_count:desc";
+  const name = [a.first_name, a.last_name].filter(Boolean).join(" ");
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "OpenAlex", onclick: () => openOpenAlexSettings(() => openAuthor(docId, ai, sort)) }));
+  $("#sheet").classList.add("open");
+  const head = el("div", {}), status = el("p", { class: "hint", "aria-live": "polite", text: "Looking " + name + " up in OpenAlex…" });
+  const listBox = el("div", {}), fromLib = el("div", {});
+  const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
+  const scholar = "https://scholar.google.com/scholar?q=" + encodeURIComponent('author:"' + name + '"');
+  quizBody(
+    el("h2", { text: name }),
+    head,
+    el("div", { class: "filters" },
+      chip("Most cited", sort === "cited_by_count:desc", () => openAuthor(docId, ai, "cited_by_count:desc", forceId)),
+      chip("Newest", sort === "publication_date:desc", () => openAuthor(docId, ai, "publication_date:desc", forceId)),
+      chip("Oldest", sort === "publication_date:asc", () => openAuthor(docId, ai, "publication_date:asc", forceId))),
+    fromLib, status, listBox,
+    el("div", { class: "section" },
+      el("p", { class: "hint", text: "Google Scholar can also show theses, reports and other work OpenAlex misses." }),
+      el("div", { class: "actions" }, el("a", { class: "btn line", href: scholar, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Search Google Scholar" }))));
+  // Papers already in the library with this author
+  const last = norm(a.last_name || ""), first = norm(a.first_name || "").charAt(0);
+  const mine = Array.from(S.lib.values()).filter(x => (x.authors || []).some(b => norm(b.last_name || "") === last && (!first || !b.first_name || norm(b.first_name).charAt(0) === first)))
+    .sort((x, y) => (y.year || 0) - (x.year || 0));
+  if (mine.length) setKids(fromLib, el("div", { class: "section" },
+    el("h3", { text: "In your library (" + mine.length + ")" }),
+    ...mine.map(x => el("button", { class: "src-title", style: "display:block;padding:6px 0;font-size:.95rem", onclick: () => openSheet(x.id) }, (x.title || "Untitled") + " (" + shortCite(x) + ")"))));
+  let found;
+  try {
+    if (forceId){ const au = await oaGet("/authors/" + forceId, {}); found = { author: au, guessed: false, alts: [] }; }
+    else found = await findOaAuthor(d, a);
+  } catch (e) {
+    status.textContent = e.message;
+    if (e.needKey) status.after(el("div", { class: "actions" }, el("button", { class: "btn", text: oaKey() ? "Check OpenAlex key" : "Add OpenAlex key", onclick: () => openOpenAlexSettings(() => openAuthor(docId, ai, sort)) })));
+    return;
+  }
+  if (sheetMode !== "author") return;
+  const au = found.author;
+  if (!au){ status.textContent = "OpenAlex couldn’t find " + name + ". Try Google Scholar below."; return; }
+  const inst = (au.last_known_institutions && au.last_known_institutions[0]) || au.last_known_institution;
+  const stats = au.summary_stats || {};
+  const topics = (au.topics || []).slice(0, 4).map(t => t.display_name);
+  setKids(head,
+    el("p", { class: "meta", text: [au.display_name !== name ? au.display_name : "", inst && inst.display_name, inst && inst.country_code].filter(Boolean).join(", ") }),
+    el("p", { class: "hint", text: (au.works_count || 0) + " works, cited " + (au.cited_by_count || 0) + " times" + (stats.h_index ? ", h-index " + stats.h_index : "") + "." }),
+    topics.length ? el("p", { class: "hint", text: "Works on: " + topics.join(", ") + "." }) : null,
+    au.orcid ? el("p", { class: "hint" }, el("a", { href: au.orcid, target: "_blank", rel: "noopener noreferrer", text: "ORCID profile" })) : null,
+    found.guessed && found.alts.length > 1 ? el("details", { class: "section" },
+      el("summary", { text: "Not the right person?" }),
+      ...found.alts.map(x => { const i2 = (x.last_known_institutions && x.last_known_institutions[0]) || x.last_known_institution;
+        return el("button", { class: "src-title", style: "display:block;padding:6px 0;font-size:.95rem", onclick: () => openAuthor(docId, ai, sort, x.id.split("/").pop()) },
+          x.display_name + (i2 ? ", " + i2.display_name : "") + " (" + (x.works_count || 0) + " works)"); })) : null);
+  const idx = libIndex();
+  let cursor = "*", shown = 0;
+  const more = el("button", { class: "btn line", text: "Load more" });
+  const loadPage = async () => {
+    more.disabled = true; more.textContent = "Loading…";
+    try {
+      const r = await oaGet("/works", { filter: "author.id:" + au.id.split("/").pop(), sort: sort, "per-page": "25", cursor: cursor, select: OA_FIELDS });
+      if (sheetMode !== "author") return;
+      ((r && r.results) || []).forEach(w => { listBox.append(authorWorkItem(w, idx)); shown++; });
+      status.textContent = "Showing " + shown + " of " + ((r && r.meta && r.meta.count) || shown) + " works in OpenAlex.";
+      cursor = r && r.meta && r.meta.next_cursor;
+      more.remove(); if (cursor && r.results.length) listBox.after(more);
+    } catch (e) { status.textContent = e.message; }
+    more.disabled = false; more.textContent = "Load more";
+  };
+  more.addEventListener("click", loadPage);
+  await loadPage();
+}
+
 /* ================= Finding a missing abstract (from the PDF, OpenAlex, Crossref or Semantic Scholar) ================= */
 const ABSX = new Map();
 function abstractFromModel(m){
@@ -4817,7 +4951,7 @@ document.addEventListener("visibilitychange", () => {
 function libkeyBanner(d){
   if (!LK_PENDING || LK_PENDING.id !== d.id || d.file_attached) return null;
   return el("div", { class: "banner", style: "display:block;margin:10px 0" },
-    el("p", { style: "margin:0 0 8px", text: "Got the PDF from LibKey? Save it to Files in Safari (Share, then Save to Files), then attach it here." }),
+    el("p", { style: "margin:0 0 8px", text: LK_PENDING.share ? "Want the PDF too? In Safari, open the PDF, tap Share, then Save to Files. Then attach it here." : "Got the PDF from LibKey? Save it to Files in Safari (Share, then Save to Files), then attach it here." }),
     el("div", { class: "actions", style: "margin:0" },
       el("button", { class: "btn small", text: "Attach PDF", onclick: () => $("#pdfIn").click() }),
       el("button", { class: "btn line small", text: "Open LibKey again", onclick: () => libkeyGo(d.id, d.identifiers.doi) }),
@@ -5168,6 +5302,75 @@ function ocrOffer(m){
     el("div", { class: "actions" }, el("button", { class: "btn", text: partial ? "Carry on reading" : "Read the scan with AI", onclick: e => runOcr(e.target.closest(".rd-msg-box").parentNode) })));
 }
 
+/* ================= Send to Papers (iPhone Shortcut opens the app with #share=<link>) ================= */
+function doiFromLink(u){
+  let s = u || ""; try { s = decodeURIComponent(s); } catch (e) {}
+  const ax = /arxiv\.org\/(?:abs|pdf)\/([0-9]{4}\.[0-9]{4,5}|[a-z\-]+(?:\.[A-Z]{2})?\/[0-9]{7})/i.exec(s);
+  if (ax) return "10.48550/arxiv." + ax[1].replace(/v\d+$/, "").toLowerCase();
+  const m = /\b(10\.\d{4,9}\/[^\s?#&"<>]+)/.exec(s);
+  if (!m) return "";
+  return m[1].replace(/\/(full|abstract|pdf|epdf|pdfdirect|full\/pdf|meta|html)$/i, "").replace(/\.pdf$/i, "").replace(/[.,;)\]]+$/, "");
+}
+async function handleShare(link){
+  localStorage.removeItem("mfe-share");
+  sheetId = null; sheetMode = "share";
+  navEnter(handleShare, [link], "Shared link");
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const doi = doiFromLink(link);
+  const head = el("p", { class: "hint", style: "word-break:break-all", text: link });
+  const box = el("div", {});
+  const confirm = (f) => {
+    const add = el("button", { class: "btn", text: "Add to Mendeley" });
+    add.addEventListener("click", async () => {
+      add.disabled = true; add.textContent = "Adding…";
+      const body = {}; DOC_FIELDS.forEach(k => { if (f[k] !== undefined && f[k] !== null && f[k] !== "") body[k] = f[k]; });
+      body.type = body.type || "journal"; body.title = body.title || "Untitled";
+      if (!body.websites && /^https?:\/\//.test(link)) body.websites = [link];
+      try {
+        const d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify(body) });
+        S.lib.set(d.id, d); DB.put(d); render();
+        LK_PENDING = { id: d.id, at: Date.now(), share: true }; lsSet("mfe-libkey-pending", LK_PENDING);
+        toast("Added to Mendeley."); openSheet(d.id);
+      } catch (e) { add.disabled = false; add.textContent = "Add to Mendeley"; toast(e.code === "auth" ? "Sign in again, then share the link again." : e.message, 6000); }
+    });
+    const rows = [["Title", f.title], ["Authors", fullAuthors(f.authors)], ["Year", f.year], ["Published in", f.source], ["Publisher", f.publisher], ["DOI", f.identifiers && f.identifiers.doi]].filter(r => r[1]);
+    setKids(box, el("div", { class: "section" }, el("h3", { text: "Found in " + (f.source_db || "the catalogue") + ". Is this the paper?" }),
+      ...rows.map(([l, v]) => el("div", { style: "padding:6px 0;border-top:1px solid var(--line)" }, el("div", { class: "hint", style: "font-size:.82rem", text: l }), el("div", { text: String(v) })))),
+      el("div", { class: "actions" }, add, el("button", { class: "btn line", text: "Not this one", onclick: () => searchBox("") })));
+  };
+  const searchBox = (pre) => {
+    const inp = el("input", { type: "text", placeholder: "Title, or paste a DOI", enterkeyhint: "search" }); inp.value = pre || "";
+    const out = el("div", {});
+    const go = async () => {
+      const q = inp.value.trim(); if (!q) return;
+      if (/^(https?:\/\/(dx\.)?doi\.org\/)?10\.\d{4,9}\//i.test(q)){ setKids(out, el("p", { class: "hint", text: "Looking it up…" })); try { confirm(await lookupIdentifier(q)); } catch (e) { setKids(out, el("p", { class: "banner", text: e.message })); } return; }
+      setKids(out, el("p", { class: "hint", text: "Searching…" }));
+      const list = await findIdentifierCandidates({ title: q }).catch(() => []);
+      if (!list.length){ setKids(out, el("p", { class: "banner", text: "Nothing found. Try fewer or different words." })); return; }
+      setKids(out, ...list.map(c => el("div", { class: "impl-rq" },
+        el("p", { class: "kg-head", style: "font-size:.98rem", text: c.title || "Untitled" }),
+        el("p", { class: "hint", style: "margin:2px 0", text: [c.authors.slice(0, 3).join(", "), c.year, c.venue].filter(Boolean).join(". ") }),
+        el("div", { class: "actions", style: "margin-top:6px" }, el("button", { class: "btn small", text: "Use this", onclick: async ev => {
+          ev.target.disabled = true;
+          try { confirm(await lookupIdentifier(c.doi || c.isbn)); } catch (e) { ev.target.disabled = false; toast(e.message, 6000); }
+        } })))));
+    };
+    inp.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); go(); } });
+    setKids(box, el("div", { class: "section" }, el("h3", { text: doi ? "Search instead" : "No DOI in that link" }),
+      el("p", { class: "hint", text: "Type the paper’s title (or paste its DOI) to find it." }),
+      el("label", { class: "field" }, inp), el("div", { class: "actions" }, el("button", { class: "btn", text: "Search", onclick: go })), out));
+    setTimeout(() => inp.focus(), 200);
+  };
+  quizBody(el("h2", { text: "Shared to Papers" }), head, box);
+  if (!doi){ searchBox(""); return; }
+  const existing = Array.from(S.lib.values()).find(x => cleanDoi(x.identifiers && x.identifiers.doi) === cleanDoi(doi));
+  if (existing){ toast("That paper is already in your library."); openSheet(existing.id); return; }
+  setKids(box, el("p", { class: "hint", text: "Found DOI " + doi + ". Looking it up…" }));
+  try { confirm(await lookupIdentifier(doi)); }
+  catch (e) { setKids(box, el("p", { class: "banner", text: "Found DOI " + doi + " in the link, but " + (e.code === "auth" ? "you need to sign in again." : e.message.charAt(0).toLowerCase() + e.message.slice(1)) })); const b = el("div", {}); box.append(b); const keep = box; searchBox(""); }
+}
+
 /* ================= Export for Claude ================= */
 function coverText(m, positions){
   const segs = [];
@@ -5321,6 +5524,11 @@ async function cleanupNaturalVoice(){
 }
 async function start(){
   if (location.hash.startsWith("#listen=")){ await renderListenPage(location.hash.slice(8)); return; }
+  if (location.hash.startsWith("#share=")){
+    let link = location.hash.slice(7); try { link = decodeURIComponent(link); } catch (e) {}
+    lsSet("mfe-share", { link: link, at: Date.now() });
+    history.replaceState(null, "", location.pathname);
+  }
   handleRedirect();
   try { await DB.open(); } catch (e) {}
   cleanupNaturalVoice();
@@ -5334,7 +5542,11 @@ async function start(){
     let tried = false; try { tried = sessionStorage.getItem("mfe-auto") === "1"; sessionStorage.setItem("mfe-auto", "1"); } catch (e) { tried = true; }
     if (!tried){ signIn(); return; }
   }
-  if (tokenValid()) sync();
+  if (tokenValid()){
+    const p = sync();
+    const sh = lsGet("mfe-share", null);
+    if (sh && Date.now() - sh.at < 30 * 60000) Promise.resolve(p).catch(() => {}).then(() => handleShare(sh.link));
+  }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && tokenValid() && Date.now() - (S.meta.lastSyncAt || 0) > 60000) sync(); });
 window.addEventListener("online", () => { if (tokenValid()) sync(); });
