@@ -1484,7 +1484,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 53" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 54" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3941,6 +3941,11 @@ async function buildBackup(opts, onStatus){
   BK_LOCAL.forEach(k => { const v = localStorage.getItem(k); if (v != null) local[k] = v; });
   const g = gem(); const gCopy = Object.assign({}, g); if (!opts.key) delete gCopy.key;
   local[GEM_KEY] = JSON.stringify(gCopy);
+  [OAI_KEY, OA_KEY].forEach(k => { const c = Object.assign({}, lsGet(k, {})); if (!opts.key) delete c.key; if (Object.keys(c).length) local[k] = JSON.stringify(c); });
+  if (opts.keysOnly){
+    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY] }, entries: [] });
+    return { file: new File([json], "papers-keys-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: {} };
+  }
   onStatus("Writing the file…");
   const counts = { index: entries.filter(e => /^emb:/.test(e[0])).length, deep: entries.filter(e => /^chk:/.test(e[0])).length, quizzes: entries.filter(e => /^quiz:/.test(e[0])).length, analyses: entries.filter(e => /^impl:/.test(e[0])).length, texts: entries.filter(e => /^txt:/.test(e[0])).length };
   const askhist = entries.find(e => e[0] === "askhist"); counts.questions = askhist ? (askhist[1] || []).length : 0;
@@ -3979,6 +3984,13 @@ async function restoreBackup(file, onStatus){
   if (typeof local[GEM_KEY] === "string"){
     try { const inc = JSON.parse(local[GEM_KEY]); const mine = gem(); lsSet(GEM_KEY, Object.assign({}, inc, mine.key && !inc.key ? { key: mine.key } : {}, mine.key && inc.key ? { key: inc.key } : {})); } catch (e) {}
   }
+  let keys = 0;
+  [GEM_KEY, OAI_KEY, OA_KEY].forEach(k => { try { if (JSON.parse(local[k] || "{}").key) keys++; } catch (e) {} });
+  [OAI_KEY, OA_KEY].forEach(k => {
+    if (typeof local[k] !== "string") return;
+    try { const inc = JSON.parse(local[k]); const mine = lsGet(k, {}); lsSet(k, Object.assign({}, mine, inc, inc.key ? {} : (mine.key ? { key: mine.key } : {}))); } catch (e) {}
+  });
+  if (keys) return Object.assign({}, data.counts || {}, { keys: keys });
   Object.assign(RS, lsGet("mfe-reader", {}));
   return data.counts || {};
 }
@@ -3987,6 +3999,23 @@ function openBackup(){
   sheetId = null; sheetMode = "backup";
   const withText = el("input", { type: "checkbox" });
   const withKey = el("input", { type: "checkbox" });
+  const keyStatus = el("p", { class: "hint", "aria-live": "polite" }), keyResult = el("div", {});
+  const offerFile = (file, box) => {
+    const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+    setKids(box, el("div", { class: "actions" },
+      canShare ? el("button", { class: "btn", text: "Share or save…", onclick: () => navigator.share({ files: [file], title: "Papers backup" }).catch(() => {}) }) : null,
+      el("button", { class: canShare ? "btn line" : "btn", text: "Save to Files", onclick: () => {
+        const url = URL.createObjectURL(file); const a = document.createElement("a");
+        a.href = url; a.download = file.name; document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }})));
+  };
+  const keysBtn = el("button", { class: "btn", text: "Make keys file", onclick: async () => {
+    const r = await buildBackup({ key: true, keysOnly: true }, () => {});
+    const n = [gem().key, lsGet(OAI_KEY, {}).key, oaKey()].filter(Boolean).length;
+    keyStatus.textContent = n ? "Ready, with " + n + " key" + (n === 1 ? "" : "s") + ". Save it somewhere private, such as iCloud Drive or On My iPhone." : "There are no keys on this device to back up.";
+    if (n) offerFile(r.file, keyResult); else keyResult.replaceChildren();
+  } });
   const status = el("p", { class: "hint", "aria-live": "polite" });
   const result = el("div", {});
   const lab = (input, text, hint) => el("label", { style: "display:flex;gap:10px;align-items:flex-start;padding:8px 0" }, input, el("span", {}, text, hint ? el("span", { class: "hint", style: "display:block", text: hint }) : null));
@@ -4014,7 +4043,7 @@ function openBackup(){
     const f = pick.files && pick.files[0]; pick.value = ""; if (!f) return;
     try {
       const c = await restoreBackup(f, t => rstatus.textContent = t);
-      rstatus.textContent = "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
+      rstatus.textContent = (c.keys ? c.keys + " API key" + (c.keys === 1 ? "" : "s") + " restored. " : "") + "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
       toast("Backup restored.");
     } catch (e) { rstatus.textContent = e.message; }
   });
@@ -4025,10 +4054,13 @@ function openBackup(){
     el("div", { class: "section" }, el("h3", { text: "Make a backup" }),
       el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, My research analyses, Ask my library questions, and reader and AI settings." }),
       lab(withText, "Include the text of papers you’ve opened", "Bigger file, but saves downloading and reading them again."),
-      lab(withKey, "Include my Gemini API key", "Only if you’ll keep the file private. Otherwise you’ll paste the key in again."),
+      lab(withKey, "Include my API keys (AI and OpenAlex)", "Only if you’ll keep the file private. Otherwise you’ll paste the keys in again."),
       el("div", { class: "actions" }, make), status, result),
+    el("div", { class: "section" }, el("h3", { text: "Back up just my keys" }),
+      el("p", { class: "hint", text: "A tiny file with your Gemini, OpenAI and OpenAlex keys, so a reinstalled app can get them back in one go. Restore it below. Anyone with the file can use the keys, so don’t share or email it." }),
+      el("div", { class: "actions" }, keysBtn), keyStatus, keyResult),
     el("div", { class: "section" }, el("h3", { text: "Restore a backup" }),
-      el("p", { class: "hint", text: "Adds the backup to whatever is already here. Newer quizzes and analyses on this device are kept." }),
+      el("p", { class: "hint", text: "Adds the backup (or keys file) to whatever is already here. Newer quizzes and analyses on this device are kept." }),
       el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose backup file", onclick: () => pick.click() })), pick, rstatus),
     el("p", { class: "hint", text: "Not included: PDFs, your Mendeley sign-in and changes still waiting to reach Mendeley. Your library, notes and highlights come from Mendeley anyway." }));
   $("#sheet").classList.add("open");
