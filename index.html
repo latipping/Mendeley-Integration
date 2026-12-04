@@ -1484,7 +1484,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 55" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 56" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -5202,6 +5202,15 @@ function tidyDuplicates(){
   byKey.forEach(ids => { if (ids.size < 2) return; const key = Array.from(ids).sort().join("|"); if (seen.has(key)) return; seen.add(key); groups.push(Array.from(ids)); });
   return groups;
 }
+const TIDY_SEL = new Set();
+function dupKeepScore(x){
+  return (x.file_attached ? 8 : 0) + (x.read ? 4 : 0) + (x.starred ? 4 : 0) + ((x.tags || []).length ? 2 : 0) +
+    (x.identifiers && x.identifiers.doi ? 2 : 0) + (x.abstract ? 1 : 0) + (x.year ? 1 : 0) + ((x.authors || []).length ? 1 : 0) + (x.source ? 1 : 0);
+}
+function dupSuggest(ids){
+  const sorted = ids.slice().sort((a, b) => dupKeepScore(S.lib.get(b)) - dupKeepScore(S.lib.get(a)) || String(S.lib.get(a).created || "").localeCompare(String(S.lib.get(b).created || "")));
+  return sorted.slice(1);
+}
 function openTidy(filter, shown){
   sheetId = null; sheetMode = "tidy"; randomPick = false;
   navEnter(openTidy, [filter || "all", shown || 40], "Tidy up");
@@ -5221,12 +5230,48 @@ function openTidy(filter, shown){
       el("button", { class: "btn small", text: "Fix", onclick: () => openLookup(r.d.id) }),
       el("button", { class: "btn line small", text: "Edit", onclick: () => openEdit(r.d.id) }),
       el("button", { class: "btn quiet small", text: "Ignore", onclick: () => ignore(r.d, r.iss.map(i => i.k)) })));
-  const dupCard = ids => el("div", { class: "impl-rq" },
-    el("p", { class: "hint", style: "margin:0 0 6px", text: "These look like the same paper:" }),
-    ...ids.map(id => { const x = S.lib.get(id); return el("div", { style: "padding:4px 0" },
-      el("button", { class: "src-title", onclick: () => openSheet(id) }, x.title || "(no title)"),
-      el("p", { class: "hint", style: "margin:2px 0", text: [authorLine(x.authors), x.year, x.file_attached ? "has PDF" : "no PDF", x.read ? "read" : ""].filter(Boolean).join(". ") })); }),
-    el("p", { class: "hint", style: "margin:6px 0 0", text: "Open each to compare, then move the one you don’t need to the trash from its details." }));
+  // Bulk delete for duplicates: tick the copies to remove in each group, then delete them all at once
+  Array.from(TIDY_SEL).forEach(id => { if (!S.lib.has(id)) TIDY_SEL.delete(id); });
+  const delBtns = [];
+  const updateDel = () => delBtns.forEach(b => { b.disabled = !TIDY_SEL.size; b.classList.remove("armed"); b.dataset.armed = ""; b.textContent = TIDY_SEL.size ? "Move " + TIDY_SEL.size + " selected to trash" : "Tick the copies to delete"; });
+  const delBtn = () => {
+    const b = el("button", { class: "btn danger" });
+    b.addEventListener("click", () => {
+      if (!TIDY_SEL.size) return;
+      if (!b.dataset.armed){ delBtns.forEach(x => { x.dataset.armed = "1"; x.classList.add("armed"); x.textContent = "Tap again to move " + TIDY_SEL.size + " to trash"; }); setTimeout(() => { if (b.isConnected && b.dataset.armed) updateDel(); }, 5000); return; }
+      const ids = Array.from(TIDY_SEL); TIDY_SEL.clear();
+      ids.forEach(id => trash(id)); render();
+      toast(ids.length + " paper" + (ids.length === 1 ? "" : "s") + " moved to trash. You can restore them in Mendeley.", 5000);
+      NAV.replaying = true; openTidy("dups", shown);
+    });
+    delBtns.push(b); return b;
+  };
+  const dupCard = ids => {
+    const boxes = [];
+    const rowsEl = ids.map(id => { const x = S.lib.get(id);
+      const cb = el("input", { type: "checkbox", "aria-label": "Delete this copy: " + (x.title || "no title") });
+      cb.checked = TIDY_SEL.has(id); boxes.push([id, cb]);
+      cb.addEventListener("change", () => {
+        if (cb.checked && ids.every(i => i === id || TIDY_SEL.has(i))){ cb.checked = false; toast("Keep at least one copy of each paper."); return; }
+        if (cb.checked) TIDY_SEL.add(id); else TIDY_SEL.delete(id); updateDel();
+      });
+      return el("div", { style: "display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)" },
+        el("label", { style: "display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding-top:2px;font-size:.78rem" }, cb, el("span", { class: "hint", text: "Delete" })),
+        el("div", { style: "flex:1;min-width:0" },
+          el("button", { class: "src-title", onclick: () => openSheet(id) }, x.title || "(no title)"),
+          el("p", { class: "hint", style: "margin:2px 0", text: [authorLine(x.authors), x.year, x.source, x.file_attached ? "has PDF" : "no PDF", x.read ? "read" : "", x.starred ? "starred" : "", (x.tags || []).length ? "tags: " + x.tags.join(", ") : "", x.created ? "added " + String(x.created).slice(0, 10) : ""].filter(Boolean).join(". ") }))); });
+    return el("div", { class: "impl-rq" },
+      el("div", { class: "impl-head", style: "justify-content:space-between" },
+        el("p", { class: "hint", style: "margin:0", text: "These look like the same paper:" }),
+        el("button", { class: "btn quiet small", text: "Tick extras", onclick: () => { ids.forEach(i => TIDY_SEL.delete(i)); dupSuggest(ids).forEach(i => TIDY_SEL.add(i)); boxes.forEach(([i, cb]) => { cb.checked = TIDY_SEL.has(i); }); updateDel(); } })),
+      ...rowsEl);
+  };
+  const dupTop = filter === "dups" && dups.length ? el("div", { class: "section" },
+    el("p", { class: "hint", text: "Tick Delete on the copies you don’t need, then move them all to the trash at once. “Tick extras” keeps the copy with a PDF, notes or the fullest details. Nothing is deleted until you tap the red button twice." }),
+    el("div", { class: "actions" },
+      el("button", { class: "btn line small", text: "Tick extras in all", onclick: () => { dups.forEach(g => { g.forEach(i => TIDY_SEL.delete(i)); dupSuggest(g).forEach(i => TIDY_SEL.add(i)); }); NAV.replaying = true; openTidy("dups", Math.max(shown, dups.length)); } }),
+      el("button", { class: "btn quiet small", text: "Clear ticks", onclick: () => { TIDY_SEL.clear(); NAV.replaying = true; openTidy("dups", shown); } })),
+    el("div", { class: "actions" }, delBtn())) : null;
   quizBody(
     el("h2", { text: "Tidy up your library" }),
     el("p", { class: "hint", text: rows.length ? rows.length + " paper" + (rows.length === 1 ? "" : "s") + " with a title that looks wrong or details missing, worst first. Fix opens the DOI and PDF finders, and nothing changes until you approve it." : "Every paper looks complete. Nice." }),
@@ -5239,9 +5284,12 @@ function openTidy(filter, shown){
       counts.doi ? chip("doi", "No DOI", counts.doi) : null,
       counts.abstract ? chip("abstract", "No abstract", counts.abstract) : null,
       dups.length ? chip("dups", "Duplicates", dups.length) : null),
+    dupTop,
     ...(filter === "dups" ? dups.slice(0, shown).map(dupCard) : list.slice(0, shown).map(card)),
-    (filter === "dups" ? dups.length : list.length) > shown ? el("button", { class: "btn line more", text: "Show more", onclick: () => openTidy(filter, shown + 40) }) : null,
+    (filter === "dups" ? dups.length : list.length) > shown ? el("button", { class: "btn line more", text: "Show more", onclick: () => { NAV.replaying = true; openTidy(filter, shown + 40); } }) : null,
+    filter === "dups" && dups.length ? el("div", { class: "actions", style: "position:sticky;bottom:0;background:var(--surface);padding:10px 0;z-index:2" }, delBtn()) : null,
     Object.keys(TIDY_IGNORE()).length ? el("p", { class: "hint" }, "Ignored papers are hidden. ", el("button", { class: "btn quiet small", style: "padding:0", text: "Show them again", onclick: () => { localStorage.removeItem("mfe-tidy-ignore"); openTidy(filter); } })) : null);
+  updateDel();
   $("#sheetRight").replaceChildren();
   $("#sheet").classList.add("open");
 }
