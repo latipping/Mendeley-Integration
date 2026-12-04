@@ -958,7 +958,7 @@ function openPending(){
     el("h2", { text: S.outbox.length ? S.outbox.length + " change" + (S.outbox.length === 1 ? "" : "s") + " waiting" : "Nothing waiting" }),
     S.outbox.length ? el("ul", { class: "impl-ev" }, ...Object.keys(counts).map(k => el("li", { text: counts[k] + " " + (OP_LABEL[k] || k) }))) : el("p", { text: "Everything you’ve changed has reached Mendeley." }),
     S.outbox.length ? el("div", { class: "section" }, el("h3", { text: "Why they’re waiting" }), el("p", { class: "banner", text: flushErrorText(err) })) : null,
-    S.outbox.length || helperUrl() ? helperSection() : null,
+    helperSection(),
     S.outbox.length ? el("div", { class: "actions" }, tryBtn) : null, status,
     S.outbox.length ? el("div", { class: "section" }, el("h3", { text: "If they’ll never send" }),
       el("p", { class: "hint", text: "Changes are sent in order, so one stuck change holds up the rest. Skipping it lets the others try. Discarding everything puts your library back to how Mendeley has it; highlights and notes made in the app since would be lost." }),
