@@ -1484,7 +1484,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 54" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 55" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3910,7 +3910,7 @@ async function openAsk(startIndexing){
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
 const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:"];
 const BK_SINGLE = ["embmeta", "askhist"];
-const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap"];
+const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap", "mfe-helper"];
 function f32ToB64(a){ const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
 function b64ToF32(b){ const s = atob(b); const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return new Float32Array(u8.buffer); }
 function packVal(v){
@@ -3943,7 +3943,7 @@ async function buildBackup(opts, onStatus){
   local[GEM_KEY] = JSON.stringify(gCopy);
   [OAI_KEY, OA_KEY].forEach(k => { const c = Object.assign({}, lsGet(k, {})); if (!opts.key) delete c.key; if (Object.keys(c).length) local[k] = JSON.stringify(c); });
   if (opts.keysOnly){
-    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY] }, entries: [] });
+    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], "mfe-helper": local["mfe-helper"] }, entries: [] });
     return { file: new File([json], "papers-keys-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: {} };
   }
   onStatus("Writing the file…");
@@ -3980,7 +3980,7 @@ async function restoreBackup(file, onStatus){
   }
   if (batch.length) await kvPutMany(batch);
   const local = data.local || {};
-  BK_LOCAL.forEach(k => { if (typeof local[k] === "string") localStorage.setItem(k, local[k]); });
+  BK_LOCAL.forEach(k => { if (typeof local[k] === "string" && !(k === "mfe-helper" && lsGet(k, {}).url)) localStorage.setItem(k, local[k]); });
   if (typeof local[GEM_KEY] === "string"){
     try { const inc = JSON.parse(local[GEM_KEY]); const mine = gem(); lsSet(GEM_KEY, Object.assign({}, inc, mine.key && !inc.key ? { key: mine.key } : {}, mine.key && inc.key ? { key: inc.key } : {})); } catch (e) {}
   }
@@ -4012,9 +4012,9 @@ function openBackup(){
   };
   const keysBtn = el("button", { class: "btn", text: "Make keys file", onclick: async () => {
     const r = await buildBackup({ key: true, keysOnly: true }, () => {});
-    const n = [gem().key, lsGet(OAI_KEY, {}).key, oaKey()].filter(Boolean).length;
-    keyStatus.textContent = n ? "Ready, with " + n + " key" + (n === 1 ? "" : "s") + ". Save it somewhere private, such as iCloud Drive or On My iPhone." : "There are no keys on this device to back up.";
-    if (n) offerFile(r.file, keyResult); else keyResult.replaceChildren();
+    const n = [gem().key, lsGet(OAI_KEY, {}).key, oaKey()].filter(Boolean).length, h = !!lsGet("mfe-helper", {}).url;
+    keyStatus.textContent = n || h ? "Ready, with " + [n ? n + " key" + (n === 1 ? "" : "s") : "", h ? "your sending helper address" : ""].filter(Boolean).join(" and ") + ". Save it somewhere private, such as iCloud Drive or On My iPhone." : "There are no keys or helper address on this device to back up.";
+    if (n || h) offerFile(r.file, keyResult); else keyResult.replaceChildren();
   } });
   const status = el("p", { class: "hint", "aria-live": "polite" });
   const result = el("div", {});
@@ -4043,7 +4043,7 @@ function openBackup(){
     const f = pick.files && pick.files[0]; pick.value = ""; if (!f) return;
     try {
       const c = await restoreBackup(f, t => rstatus.textContent = t);
-      rstatus.textContent = (c.keys ? c.keys + " API key" + (c.keys === 1 ? "" : "s") + " restored. " : "") + "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
+      rstatus.textContent = (helperUrl() ? "" : "No sending helper address is set yet: add it under Sending helper. ") + (c.keys ? c.keys + " API key" + (c.keys === 1 ? "" : "s") + " restored. " : "") + "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
       toast("Backup restored.");
     } catch (e) { rstatus.textContent = e.message; }
   });
@@ -4057,7 +4057,7 @@ function openBackup(){
       lab(withKey, "Include my API keys (AI and OpenAlex)", "Only if you’ll keep the file private. Otherwise you’ll paste the keys in again."),
       el("div", { class: "actions" }, make), status, result),
     el("div", { class: "section" }, el("h3", { text: "Back up just my keys" }),
-      el("p", { class: "hint", text: "A tiny file with your Gemini, OpenAI and OpenAlex keys, so a reinstalled app can get them back in one go. Restore it below. Anyone with the file can use the keys, so don’t share or email it." }),
+      el("p", { class: "hint", text: "A tiny file with your Gemini, OpenAI and OpenAlex keys and your sending helper address, so a reinstalled app can get them back in one go. Restore it below. Anyone with the file can use the keys, so don’t share or email it." }),
       el("div", { class: "actions" }, keysBtn), keyStatus, keyResult),
     el("div", { class: "section" }, el("h3", { text: "Restore a backup" }),
       el("p", { class: "hint", text: "Adds the backup (or keys file) to whatever is already here. Newer quizzes and analyses on this device are kept." }),
