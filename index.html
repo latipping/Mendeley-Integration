@@ -86,7 +86,7 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .field{display:block;margin:14px 0}
 .field span{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
 .field input,.field textarea,.field select{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;font-size:16px}
-.sheet{position:fixed;inset:0;z-index:20;background:var(--surface);overflow-y:auto;-webkit-overflow-scrolling:touch;display:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet{position:fixed;inset:0;z-index:20;background:var(--surface);overflow-y:auto;display:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .sheet.open{display:block;animation:rise .22s ease-out}
 @keyframes rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
 .sheet-bar{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:8px;background:var(--surface);border-bottom:1px solid var(--line);z-index:2}
@@ -313,6 +313,11 @@ function el(tag, attrs, ...kids){
     else if (k === "text") n.textContent = v;
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else n.setAttribute(k, v === true ? "" : v);
+  }
+  // Stop iPhone Safari offering contact and password AutoFill on the app's own fields
+  if ((tag === "input" && !/^(checkbox|radio|file|range|button|submit|password)$/.test(n.type)) || tag === "textarea"){
+    if (!n.hasAttribute("autocomplete")) n.setAttribute("autocomplete", "off");
+    n.setAttribute("data-form-type", "other"); n.setAttribute("data-lpignore", "true");
   }
   for (const c of kids){ if (c === null || c === undefined || c === false) continue; n.append(c.nodeType ? c : document.createTextNode(String(c))); }
   return n;
@@ -1140,7 +1145,7 @@ function openEdit(id, focusField){
   $("#sheetBody").replaceChildren(el("h2", { text: "Edit details" }),
     el("div", { class: "actions", style: "margin-top:4px" }, el("button", { class: "btn line", text: "Update from DOI or ISBN", onclick: () => openLookup(id) }), clearBtn),
     clearNote,
-    L("Title", f.title), L("Authors, one per line as Surname, First names", f.authors), L("Year", f.year), L("Journal or source", f.source),
+    L("Title", f.title), L("Authors (one per line, like: Smith, Jane A.)", f.authors), L("Year", f.year), L("Journal or source", f.source),
     el("div", { style: "display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px" }, L("Volume", f.volume), L("Issue", f.issue), L("Pages", f.pages)),
     L("DOI", f.doi),
     L("Abstract", f.abstract),
@@ -1484,7 +1489,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 56" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 57" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
