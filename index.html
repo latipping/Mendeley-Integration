@@ -1493,7 +1493,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 58" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 59" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3807,6 +3807,45 @@ function implText(d, r, p){
   return L.join("\n");
 }
 const LEVEL_LABEL = { high: "High relevance", medium: "Medium relevance", low: "Low relevance", none: "Not relevant" };
+// "Worth following up" items: find the paper in the library or OpenAlex, with the same buttons as Citations
+function parseFollow(f){
+  const cite = String(f || "").split(/\s[—–-]\s|:\s/)[0].trim();
+  const ym = /\((\d{4})[a-z]?\)/.exec(cite) || /\b(19|20)\d{2}\b/.exec(cite);
+  const year = ym ? parseInt(ym[1].length === 4 ? ym[1] : ym[0], 10) : null;
+  let title = ym ? cite.slice(cite.indexOf(ym[0]) + ym[0].length).replace(/^[\s,.;:]+/, "").trim() : "";
+  if (!title) title = cite;
+  const author = (cite.split(/[\s,(]/)[0] || "").trim();
+  return { cite: cite, title: title, year: year, author: author };
+}
+function followItem(f){
+  const box = el("div", {});
+  const btn = el("button", { class: "src-title", style: "text-align:left;font-size:inherit", "aria-expanded": "false" }, f);
+  btn.addEventListener("click", async () => {
+    if (box.childNodes.length){ box.replaceChildren(); btn.setAttribute("aria-expanded", "false"); return; }
+    btn.setAttribute("aria-expanded", "true");
+    const q = parseFollow(f), idx = libIndex();
+    const mine = Array.from(S.lib.values()).filter(x => x.title && titleSim(x.title, q.title) >= 0.85);
+    const scholar = el("a", { class: "btn line small", href: "https://scholar.google.com/scholar?q=" + encodeURIComponent(q.cite), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Google Scholar" });
+    const status = el("p", { class: "hint", "aria-live": "polite", text: "Looking it up in OpenAlex…" });
+    setKids(box, ...mine.map(x => el("div", { class: "impl-rq" },
+      el("p", { class: "kg-head", style: "font-size:.98rem", text: x.title }),
+      el("div", { class: "impl-head" }, el("span", { class: "impl-tag lvl-high", text: "In your library" }), el("span", { class: "hint", text: shortCite(x) })),
+      el("div", { class: "tags" }, el("button", { class: "btn small", text: "Open", onclick: () => openSheet(x.id) })))), status);
+    try {
+      const params = { search: (q.title + " " + (q.title === q.cite ? "" : q.author)).trim().slice(0, 300), "per-page": "4", select: OA_FIELDS };
+      if (q.year) params.filter = "publication_year:" + (q.year - 1) + "-" + (q.year + 1);
+      let res = await oaGet("/works", params);
+      if (!(res && res.results && res.results.length) && params.filter){ delete params.filter; res = await oaGet("/works", params); }
+      const list = ((res && res.results) || []).filter(w => !mine.length || !inLibrary(w, idx));
+      status.replaceWith(...(list.length ? list.map(w => authorWorkItem(w, idx)) : [el("p", { class: "hint", text: mine.length ? "" : "OpenAlex didn’t find it. Try Google Scholar." })]),
+        el("div", { class: "tags" }, scholar));
+    } catch (e) {
+      status.textContent = e.message;
+      status.after(el("div", { class: "tags" }, e.needKey ? el("button", { class: "btn small", text: "Add OpenAlex key", onclick: () => openOpenAlexSettings() }) : null, scholar));
+    }
+  });
+  return el("li", {}, btn, box);
+}
 function showImplications(d, r, p){
   const cur = rqCurrent(p), f = rqFindVersion(r, p.id);
   const stale = !cur || r.hash !== cur.hash;
@@ -3834,7 +3873,9 @@ function showImplications(d, r, p){
     ...r.rqs.slice().sort((a, b) => LEVELS.indexOf(a.relevance) - LEVELS.indexOf(b.relevance)).map(rqBlock),
     r.cross ? el("div", { class: "section" }, el("h3", { text: "Across the questions" }), el("p", { text: r.cross })) : null,
     r.cautions ? el("div", { class: "section" }, el("h3", { text: "Cautions" }), el("p", { text: r.cautions })) : null,
-    r.follow.length ? el("div", { class: "section" }, el("h3", { text: "Worth following up" }), el("ul", { class: "impl-ev" }, ...r.follow.map(f => el("li", { text: f })))) : null,
+    r.follow.length ? el("div", { class: "section" }, el("h3", { text: "Worth following up" }),
+      el("p", { class: "hint", text: "Tap one to find it, add it to Mendeley or open it in LibKey." }),
+      el("ul", { class: "impl-ev" }, ...r.follow.map(followItem))) : null,
     el("p", { class: "hint", text: "Written by " + r.model + " on " + new Date(r.made).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + ". Check page references before citing." }),
     el("div", { class: "actions" },
       el("button", { class: "btn", text: "Copy as text", onclick: async () => toast(await copyTextSafe(implText(d, r, p)) ? "Copied." : "Couldn’t copy. Your browser blocked it.") }),
