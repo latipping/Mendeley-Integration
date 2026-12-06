@@ -1029,7 +1029,7 @@ function closeMenu(){
   setTimeout(() => { if (!dr.classList.contains("open")){ dr.hidden = true; back.hidden = true; } }, 230);
 }
 
-const APP_VERSION = 60;
+const APP_VERSION = 61;
 /* ================= Screen history ================= */
 const NAV = { stack: [], cur: null, replaying: false };
 function navEnter(fn, args, label, transient){
@@ -1202,7 +1202,6 @@ function fillSheet(){
         tile("link", "Connections", () => openGraph("around", d.id)),
         tile(d.read ? "dot" : "check", d.read ? "Mark unread" : "Mark read", () => edit(d.id, { read: !d.read }))),
       libkeyBanner(d),
-      randomPick ? el("div", { class: "actions", style: "margin:4px 0 0" }, el("button", { class: "btn line small", text: "Another random paper", onclick: openRandom })) : null,
       d.abstract ? el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: d.abstract })) : foundAbstractSection(d),
       !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? (() => { const box = el("div", {}); return el("div", {}, el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Translate title and abstract", onclick: () => translateDetails(d, box) })), box); })() : null,
       doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
@@ -1247,7 +1246,9 @@ function fillSheet(){
   ].filter(Boolean));
 }
 function refreshSheetBar(d){
-  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", "aria-pressed": String(!!d.starred), text: d.starred ? "★ Starred" : "☆ Star", onclick: () => edit(d.id, { starred: !d.starred }) }));
+  $("#sheetRight").replaceChildren(
+    iconBtn("dice", "Random paper", openRandom),
+    el("button", { class: "btn quiet", "aria-pressed": String(!!d.starred), text: d.starred ? "★ Starred" : "☆ Star", onclick: () => edit(d.id, { starred: !d.starred }) }));
 }
 function tagSection(d){
   const input = el("input", { class: "tag-in", type: "text", placeholder: "Add tag", "aria-label": "Add tag", enterkeyhint: "done" });
