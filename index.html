@@ -144,6 +144,8 @@ textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:
 .impl-tag.lvl-low{border-style:dashed}
 .impl-tag.lvl-none{color:var(--muted)}
 .impl-q{font-size:.85rem;color:var(--muted);margin:6px 0}
+.df-del{background:rgba(185,28,28,.14);text-decoration:line-through;text-decoration-thickness:2px}
+.df-ins{background:rgba(21,128,61,.16);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .impl-body{margin:6px 0;line-height:1.55}
 .impl-ev{margin:6px 0 0;padding-left:1.2rem;font-size:.92rem}
 .impl-ev li{margin-bottom:4px}
@@ -548,11 +550,13 @@ async function sync(opts){
         for (const d of gone){ S.lib.delete(d.id); DB.del(d.id); }
       } catch (e) { if (e.code === "auth" || e.code === "network") throw e; }
     }
+    rqHideSettingsDocs();
     let maxMod = S.meta.lastModified || "";
     S.lib.forEach(d => { if (d.last_modified && d.last_modified > maxMod) maxMod = d.last_modified; });
     S.meta.lastModified = maxMod || startIso; S.meta.lastDeleted = startIso; S.meta.lastSyncAt = Date.now(); saveMeta();
     await syncFolders();
     S.files = {};
+    await rqSyncRemote();
   } catch (e) {
     S.lastError = e.code === "auth" ? "" : e.message;
   } finally {
@@ -1489,7 +1493,7 @@ function buildSettings(){
     synth ? el("div", { class: "grp" }, el("span", { class: "lab", text: "Voice speed" }),
       ...RATES.map(r => opt(r + "×", (RS.rate || 1) === r, () => { RS.rate = r; if (TTS.playing) ttsSpeak(TTS.idx); else updatePlayer(); }))) : null,
     synth ? el("p", { class: "hint", style: "margin-top:8px", text: "For more natural voices, download them in Settings, Accessibility, Spoken Content, Voices, English. After downloading, fully close Safari (swipe it away in the app switcher) and reopen it, or the new voice won’t show up here." }) : null,
-    el("p", { class: "hint", style: "margin-top:12px", text: "App version 57" })
+    el("p", { class: "hint", style: "margin-top:12px", text: "App version 58" })
   );
 }
 $("#rdSetBtn").addEventListener("click", () => {
@@ -3358,28 +3362,350 @@ function runQuiz(d, quiz, only){
   show();
 }
 
-/* ================= Implications for my research (Gemini) ================= */
-/*
-  ┌──────────────────────────────────────────────────────────────────────┐
-  │  YOUR RESEARCH: edit this block to change what papers are judged     │
-  │  against. Keep each question inside "quotes", one per line, with a   │
-  │  comma at the end of every line except the last. After editing,      │
-  │  upload index.html again. Saved analyses are redone automatically    │
-  │  when the questions change.                                          │
-  └──────────────────────────────────────────────────────────────────────┘
-*/
-const RESEARCH_CONTEXT =
-  "A doctoral study of the Unified Architecture Framework (UAF) and enterprise modelling, " +
-  "examining how the ontological and epistemological commitments built into UAF compare " +
-  "with those of theories and practices of strategy.";
-const RESEARCH_QUESTIONS = [
-  { id: "RQ1", text: "What ontological and epistemological commitments concerning strategy are embedded in UAF and the enterprise-modelling theory and practice associated with its use?" },
-  { id: "RQ2", text: "What ontological and epistemological commitments are embedded in major theories of strategy, and how are these manifested in strategic practice?" },
-  { id: "RQ3", text: "Where, and under what conditions, are the commitments embedded in UAF congruent or incongruent with those associated with different forms of strategic activity, and what does this imply for UAF's capacity to represent and support them?" },
-  { id: "RQ4", text: "Which identified limitations are contingent and remediable and which arise from fundamental constraints?" },
-  { id: "RQ5", text: "How should UAF be deployed, adapted or complemented to support different forms of strategic activity in light of these findings?" }
-];
-/* ── end of the editable block ───────────────────────────────────────── */
+/* ================= Implications for my research ================= */
+/* ================= Research projects and versioned research questions =================
+   Each project (for example a thesis, or a side paper) has its own research questions.
+   Saving a change never overwrites: it adds a new version. Analyses record the version
+   they were made against. Everything syncs between devices through one hidden entry in
+   Mendeley (a document whose note holds the settings), and is also kept on the device. */
+const RQ_KEY = "mfe-rq";
+const RQ_DOC_TITLE = "Papers app settings (please don't delete)";
+const RQ_DOC_TAG = "papers-app-settings";
+const RQ_NOTE_HEAD = "Papers app settings. Please don't edit or delete this note.";
+let RQ_ACTIVE = null, RQ_SYNCING = false, RQ_PUSH_TIMER = null;
+function rqUid(){ return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+function rqHashOf(context, questions, guidance){
+  const s = (context || "") + "|" + (questions || []).map(q => q.id + ":" + q.text).join("|") + (guidance ? "|G:" + guidance : "");
+  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return String(h >>> 0);
+}
+function rqStore(){ const s = lsGet(RQ_KEY, null); return s && Array.isArray(s.projects) ? s : { projects: [] }; }
+function rqSig(s){
+  return JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
+    (p.versions || []).slice().sort((a, b) => a.uid < b.uid ? -1 : 1).map(v => v.uid)]));
+}
+function rqSave(s){ lsSet(RQ_KEY, s); lsSet("mfe-rq-dirty", true); rqPushSoon(); }
+function rqPushSoon(){ clearTimeout(RQ_PUSH_TIMER); RQ_PUSH_TIMER = setTimeout(() => { if (tokenValid() && navigator.onLine) rqSyncRemote(); }, 1500); }
+function rqVersions(p){ return ((p && p.versions) || []).slice().sort((a, b) => (a.made - b.made) || (a.uid < b.uid ? -1 : 1)); }
+function rqCurrent(p){ const v = rqVersions(p); return v[v.length - 1] || null; }
+function rqNo(p, v){ return rqVersions(p).findIndex(x => x.uid === v.uid) + 1; }
+function rqDate(t){ return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); }
+function rqProjects(all){ return rqStore().projects.filter(p => all || !p.archived).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || String(a.name).localeCompare(String(b.name))); }
+function rqProject(id){ return rqStore().projects.find(p => p.id === id) || null; }
+function rqMain(){ const ps = rqProjects(); return ps.find(p => p.main) || ps[0] || null; }
+function rqActive(){ const p = RQ_ACTIVE && rqProject(RQ_ACTIVE); return p && !p.archived ? p : rqMain(); }
+function rqMerge(a, b){
+  const map = new Map();
+  [a, b].forEach(s => ((s && s.projects) || []).forEach(p => {
+    const cur = map.get(p.id);
+    if (!cur){ map.set(p.id, JSON.parse(JSON.stringify(Object.assign({ versions: [] }, p)))); return; }
+    if ((p.metaAt || 0) > (cur.metaAt || 0)){ cur.name = p.name; cur.main = !!p.main; cur.archived = !!p.archived; cur.metaAt = p.metaAt; }
+    const seen = new Set(cur.versions.map(v => v.uid));
+    (p.versions || []).forEach(v => { if (!seen.has(v.uid)){ cur.versions.push(JSON.parse(JSON.stringify(v))); seen.add(v.uid); } });
+  }));
+  const projects = Array.from(map.values());
+  const mains = projects.filter(p => p.main && !p.archived).sort((x, y) => (y.metaAt || 0) - (x.metaAt || 0));
+  projects.forEach(p => { p.main = mains.length ? p === mains[0] : false; });
+  return { projects: projects };
+}
+function rqQuestion(p, id, v){
+  const q = v && (v.questions || []).find(x => x.id === id); if (q) return q;
+  const vs = rqVersions(p).reverse();
+  for (const x of vs){ const f = (x.questions || []).find(y => y.id === id); if (f) return f; }
+  return null;
+}
+
+/* ----- Saved analyses: one per paper per project, keyed impl:<doc>@<project>. Older ones (impl:<doc>) are matched by fingerprint. ----- */
+function implKey(docId, projId){ return "impl:" + docId + "@" + projId; }
+function implParse(k){ const s = k.slice(5); const i = s.indexOf("@"); return i < 0 ? { doc: s, proj: null } : { doc: s.slice(0, i), proj: s.slice(i + 1) }; }
+function rqFindVersion(r, projId){
+  const ps = projId ? [rqProject(projId)].filter(Boolean) : rqStore().projects;
+  for (const p of ps){ const v = r.ver && (p.versions || []).find(x => x.uid === r.ver); if (v) return { p: p, v: v }; }
+  for (const p of ps){ const v = rqVersions(p).find(x => x.hash === r.hash); if (v) return { p: p, v: v }; }
+  return { p: projId ? rqProject(projId) : null, v: null };
+}
+function rqLegacyOwner(r){ const f = rqFindVersion(r, null); if (f.p) return f.p.id; const m = rqMain(); return m ? m.id : null; }
+async function implGet(docId, projId){
+  const r = await DB.get(implKey(docId, projId)).catch(() => null);
+  if (r && r.rqs) return r;
+  const leg = await DB.get("impl:" + docId).catch(() => null);
+  return leg && leg.rqs && rqLegacyOwner(leg) === projId ? leg : null;
+}
+async function allAnalyses(projId){
+  const p = rqProject(projId); if (!p) return [];
+  const cur = rqCurrent(p), by = new Map();
+  (await kvEntries("impl:").catch(() => [])).forEach(([k, v]) => {
+    if (!v || !v.rqs) return;
+    const { doc, proj } = implParse(k); const d = S.lib.get(doc); if (!d) return;
+    if ((proj || rqLegacyOwner(v)) !== p.id) return;
+    const x = { d: d, r: v, legacy: !proj, stale: !cur || v.hash !== cur.hash };
+    const e = by.get(doc);
+    if (!e || (e.legacy && !x.legacy) || (e.legacy === x.legacy && (x.r.made || 0) > (e.r.made || 0))) by.set(doc, x);
+  });
+  return Array.from(by.values());
+}
+// Moves older analyses whose fingerprint matches a saved version into that project, labelled with the version.
+async function rqAdoptLegacy(){
+  let n = 0;
+  if (!rqStore().projects.length) return 0;
+  const legacy = (await kvEntries("impl:").catch(() => [])).filter(([k, v]) => !implParse(k).proj && v && v.rqs);
+  for (const [k, v] of legacy){
+    const f = rqFindVersion(v, null); if (!f.p || !f.v) continue;
+    const doc = implParse(k).doc, nk = implKey(doc, f.p.id);
+    const have = await DB.get(nk).catch(() => null);
+    if (!have || (have.made || 0) < (v.made || 0)) await DB.set(nk, Object.assign({}, v, { proj: f.p.id, ver: f.v.uid })).catch(() => {});
+    await DB.tx("kv", "readwrite", st => st.delete(k)).catch(() => {});
+    n++;
+  }
+  return n;
+}
+
+/* ----- Syncing through the hidden Mendeley entry ----- */
+function isSettingsDoc(d){ return !!d && ((d.tags || []).includes(RQ_DOC_TAG) || d.title === RQ_DOC_TITLE); }
+function rqHideSettingsDocs(){
+  let found = null;
+  S.lib.forEach((d, id) => { if (isSettingsDoc(d)){ if (!found || String(d.created || "") < String(found.created || "")) found = d; S.lib.delete(id); DB.del(id); } });
+  if (found) lsSet("mfe-rq-doc", found.id);
+}
+function rqEncode(s){
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects }))));
+  return RQ_NOTE_HEAD + " [[PAPERS:" + b64 + "]]";
+}
+function rqDecode(text){
+  const m = /\[\[PAPERS:([A-Za-z0-9+\/=\s]+)\]\]/.exec(String(text || "")); if (!m) return null;
+  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects } : null; } catch (e) { return null; }
+}
+async function rqSyncRemote(){
+  if (RQ_SYNCING || !tokenValid() || !navigator.onLine) return;
+  RQ_SYNCING = true;
+  try {
+    const local = rqStore();
+    let docId = lsGet("mfe-rq-doc", null), note = null, remote = null;
+    if (docId){
+      try {
+        const anns = await api("GET", "/annotations?document_id=" + encodeURIComponent(docId) + "&limit=200", { accept: MT.ann });
+        note = (anns || []).find(a => a.type === "note" && rqDecode(a.text)) || null;
+        remote = note ? rqDecode(note.text) : null;
+        if (!note) await api("GET", "/documents/" + docId, { accept: MT.doc });
+      } catch (e) { if (e.status === 404) { docId = null; note = null; remote = null; } else throw e; }
+    }
+    const merged = remote ? rqMerge(local, remote) : local;
+    if (rqSig(merged) !== rqSig(local)){ lsSet(RQ_KEY, merged); rqAdoptLegacy(); }
+    if (merged.projects.length && (!remote || rqSig(merged) !== rqSig(remote))){
+      if (!docId){
+        const d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify({ type: "generic", title: RQ_DOC_TITLE, tags: [RQ_DOC_TAG],
+          abstract: "The Papers app keeps your research projects and question versions in this entry's note, so they sync between your devices. It's hidden inside Papers. Please don't delete it." }) });
+        docId = d.id; S.lib.delete(d.id); DB.del(d.id);
+      }
+      const text = rqEncode(merged);
+      if (note) await api("PATCH", "/annotations/" + note.id, { type: MT.ann, accept: MT.ann, body: JSON.stringify({ text: text }) });
+      else await api("POST", "/annotations", { type: MT.ann, accept: MT.ann, body: JSON.stringify({ type: "note", document_id: docId, text: text }) });
+    }
+    if (docId) lsSet("mfe-rq-doc", docId);
+    localStorage.removeItem("mfe-rq-dirty"); localStorage.removeItem("mfe-rq-err");
+    lsSet("mfe-rq-synced", Date.now());
+  } catch (e) { lsSet("mfe-rq-err", e.message || String(e)); }
+  finally { RQ_SYNCING = false; }
+}
+function rqSyncLine(){
+  const err = lsGet("mfe-rq-err", null), at = lsGet("mfe-rq-synced", 0), dirty = lsGet("mfe-rq-dirty", false);
+  if (err) return "Not synced yet: " + err + " It will try again at the next sync.";
+  if (dirty) return "Waiting to sync to your other devices.";
+  return at ? "Synced with Mendeley " + new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + "." : "";
+}
+
+/* ----- Importing a setup file (kind "rq-setup"): adds projects without touching anything else ----- */
+async function rqImportSetup(data){
+  const cur = rqStore(), incoming = { projects: [] }; let skipped = 0;
+  (data.projects || []).forEach(p => {
+    if (!p || !p.id || !Array.isArray(p.versions) || !p.versions.length) return;
+    const vs = p.versions.map(v => Object.assign({}, v, { hash: v.hash || rqHashOf(v.context, v.questions, v.guidance) }));
+    const dup = cur.projects.find(x => x.id !== p.id && (x.versions || []).some(v => vs.some(w => w.hash === v.hash)));
+    if (dup){ skipped++; return; }
+    incoming.projects.push(Object.assign({}, p, { versions: vs, metaAt: p.metaAt || 1 }));
+  });
+  if (!cur.projects.some(p => p.main && !p.archived) && incoming.projects.length && !incoming.projects.some(p => p.main)) incoming.projects[0].main = true;
+  const merged = rqMerge(cur, incoming);
+  const added = merged.projects.length - cur.projects.length;
+  const changed = rqSig(merged) !== rqSig(cur);
+  if (changed) rqSave(merged);
+  const linked = await rqAdoptLegacy();
+  return { added: added, changed: changed, skipped: skipped, linked: linked, names: incoming.projects.map(p => p.name) };
+}
+
+/* ----- Word-level differences between two versions ----- */
+function wordDiff(a, b){
+  const A = String(a || "").split(/(\s+)/).filter(x => x !== ""), B = String(b || "").split(/(\s+)/).filter(x => x !== "");
+  const n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  const push = (t, s) => { const last = out[out.length - 1]; if (last && last.t === t) last.s += s; else out.push({ t: t, s: s }); };
+  while (i < n && j < m){ if (A[i] === B[j]){ push("=", A[i]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) push("-", A[i++]); else push("+", B[j++]); }
+  while (i < n) push("-", A[i++]); while (j < m) push("+", B[j++]);
+  return el("p", { class: "impl-body", style: "margin:4px 0" }, ...out.map(x => x.t === "=" ? x.s : el(x.t === "-" ? "del" : "ins", { class: x.t === "-" ? "df-del" : "df-ins", text: x.s })));
+}
+function rqCompare(p, va, vb){
+  const parts = [];
+  const qa = new Map((va.questions || []).map(q => [q.id, q.text])), qb = new Map((vb.questions || []).map(q => [q.id, q.text]));
+  const ids = Array.from(new Set([...qa.keys(), ...qb.keys()]));
+  let same = 0;
+  ids.forEach(id => {
+    if (!qa.has(id)) parts.push(el("div", { class: "impl-rq" }, el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: id }), el("span", { class: "impl-tag lvl-high", text: "Added" })), el("p", { class: "impl-body" }, el("ins", { class: "df-ins", text: qb.get(id) }))));
+    else if (!qb.has(id)) parts.push(el("div", { class: "impl-rq" }, el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: id }), el("span", { class: "impl-tag lvl-none", text: "Removed" })), el("p", { class: "impl-body" }, el("del", { class: "df-del", text: qa.get(id) }))));
+    else if (qa.get(id) !== qb.get(id)) parts.push(el("div", { class: "impl-rq" }, el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: id }), el("span", { class: "impl-tag lvl-medium", text: "Reworded" })), wordDiff(qa.get(id), qb.get(id))));
+    else same++;
+  });
+  if ((va.context || "") !== (vb.context || "")) parts.unshift(el("div", { class: "impl-rq" }, el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: "About the research" }), el("span", { class: "impl-tag lvl-medium", text: "Changed" })), wordDiff(va.context, vb.context)));
+  if ((va.guidance || "") !== (vb.guidance || "")) parts.push(el("div", { class: "impl-rq" }, el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: "Guidance for the AI" }), el("span", { class: "impl-tag lvl-medium", text: "Changed" })), wordDiff(va.guidance, vb.guidance)));
+  if (!parts.length) parts.push(el("p", { text: "These two versions are the same." }));
+  else if (same) parts.push(el("p", { class: "hint", text: same + " question" + (same === 1 ? "" : "s") + " unchanged." }));
+  return parts;
+}
+
+/* ----- Screens ----- */
+function rqProjectChips(cur, onPick){
+  const ps = rqProjects(); if (ps.length < 2) return null;
+  return el("div", { class: "filters", style: "flex-wrap:wrap", role: "group", "aria-label": "Project" },
+    ...ps.map(p => el("button", { class: "chip", "aria-pressed": String(cur && cur.id === p.id), text: p.name + (p.main ? " (main)" : ""), onclick: () => onPick(p) })));
+}
+function rqVersionLine(p){
+  const v = rqCurrent(p); if (!v) return null;
+  return el("p", { class: "hint", text: p.name + ": version " + rqNo(p, v) + " of " + rqVersions(p).length + ", saved " + rqDate(v.made) + (v.note ? ". " + v.note : ".") });
+}
+function rqEmpty(){
+  return [el("p", { text: "Add your research questions to judge how each paper bears on your work." }),
+    el("p", { class: "hint", text: "Start with a project, such as your thesis. You can add more projects later for side papers with their own questions. Every change is kept as a new version." }),
+    el("div", { class: "actions" }, el("button", { class: "btn", text: "Set up research questions", onclick: () => openRqEdit(null) }))];
+}
+function openRqProjects(){
+  navEnter(openRqProjects, arguments, "Projects");
+  sheetId = null; sheetMode = "rqp";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const all = rqProjects(true);
+  const setMeta = (id, fn) => { const s = rqStore(); const now = Date.now(); s.projects.forEach(p => fn(p, p.id === id, now)); rqSave(s); NAV.replaying = true; openRqProjects(); };
+  const card = p => {
+    const v = rqCurrent(p);
+    const name = el("input", { type: "text", value: p.name, "aria-label": "Project name" });
+    const ren = el("div", { class: "actions", hidden: true }, name, el("button", { class: "btn small", text: "Save name", onclick: () => { const t = name.value.trim(); if (!t) return; setMeta(p.id, (x, me, now) => { if (me){ x.name = t; x.metaAt = now; } }); } }));
+    return el("div", { class: "impl-rq" },
+      el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: p.name }), p.main ? el("span", { class: "impl-tag lvl-high", text: "Main" }) : null, p.archived ? el("span", { class: "impl-tag lvl-none", text: "Archived" }) : null),
+      el("p", { class: "hint", text: (v ? (v.questions || []).length + " questions. Version " + rqNo(p, v) + ", " + rqDate(v.made) + "." : "No questions yet.") }),
+      ren,
+      el("div", { class: "tags" },
+        !p.archived ? el("button", { class: "btn small", text: "Open", onclick: () => { RQ_ACTIVE = p.id; openRqOverview(); } }) : null,
+        el("button", { class: "btn line small", text: "Edit questions", onclick: () => openRqEdit(p.id) }),
+        el("button", { class: "btn line small", text: "History", onclick: () => openRqHistory(p.id) }),
+        el("button", { class: "btn line small", text: "Rename", onclick: () => { ren.hidden = !ren.hidden; if (!ren.hidden) name.focus(); } }),
+        !p.main && !p.archived ? el("button", { class: "btn line small", text: "Make main", onclick: () => setMeta(p.id, (x, me, now) => { if (me || x.main){ x.main = me; x.metaAt = now; } }) }) : null,
+        !p.main ? el("button", { class: "btn quiet small", text: p.archived ? "Unarchive" : "Archive", onclick: () => setMeta(p.id, (x, me, now) => { if (me){ x.archived = !x.archived; x.metaAt = now; } }) }) : null));
+  };
+  quizBody(
+    el("h2", { text: "Research projects" }),
+    el("p", { class: "hint", text: "Each project has its own research questions and version history. The main project is used by default, in the knowledge graph and when asking your library." }),
+    ...(all.length ? all.map(card) : rqEmpty()),
+    all.length ? el("div", { class: "actions" }, el("button", { class: "btn", text: "New project", onclick: () => openRqEdit(null) })) : null,
+    el("p", { class: "hint", text: rqSyncLine() }));
+}
+function openRqEdit(projId){
+  navEnter(openRqEdit, arguments, "Edit questions");
+  sheetId = null; sheetMode = "rqe";
+  const p = projId ? rqProject(projId) : null, v = p ? rqCurrent(p) : null;
+  const name = el("input", { type: "text", value: p ? p.name : (rqProjects(true).length ? "" : "Thesis"), placeholder: "For example: Thesis" });
+  const context = el("textarea", { style: "min-height:110px;line-height:1.5", placeholder: "A sentence or two about the study, so the AI understands the questions." });
+  context.value = v ? v.context || "" : "";
+  const guidance = el("textarea", { style: "min-height:70px;line-height:1.5", placeholder: "Optional. For example: Pay particular attention to ontological assumptions." });
+  guidance.value = v ? v.guidance || "" : "";
+  const note = el("input", { type: "text", placeholder: "Optional. For example: reworded RQ3 after supervision" });
+  const rows = (v ? v.questions : [{ id: "RQ1", text: "" }]).map(q => ({ id: q.id, text: q.text }));
+  const box = el("div", {});
+  const draw = () => {
+    setKids(box, ...rows.map((q, i) => {
+      const idIn = el("input", { type: "text", value: q.id, "aria-label": "Question label", style: "width:6.5em" });
+      const tx = el("textarea", { style: "min-height:80px;line-height:1.5", "aria-label": "Question " + (i + 1) }); tx.value = q.text;
+      idIn.addEventListener("input", () => { q.id = idIn.value; }); tx.addEventListener("input", () => { q.text = tx.value; });
+      return el("div", { class: "impl-rq" },
+        el("div", { class: "impl-head", style: "justify-content:space-between" }, idIn,
+          el("span", {},
+            el("button", { class: "btn quiet small", text: "Up", "aria-label": "Move " + q.id + " up", disabled: i === 0, onclick: () => { rows.splice(i - 1, 0, rows.splice(i, 1)[0]); draw(); } }),
+            el("button", { class: "btn quiet small", text: "Down", "aria-label": "Move " + q.id + " down", disabled: i === rows.length - 1, onclick: () => { rows.splice(i + 1, 0, rows.splice(i, 1)[0]); draw(); } }),
+            el("button", { class: "btn quiet small", text: "Remove", "aria-label": "Remove " + q.id, onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ id: "RQ1", text: "" }); draw(); } }))),
+        tx);
+    }));
+  };
+  draw();
+  const nextId = () => { let n = 1; const used = new Set(rows.map(r => r.id.trim().toUpperCase())); (v ? rqVersions(p).flatMap(x => x.questions || []) : []).forEach(q => used.add(q.id.toUpperCase())); while (used.has("RQ" + n)) n++; return "RQ" + n; };
+  const save = () => {
+    const nm = name.value.trim(); if (!nm){ toast("Give the project a name."); name.focus(); return; }
+    const qs = rows.map(r => ({ id: r.id.trim(), text: r.text.replace(/\s+/g, " ").trim() })).filter(r => r.text);
+    if (!qs.length){ toast("Add at least one question."); return; }
+    qs.forEach(q => { if (!q.id) q.id = (() => { let n = 1; while (qs.some(x => x.id.toUpperCase() === "RQ" + n)) n++; return "RQ" + n; })(); });
+    const ids = qs.map(q => q.id.toUpperCase()); if (new Set(ids).size !== ids.length){ toast("Two questions have the same label. Give each its own."); return; }
+    const ctx = context.value.replace(/\s+/g, " ").trim(), gd = guidance.value.replace(/\s+/g, " ").trim();
+    const s = rqStore(), now = Date.now();
+    const same = v && v.context === ctx && (v.guidance || "") === gd && JSON.stringify(v.questions) === JSON.stringify(qs);
+    if (p){
+      const sp = s.projects.find(x => x.id === p.id);
+      if (sp.name !== nm){ sp.name = nm; sp.metaAt = now; }
+      if (!same) sp.versions.push({ uid: rqUid(), made: now, note: note.value.trim(), context: ctx, guidance: gd, questions: qs, hash: rqHashOf(ctx, qs, gd) });
+      rqSave(s); RQ_ACTIVE = p.id;
+      toast(same ? (sp.name !== p.name ? "Name saved." : "No changes to save.") : "Saved as version " + sp.versions.length + ".");
+    } else {
+      const np = { id: "p_" + rqUid(), name: nm, main: !s.projects.some(x => x.main && !x.archived), archived: false, metaAt: now,
+        versions: [{ uid: rqUid(), made: now, note: note.value.trim() || "First version", context: ctx, guidance: gd, questions: qs, hash: rqHashOf(ctx, qs, gd) }] };
+      s.projects.push(np); rqSave(s); RQ_ACTIVE = np.id; toast("Project saved.");
+    }
+    openRqOverview();
+  };
+  $("#sheetRight").replaceChildren(el("button", { class: "btn", text: "Save", onclick: save }));
+  $("#sheet").classList.add("open");
+  quizBody(
+    el("h2", { text: p ? "Edit research questions" : "New research project" }),
+    p ? el("p", { class: "hint", text: "Saving makes a new version. The earlier versions are kept, and analyses show which version they used. Keep a question’s label (such as RQ3) when you only reword it, so its history lines up. Give a genuinely new question a new label." }) : null,
+    el("label", { class: "field" }, el("span", { text: "Project name" }), name),
+    el("label", { class: "field" }, el("span", { text: "About the research" }), context),
+    el("div", { class: "section" }, el("h3", { text: "Research questions" }), box,
+      el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Add a question", onclick: () => { rows.push({ id: nextId(), text: "" }); draw(); const t = box.querySelectorAll("textarea"); if (t.length) t[t.length - 1].focus(); } }))),
+    el("label", { class: "field" }, el("span", { text: "Anything the AI should pay particular attention to" }), guidance),
+    p ? el("label", { class: "field" }, el("span", { text: "Note for this version" }), note) : null,
+    el("div", { class: "actions" }, el("button", { class: "btn", text: p ? "Save as a new version" : "Save project", onclick: save })));
+}
+function openRqHistory(projId, aUid, bUid){
+  navEnter(openRqHistory, arguments, "History");
+  sheetId = null; sheetMode = "rqh";
+  const p = rqProject(projId); if (!p) return;
+  const vs = rqVersions(p);
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "Edit", onclick: () => openRqEdit(projId) }));
+  $("#sheet").classList.add("open");
+  const vb = vs.find(v => v.uid === bUid) || vs[vs.length - 1], va = vs.find(v => v.uid === aUid) || vs[Math.max(0, vs.indexOf(vb) - 1)];
+  const opt = (v, sel) => { const o = el("option", { value: v.uid, text: "Version " + rqNo(p, v) + ", " + rqDate(v.made) }); if (sel) o.selected = true; return o; };
+  const sa = el("select", { "aria-label": "Earlier version" }, ...vs.map(v => opt(v, v.uid === va.uid)));
+  const sb = el("select", { "aria-label": "Later version" }, ...vs.map(v => opt(v, v.uid === vb.uid)));
+  const redo = () => { NAV.replaying = true; openRqHistory(projId, sa.value, sb.value); };
+  sa.addEventListener("change", redo); sb.addEventListener("change", redo);
+  const restore = v => { const s = rqStore(); const sp = s.projects.find(x => x.id === p.id); const now = Date.now();
+    sp.versions.push({ uid: rqUid(), made: now, note: "Brought back version " + rqNo(p, v), context: v.context, guidance: v.guidance || "", questions: JSON.parse(JSON.stringify(v.questions)), hash: v.hash });
+    rqSave(s); toast("Version " + rqNo(p, v) + " is now the current version."); NAV.replaying = true; openRqHistory(projId); };
+  quizBody(
+    el("h2", { text: p.name + ": versions" }),
+    vs.length > 1 ? el("div", { class: "section" }, el("h3", { text: "Compare two versions" }),
+      el("div", { class: "selects" }, sa, sb),
+      ...(va.uid === vb.uid ? [el("p", { class: "hint", text: "Choose two different versions." })] : rqCompare(p, va, vb))) : null,
+    el("div", { class: "section" }, el("h3", { text: "All versions" }),
+      ...vs.slice().reverse().map(v => {
+        const body = el("div", { hidden: true },
+          v.context ? el("p", { class: "impl-body", text: v.context }) : null,
+          ...(v.questions || []).map(q => el("p", { class: "impl-body" }, el("strong", { text: q.id + ": " }), q.text)),
+          v.guidance ? el("p", { class: "hint", text: "Guidance for the AI: " + v.guidance }) : null,
+          v !== vs[vs.length - 1] ? el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Make this the current version", onclick: () => restore(v) })) : null);
+        return el("div", { class: "impl-rq" },
+          el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: "Version " + rqNo(p, v) }), v === vs[vs.length - 1] ? el("span", { class: "impl-tag lvl-high", text: "Current" }) : null),
+          el("p", { class: "hint", style: "margin:2px 0", text: rqDate(v.made) + (v.note ? ". " + v.note : "") + ". " + (v.questions || []).length + " questions." }),
+          el("button", { class: "btn quiet small", text: "Show the questions", onclick: e => { body.hidden = !body.hidden; e.target.textContent = body.hidden ? "Show the questions" : "Hide the questions"; } }),
+          body);
+      })));
+}
+
 
 const LEVELS = ["high", "medium", "low", "none"];
 const IMPL_SCHEMA = {
@@ -3400,28 +3726,26 @@ const IMPL_SCHEMA = {
   },
   required: ["overall_relevance", "summary", "research_questions"]
 };
-function rqHash(){
-  const s = RESEARCH_CONTEXT + "|" + RESEARCH_QUESTIONS.map(q => q.id + ":" + q.text).join("|");
-  let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
-  return String(h >>> 0);
-}
-async function makeImplications(d, onStatus){
+async function makeImplications(d, onStatus, projId){
+  const proj = (projId && rqProject(projId)) || rqActive(), ver = proj && rqCurrent(proj);
+  if (!ver) throw new Error("Set up your research questions first.");
+  const QS = ver.questions || [];
   onStatus("Reading the paper…");
   const src = await exportSource(d, false, onStatus);
   const m = src && src.m;
   const full = m ? quizSourceText(m) : "";
   if (!full && !d.abstract) throw new Error("There’s no text to analyse. The paper needs a readable PDF or at least an abstract.");
   const prompt = [
-    "You are assisting a doctoral researcher. Judge what the paper below means for their research, question by question.",
+    "You are assisting a researcher. Judge what the paper below means for their research, question by question.",
     "",
-    "Research context: " + RESEARCH_CONTEXT,
+    ver.context ? "Research context: " + ver.context : "",
     "Research questions:",
-    ...RESEARCH_QUESTIONS.map(q => q.id + ": " + q.text),
+    ...QS.map(q => q.id + ": " + q.text),
     "",
     "Instructions:",
     "- Be honest about relevance. Many papers matter for only one or two questions, and some for none. Never stretch a weak link; say 'none' or 'low' when that is the truth.",
     "- For each research question, explain the implications concretely: what the paper offers, whether it supports, challenges or extends the line of inquiry, or provides a method or background, and how the researcher might use it (for example as evidence, a counter-argument, a framework or a definition).",
-    "- Pay particular attention to ontological and epistemological assumptions, whether stated or implicit, since these are central to the research.",
+    ver.guidance ? "- " + ver.guidance : "",
     "- Ground every point in the paper. Give the page number from the [Page N] markers for each piece of evidence (0 if unsure). Paraphrase rather than quote.",
     "- 'cross_cutting' should note anything that bears on several questions at once or on the research design as a whole.",
     "- 'cautions' should note weaknesses, biases, scope limits or reasons to treat the paper carefully.",
@@ -3452,24 +3776,26 @@ async function makeImplications(d, onStatus){
   const result = {
     overall: LEVELS.includes(a.overall_relevance) ? a.overall_relevance : "low",
     summary: (a.summary || "").trim(),
-    rqs: RESEARCH_QUESTIONS.map(q => {
+    rqs: QS.map(q => {
       const r = byId.get(q.id.toUpperCase()) || {};
       return { id: q.id, relevance: LEVELS.includes(r.relevance) ? r.relevance : "none", role: r.role || "", implications: (r.implications || "No implications identified.").trim(),
         evidence: (r.evidence || []).filter(e => e && e.point).map(e => ({ point: e.point.trim(), page: e.page > 0 ? e.page : 0 })) };
     }),
     cross: (a.cross_cutting || "").trim(), cautions: (a.cautions || "").trim(),
     follow: (a.follow_up || []).map(x => String(x).trim()).filter(Boolean).slice(0, 5),
-    fromAbstract: !full, made: Date.now(), model: model, hash: rqHash()
+    fromAbstract: !full, made: Date.now(), model: model, hash: ver.hash, proj: proj.id, ver: ver.uid
   };
-  await DB.set("impl:" + d.id, result).catch(() => {});
+  await DB.set(implKey(d.id, proj.id), result).catch(() => {});
+  const leg = await DB.get("impl:" + d.id).catch(() => null);
+  if (leg && leg.rqs && rqLegacyOwner(leg) === proj.id) await DB.tx("kv", "readwrite", st => st.delete("impl:" + d.id)).catch(() => {});
   return result;
 }
-function implText(d, r){
-  const L = [];
+function implText(d, r, p){
+  const f = rqFindVersion(r, p && p.id), L = [];
   L.push("Implications for my research: " + (d.title || "Untitled") + (d.year ? " (" + d.year + ")" : ""));
   L.push("Overall relevance: " + r.overall, "", r.summary, "");
   r.rqs.forEach(x => {
-    const q = RESEARCH_QUESTIONS.find(y => y.id === x.id);
+    const q = p ? rqQuestion(p, x.id, f.v) : null;
     L.push(x.id + " (" + x.relevance + (x.role && x.role !== "not relevant" ? ", " + x.role : "") + ")" + (q ? ": " + q.text : ""));
     L.push(x.implications);
     x.evidence.forEach(e => L.push("  - " + e.point + (e.page ? " (p. " + e.page + ")" : "")));
@@ -3481,14 +3807,16 @@ function implText(d, r){
   return L.join("\n");
 }
 const LEVEL_LABEL = { high: "High relevance", medium: "Medium relevance", low: "Low relevance", none: "Not relevant" };
-function showImplications(d, r){
-  const stale = r.hash !== rqHash();
+function showImplications(d, r, p){
+  const cur = rqCurrent(p), f = rqFindVersion(r, p.id);
+  const stale = !cur || r.hash !== cur.hash;
+  const verLine = f.v ? "Assessed against " + p.name + ", version " + rqNo(p, f.v) + " (" + rqDate(f.v.made) + ")." : "Assessed against earlier questions for " + p.name + " that aren’t saved as a version.";
   const rqBlock = x => {
-    const q = RESEARCH_QUESTIONS.find(y => y.id === x.id);
+    const q = rqQuestion(p, x.id, f.v);
     const quiet = x.relevance === "none";
     return el("div", { class: "impl-rq" + (quiet ? " quiet" : "") },
       el("div", { class: "impl-head" },
-        el("button", { class: "impl-id src-title", style: "font-size:1.1rem", "aria-label": "All papers for " + x.id, onclick: () => openRqList(x.id, "high") }, x.id),
+        el("button", { class: "impl-id src-title", style: "font-size:1.1rem", "aria-label": "All papers for " + x.id, onclick: () => { RQ_ACTIVE = p.id; openRqList(x.id, "high"); } }, x.id),
         el("span", { class: "impl-tag lvl-" + x.relevance, text: LEVEL_LABEL[x.relevance] + (x.role && x.role !== "not relevant" && !quiet ? ", " + x.role : "") })),
       q ? el("p", { class: "impl-q", text: q.text }) : null,
       el("p", { class: "impl-body", text: x.implications }),
@@ -3496,9 +3824,11 @@ function showImplications(d, r){
   };
   quizBody(
     el("h2", { text: "Implications for your research" }),
+    rqProjectChips(p, x => { RQ_ACTIVE = x.id; openImplications(d.id, x.id); }),
     el("p", { class: "meta", text: (d.title || "") + (d.year ? " (" + d.year + ")" : "") }),
     el("p", {}, el("span", { class: "impl-tag lvl-" + r.overall, text: "Overall: " + LEVEL_LABEL[r.overall] })),
-    stale ? el("p", { class: "banner", text: "Your research questions have changed since this was made. Tap Redo to update it." }) : null,
+    el("p", { class: "hint", text: verLine }),
+    stale && cur ? el("p", { class: "banner", text: "Version " + rqNo(p, cur) + " of these questions is now current. Tap Redo to update this analysis." }) : null,
     r.fromAbstract ? el("p", { class: "hint", text: "Based on the abstract only, as the PDF couldn’t be read." }) : null,
     el("p", { class: "impl-summary", text: r.summary }),
     ...r.rqs.slice().sort((a, b) => LEVELS.indexOf(a.relevance) - LEVELS.indexOf(b.relevance)).map(rqBlock),
@@ -3507,9 +3837,9 @@ function showImplications(d, r){
     r.follow.length ? el("div", { class: "section" }, el("h3", { text: "Worth following up" }), el("ul", { class: "impl-ev" }, ...r.follow.map(f => el("li", { text: f })))) : null,
     el("p", { class: "hint", text: "Written by " + r.model + " on " + new Date(r.made).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + ". Check page references before citing." }),
     el("div", { class: "actions" },
-      el("button", { class: "btn", text: "Copy as text", onclick: async () => toast(await copyTextSafe(implText(d, r)) ? "Copied." : "Couldn’t copy. Your browser blocked it.") }),
-      el("button", { class: "btn line", text: "Redo", onclick: () => newImplications(d) }),
-      el("button", { class: "btn line", text: "All papers by RQ", onclick: openRqOverview })));
+      el("button", { class: "btn", text: "Copy as text", onclick: async () => toast(await copyTextSafe(implText(d, r, p)) ? "Copied." : "Couldn’t copy. Your browser blocked it.") }),
+      el("button", { class: "btn line", text: "Redo", onclick: () => newImplications(d, p.id) }),
+      el("button", { class: "btn line", text: "All papers by RQ", onclick: () => { RQ_ACTIVE = p.id; openRqOverview(); } })));
 }
 async function copyTextSafe(t){
   try { await navigator.clipboard.writeText(t); return true; }
@@ -3519,29 +3849,39 @@ async function copyTextSafe(t){
     ta.remove(); return ok;
   }
 }
-async function openImplications(docId){
+async function openImplications(docId, projId){
   navEnter(openImplications, arguments, "My research");
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "quiz";
-  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openImplications(docId)) }));
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openImplications(docId, projId)) }));
   $("#sheet").classList.add("open");
-  if (!aiKeyReady()){ openGeminiSettings(() => openImplications(docId)); return; }
-  const saved = await DB.get("impl:" + docId).catch(() => null);
-  if (saved && saved.rqs) showImplications(d, saved); else newImplications(d);
+  const p = (projId && rqProject(projId)) || rqActive();
+  if (!p || !rqCurrent(p)){ quizBody(el("h2", { text: "My research" }), ...rqEmpty()); return; }
+  if (!aiKeyReady()){ openGeminiSettings(() => openImplications(docId, p.id)); return; }
+  const saved = await implGet(docId, p.id);
+  if (saved) showImplications(d, saved, p);
+  else if (rqProjects().length > 1){
+    quizBody(el("h2", { text: "Implications for your research" }),
+      rqProjectChips(p, x => { RQ_ACTIVE = x.id; openImplications(docId, x.id); }),
+      el("p", { class: "meta", text: (d.title || "") + (d.year ? " (" + d.year + ")" : "") }),
+      el("p", { text: "This paper hasn’t been analysed for " + p.name + " yet." }),
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Analyse for " + p.name, onclick: () => newImplications(d, p.id) })));
+  } else newImplications(d, p.id);
 }
-async function newImplications(d){
+async function newImplications(d, projId){
+  const p = rqProject(projId) || rqActive();
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
-  quizBody(el("h2", { text: "Analysing the paper" }), el("p", { text: d.title || "" }), status,
+  quizBody(el("h2", { text: "Analysing the paper" }), el("p", { text: d.title || "" }), el("p", { class: "hint", text: "For " + p.name + "." }), status,
     el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   try {
-    const r = await makeImplications(d, t => status.textContent = t);
+    const r = await makeImplications(d, t => status.textContent = t, p.id);
     if (sheetMode !== "quiz") return;
-    showImplications(d, r);
+    showImplications(d, r, p);
   } catch (e) {
     if (sheetMode !== "quiz") return;
     quizBody(el("h2", { text: "Couldn’t analyse the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" },
-        el("button", { class: "btn", text: "Try again", onclick: () => newImplications(d) }),
+        el("button", { class: "btn", text: "Try again", onclick: () => newImplications(d, p.id) }),
         el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openImplications(d.id)) })));
   }
 }
@@ -3759,7 +4099,7 @@ async function askLibrary(question, prev, onStatus){
   };
   const prompt = [
     "You are a research assistant answering a question from a doctoral researcher using papers from their own reference library.",
-    "Research context: " + RESEARCH_CONTEXT,
+    (c => c ? "Research context: " + c : "")(((rqMain() && rqCurrent(rqMain())) || {}).context || ""),
     "",
     prev ? "Earlier in this conversation they asked: " + prev.question + "\nYou answered: " + prev.answer.slice(0, 4000) + "\n" : "",
     "Question: " + question,
@@ -3946,6 +4286,7 @@ async function buildBackup(opts, onStatus){
   BK_LOCAL.forEach(k => { const v = localStorage.getItem(k); if (v != null) local[k] = v; });
   const g = gem(); const gCopy = Object.assign({}, g); if (!opts.key) delete gCopy.key;
   local[GEM_KEY] = JSON.stringify(gCopy);
+  if (rqStore().projects.length) local[RQ_KEY] = JSON.stringify(rqStore());
   [OAI_KEY, OA_KEY].forEach(k => { const c = Object.assign({}, lsGet(k, {})); if (!opts.key) delete c.key; if (Object.keys(c).length) local[k] = JSON.stringify(c); });
   if (opts.keysOnly){
     const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], "mfe-helper": local["mfe-helper"] }, entries: [] });
@@ -3961,6 +4302,7 @@ async function restoreBackup(file, onStatus){
   onStatus("Reading the file…");
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { throw new Error("That file couldn’t be read. Choose a backup made by this app."); }
+  if (data && data.app === "papers-for-mendeley" && data.kind === "rq-setup"){ onStatus("Adding your research questions…"); return { setup: await rqImportSetup(data) }; }
   if (!data || data.app !== "papers-for-mendeley" || data.kind !== "backup" || !Array.isArray(data.entries)) throw new Error("That isn’t a backup from this app.");
   const incomingMeta = (data.entries.find(e => e[0] === "embmeta") || [])[1];
   const currentMeta = await DB.get("embmeta").catch(() => null);
@@ -3985,6 +4327,8 @@ async function restoreBackup(file, onStatus){
   }
   if (batch.length) await kvPutMany(batch);
   const local = data.local || {};
+  if (typeof local[RQ_KEY] === "string"){ try { const inc = JSON.parse(local[RQ_KEY]); const mg = rqMerge(rqStore(), inc); if (rqSig(mg) !== rqSig(rqStore())) rqSave(mg); } catch (e) {} }
+  await rqAdoptLegacy();
   BK_LOCAL.forEach(k => { if (typeof local[k] === "string" && !(k === "mfe-helper" && lsGet(k, {}).url)) localStorage.setItem(k, local[k]); });
   if (typeof local[GEM_KEY] === "string"){
     try { const inc = JSON.parse(local[GEM_KEY]); const mine = gem(); lsSet(GEM_KEY, Object.assign({}, inc, mine.key && !inc.key ? { key: mine.key } : {}, mine.key && inc.key ? { key: inc.key } : {})); } catch (e) {}
@@ -4048,6 +4392,10 @@ function openBackup(){
     const f = pick.files && pick.files[0]; pick.value = ""; if (!f) return;
     try {
       const c = await restoreBackup(f, t => rstatus.textContent = t);
+      if (c.setup){ const u = c.setup;
+        rstatus.textContent = (u.changed ? "Added " + (u.names.join(", ") || "your research questions") + "." : "Those research questions were already here, so nothing was added.") +
+          (u.linked ? " " + u.linked + " earlier analys" + (u.linked === 1 ? "is is" : "es are") + " now linked to them." : "") + (u.changed ? " They’ll sync to your other devices through Mendeley." : "");
+        return; }
       rstatus.textContent = (helperUrl() ? "" : "No sending helper address is set yet: add it under Sending helper. ") + (c.keys ? c.keys + " API key" + (c.keys === 1 ? "" : "s") + " restored. " : "") + "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
       toast("Backup restored.");
     } catch (e) { rstatus.textContent = e.message; }
@@ -4057,7 +4405,7 @@ function openBackup(){
     el("h2", { text: "Backup and restore" }),
     el("p", { text: "Moves the things this app keeps on this device to another copy of the app: Safari, the home-screen app, or another device such as your Boox." }),
     el("div", { class: "section" }, el("h3", { text: "Make a backup" }),
-      el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, My research analyses, Ask my library questions, and reader and AI settings." }),
+      el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, research projects and My research analyses, Ask my library questions, and reader and AI settings." }),
       lab(withText, "Include the text of papers you’ve opened", "Bigger file, but saves downloading and reading them again."),
       lab(withKey, "Include my API keys (AI and OpenAlex)", "Only if you’ll keep the file private. Otherwise you’ll paste the keys in again."),
       el("div", { class: "actions" }, make), status, result),
@@ -4072,18 +4420,16 @@ function openBackup(){
 }
 
 /* ================= Research questions overview (built from saved analyses) ================= */
-async function allAnalyses(){
-  const out = [];
-  (await kvEntries("impl:")).forEach(([k, v]) => { const id = k.slice(5); const d = S.lib.get(id); if (d && v && v.rqs) out.push({ d: d, r: v, stale: v.hash !== rqHash() }); });
-  return out;
-}
 const BATCH = { running: false, stop: false };
 async function openRqOverview(){
   navEnter(openRqOverview, arguments, "Research questions");
   sheetId = null; sheetMode = "rq";
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openRqOverview()) }));
   $("#sheet").classList.add("open");
-  const all = await allAnalyses();
+  const P = rqActive(), PV = P && rqCurrent(P);
+  if (!PV){ quizBody(el("h2", { text: "Your research questions" }), ...rqEmpty()); return; }
+  RQ_ACTIVE = P.id;
+  const all = await allAnalyses(P.id);
   const stale = all.filter(x => x.stale).length;
   const list = visible().filter(d => d.file_attached || d.abstract);
   const done = new Set(all.filter(x => !x.stale).map(x => x.d.id));
@@ -4101,7 +4447,7 @@ async function openRqOverview(){
         if (BATCH.stop) break;
         let tries = 0;
         for (;;){
-          try { await makeImplications(d, t => { status.textContent = "Paper " + (n + 1) + " of " + todo.length + ": " + (d.title || "").slice(0, 50) + ". " + t; }); n++; break; }
+          try { await makeImplications(d, t => { status.textContent = "Paper " + (n + 1) + " of " + todo.length + ": " + (d.title || "").slice(0, 50) + ". " + t; }, P.id); n++; break; }
           catch (e) {
             if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")){ BATCH.stop = true; daily = true; break; }
             if (e.status === 429 && tries++ < 3){ status.textContent = "The AI asked to slow down. Waiting 30 seconds…"; await new Promise(r => setTimeout(r, 30000)); continue; }
@@ -4116,7 +4462,7 @@ async function openRqOverview(){
       const live = $("#sheetBody [aria-live]"); if (live) live.textContent = msg; toast(msg, 7000);
     }
   });
-  const cards = RESEARCH_QUESTIONS.map(q => {
+  const cards = PV.questions.map(q => {
     let hi = 0, med = 0;
     all.forEach(x => { const r = x.r.rqs.find(y => y.id === q.id); if (!r) return; if (r.relevance === "high") hi++; else if (r.relevance === "medium") med++; });
     return el("button", { class: "impl-rq", style: "display:block;width:100%;text-align:left;cursor:pointer;color:var(--ink)", onclick: () => openRqList(q.id, "high") },
@@ -4124,19 +4470,27 @@ async function openRqOverview(){
         el("span", { class: "impl-tag lvl-high", text: hi + " high" }), el("span", { class: "impl-tag lvl-medium", text: med + " medium" })),
       el("p", { class: "impl-q", style: "color:var(--ink)", text: q.text }));
   });
+  const older = all.filter(x => x.stale).reduce((m, x) => { const f = rqFindVersion(x.r, P.id); const k = f.v ? "version " + rqNo(P, f.v) : "older questions not saved as a version"; m[k] = (m[k] || 0) + 1; return m; }, {});
   quizBody(
     el("h2", { text: "Your research questions" }),
-    el("p", { class: "hint", text: all.length + " paper" + (all.length === 1 ? " has" : "s have") + " been analysed" + (stale ? ", " + stale + " of them with earlier versions of your questions" : "") + ". Tap a question to see its papers." }),
+    rqProjectChips(P, x => { RQ_ACTIVE = x.id; NAV.replaying = true; openRqOverview(); }),
+    rqVersionLine(P),
+    el("div", { class: "tags" },
+      el("button", { class: "btn line small", text: "Edit questions", onclick: () => openRqEdit(P.id) }),
+      el("button", { class: "btn line small", text: "Versions", onclick: () => openRqHistory(P.id) }),
+      el("button", { class: "btn line small", text: "Projects", onclick: openRqProjects })),
+    el("p", { class: "hint", text: all.length + " paper" + (all.length === 1 ? " has" : "s have") + " been analysed for " + P.name + ". " + (stale ? "Not yet updated to the current version: " + Object.keys(older).map(k => older[k] + " made with " + k).join(", ") + ". " : "") + "Tap a question to see its papers." }),
     ...cards,
     el("div", { class: "section" }, el("h3", { text: "Analyse more papers" }),
-      el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with your current questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards your AI usage limit." }),
+      el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with the current version of these questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards your AI usage limit." }),
       el("div", { class: "actions" }, go), status));
 }
 async function openRqList(rqId, level, role){
   navEnter(openRqList, arguments, rqId);
   sheetMode = "rq";
-  const q = RESEARCH_QUESTIONS.find(x => x.id === rqId); if (!q) return;
-  const all = await allAnalyses();
+  const P = rqActive(); if (!P) return;
+  const q = rqQuestion(P, rqId, rqCurrent(P)); if (!q) return;
+  const all = await allAnalyses(P.id);
   const order = { high: 0, medium: 1, low: 2, none: 3 };
   const rows = all.map(x => ({ d: x.d, stale: x.stale, r: x.r.rqs.find(y => y.id === rqId) }))
     .filter(x => x.r && (level === "high" ? x.r.relevance === "high" : x.r.relevance === "high" || x.r.relevance === "medium"))
@@ -4151,6 +4505,7 @@ async function openRqList(rqId, level, role){
   };
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "All RQs", onclick: openRqOverview }));
   quizBody(
+    el("p", { class: "hint", text: P.name }),
     el("p", { class: "impl-id", text: q.id }),
     el("p", { class: "impl-q", style: "font-size:.95rem", text: q.text }),
     el("div", { class: "filters", style: "flex-wrap:wrap" },
@@ -4162,7 +4517,7 @@ async function openRqList(rqId, level, role){
       el("button", { class: "src-title", onclick: () => { randomPick = false; openSheet(x.d.id); } }, (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
       el("div", { class: "impl-head", style: "margin-top:6px" },
         el("span", { class: "impl-tag lvl-" + x.r.relevance, text: LEVEL_LABEL[x.r.relevance] + (x.r.role ? ", " + x.r.role : "") }),
-        x.stale ? el("span", { class: "hint", text: "made with earlier questions" }) : null),
+        x.stale ? el("span", { class: "hint", text: (f => f.v ? "made with version " + rqNo(P, f.v) : "made with earlier questions")(rqFindVersion(x.r, P.id)) }) : null),
       el("p", { class: "impl-body", text: x.r.implications }),
       x.r.evidence.some(e => e.page) && x.d.file_attached ? el("div", { class: "tags" }, ...Array.from(new Set(x.r.evidence.filter(e => e.page).map(e => e.page))).map(p => el("button", { class: "btn line small", text: "p. " + p, onclick: () => openReaderAt(x.d.id, p) }))) : null)),
     rows.length ? el("div", { class: "actions" },
@@ -4256,8 +4611,8 @@ async function topicClusters(onStatus){
   G.clusters = res; return res;
 }
 async function rqLinks(){
-  const out = new Map();
-  (await kvEntries("impl:").catch(() => [])).forEach(([k, v]) => { const id = k.slice(5); if (!v || !v.rqs) return; v.rqs.forEach(r => { if (r.relevance === "high" || r.relevance === "medium"){ if (!out.has(id)) out.set(id, []); out.get(id).push({ rq: r.id, level: r.relevance }); } }); });
+  const out = new Map(), M = rqMain(); if (!M) return out;
+  (await allAnalyses(M.id)).forEach(({ d, r: v }) => { const id = d.id; v.rqs.forEach(r => { if (r.relevance === "high" || r.relevance === "medium"){ if (!out.has(id)) out.set(id, []); out.get(id).push({ rq: r.id, level: r.relevance }); } }); });
   return out;
 }
 function sharedNodes(paperIds, nodes, links, opts){
@@ -4393,7 +4748,7 @@ async function openGraph(mode, centreId){
     else if (n.type === "tag"){ body = "Tag on " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Show in library", onclick: () => { S.view.tag = n.label; S.view.shown = 150; saveView(); closeSheet(); } })); }
     else if (n.type === "author"){ body = "Author of " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Search library", onclick: () => { closeSheet(); const si = $("#search"); if (si){ si.value = n.label.split(" ").pop(); si.dispatchEvent(new Event("input")); } } })); }
     else if (n.type === "folder"){ body = "Folder holding " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Show in library", onclick: () => { S.view.folder = n.fid; saveView(); closeSheet(); } })); }
-    else if (n.type === "rq"){ const q = RESEARCH_QUESTIONS.find(x => x.id === n.label); body = q ? q.text : ""; acts.push(el("button", { class: "btn small", text: "Papers for " + n.label, onclick: () => openRqList(n.label, "high") })); }
+    else if (n.type === "rq"){ const M = rqMain(); const q = M && rqQuestion(M, n.label, rqCurrent(M)); body = q ? q.text : ""; acts.push(el("button", { class: "btn small", text: "Papers for " + n.label, onclick: () => { RQ_ACTIVE = M && M.id; openRqList(n.label, "high"); } })); }
     info.replaceChildren(el("p", { class: "kg-head", text: head }), body ? el("p", { class: "hint", text: body }) : "", acts.length ? el("div", { class: "actions" }, ...acts) : "");
   };
   const citeBar = el("div", { class: "hint", style: "margin:0 0 6px" });
@@ -5697,6 +6052,7 @@ async function start(){
   cleanupNaturalVoice();
   try {
     const docs = await DB.all(); (docs || []).forEach(d => S.lib.set(d.id, d));
+    rqHideSettingsDocs(); rqAdoptLegacy();
     S.folders = (await DB.get("folders")) || []; S.members = (await DB.get("members")) || {};
   } catch (e) {}
   render();
