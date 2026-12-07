@@ -1142,7 +1142,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 63;
+const APP_VERSION = 64;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -4891,7 +4891,41 @@ async function kvEntries(prefix){
   const vals = (await DB.tx("kv", "readonly", s => s.getAll(range))) || [];
   return keys.map((k, i) => [k, vals[i]]);
 }
-/** Builds a backup file. opts.key includes API keys; opts.keysOnly makes the small keys file. */
+/* ----- Password encryption for API keys in backups -----
+   Keys are encrypted with AES-256-GCM. The encryption key is derived from the user's
+   password with PBKDF2 (SHA-256, 600,000 rounds) and a random salt, so the file can be
+   emailed safely as long as the password is strong and sent separately (or not at all). */
+const SEAL_ITER = 600000;
+/** Derives an AES-GCM key from a password and salt. */
+async function keyFromPass(pass, salt, iter){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+/** Encrypts a small object with a password. Returns a JSON-safe sealed record. */
+async function sealSecret(obj, pass){
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await keyFromPass(pass, salt, SEAL_ITER);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+  return { v: 1, alg: "AES-256-GCM", kdf: "PBKDF2-SHA256", iter: SEAL_ITER, salt: b64url(salt), iv: b64url(iv), data: b64url(new Uint8Array(ct)) };
+}
+/** Decrypts a sealed record. Throws a clear error if the password is wrong. */
+async function openSecret(sec, pass){
+  try {
+    const key = await keyFromPass(pass, unb64url(sec.salt), sec.iter || SEAL_ITER);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64url(sec.iv) }, key, unb64url(sec.data));
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch (e) { const err = new Error("That password doesn’t match this file. Try again."); err.badPass = true; throw err; }
+}
+/** Takes the API keys out of a backup's settings and returns them encrypted, leaving the settings key-free. */
+async function sealKeys(local, pass){
+  const keys = {};
+  [GEM_KEY, OAI_KEY, OA_KEY].forEach(k => {
+    if (typeof local[k] !== "string") return;
+    try { const o = JSON.parse(local[k]); if (o.key){ keys[k] = o.key; delete o.key; local[k] = JSON.stringify(o); } } catch (e) {}
+  });
+  return Object.keys(keys).length ? sealSecret(keys, pass) : null;
+}
+/** Builds a backup file. opts.key includes API keys, encrypted with opts.pass; opts.keysOnly makes the small keys file. */
 async function buildBackup(opts, onStatus){
   const entries = [];
   const prefixes = BK_PREFIXES.concat(opts.text ? ["txt:", "files:"] : []);
@@ -4903,23 +4937,34 @@ async function buildBackup(opts, onStatus){
   local[GEM_KEY] = JSON.stringify(gCopy);
   if (rqStore().projects.length) local[RQ_KEY] = JSON.stringify(rqStore());
   [OAI_KEY, OA_KEY].forEach(k => { const c = Object.assign({}, lsGet(k, {})); if (!opts.key) delete c.key; if (Object.keys(c).length) local[k] = JSON.stringify(c); });
+  // With keys included, they're always encrypted with the user's password before going in the file
+  const secret = opts.key ? await sealKeys(local, opts.pass) : null;
   if (opts.keysOnly){
-    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], "mfe-helper": local["mfe-helper"] }, entries: [] });
+    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], "mfe-helper": local["mfe-helper"] }, secret: secret, entries: [] });
     return { file: new File([json], "papers-keys-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: {} };
   }
   onStatus("Writing the file…");
   const counts = { index: entries.filter(e => /^emb:/.test(e[0])).length, deep: entries.filter(e => /^chk:/.test(e[0])).length, quizzes: entries.filter(e => /^quiz:/.test(e[0])).length, analyses: entries.filter(e => /^impl:/.test(e[0])).length, texts: entries.filter(e => /^txt:/.test(e[0])).length };
   const askhist = entries.find(e => e[0] === "askhist"); counts.questions = askhist ? (askhist[1] || []).length : 0;
-  const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: counts, local: local, entries: entries });
+  const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: counts, local: local, secret: secret, entries: entries });
   return { file: new File([json], "papers-backup-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: counts };
 }
-/** Restores a backup, keys file or research setup file, merging with what's on the device rather than replacing it. */
-async function restoreBackup(file, onStatus){
+/** Restores a backup, keys file or research setup file, merging with what's on the device rather than replacing it.
+    pass unlocks encrypted keys; skipKeys restores everything else. Throws an error with needPass when a password is needed. */
+async function restoreBackup(file, onStatus, pass, skipKeys){
   onStatus("Reading the file…");
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { throw new Error("That file couldn’t be read. Choose a backup made by this app."); }
   if (data && data.app === "papers-for-mendeley" && data.kind === "rq-setup"){ onStatus("Adding your research questions…"); return { setup: await rqImportSetup(data) }; }
   if (!data || data.app !== "papers-for-mendeley" || data.kind !== "backup" || !Array.isArray(data.entries)) throw new Error("That isn’t a backup from this app.");
+  // Encrypted keys: unlock them with the password and put them back into the settings before restoring
+  if (data.secret && !skipKeys){
+    if (!pass){ const err = new Error("This file’s API keys are protected with a password."); err.needPass = true; throw err; }
+    onStatus("Unlocking your keys…");
+    const keys = await openSecret(data.secret, pass);
+    data.local = data.local || {};
+    Object.keys(keys).forEach(k => { let o = {}; try { o = JSON.parse(data.local[k] || "{}"); } catch (e) {} o.key = keys[k]; data.local[k] = JSON.stringify(o); });
+  }
   const incomingMeta = (data.entries.find(e => e[0] === "embmeta") || [])[1];
   const currentMeta = await DB.get("embmeta").catch(() => null);
   if (incomingMeta && currentMeta && currentMeta.model && incomingMeta.model && currentMeta.model !== incomingMeta.model){
@@ -4965,6 +5010,16 @@ function openBackup(){
   sheetId = null; sheetMode = "backup";
   const withText = el("input", { type: "checkbox" });
   const withKey = el("input", { type: "checkbox" });
+  // Password boxes for encrypting keys: one pair for the full backup, one for the keys file
+  const passPair = () => {
+    const a = el("input", { type: "password", autocomplete: "new-password", placeholder: "Password", "aria-label": "Password for the keys" });
+    const b = el("input", { type: "password", autocomplete: "new-password", placeholder: "Same password again", "aria-label": "Password again" });
+    return { box: el("div", { style: "display:grid;gap:8px;margin:6px 0" }, a, b),
+      get(){ const v = a.value; if (v.length < 8){ toast("Use a password of at least 8 characters."); a.focus(); return null; } if (v !== b.value){ toast("The two passwords don’t match."); b.focus(); return null; } return v; } };
+  };
+  const fullPass = passPair(), keysPass = passPair();
+  fullPass.box.hidden = true;
+  withKey.addEventListener("change", () => { fullPass.box.hidden = !withKey.checked; });
   const keyStatus = el("p", { class: "hint", "aria-live": "polite" }), keyResult = el("div", {});
   const offerFile = (file, box) => {
     const canShare = navigator.canShare && navigator.canShare({ files: [file] });
@@ -4977,9 +5032,11 @@ function openBackup(){
       }})));
   };
   const keysBtn = el("button", { class: "btn", text: "Make keys file", onclick: async () => {
-    const r = await buildBackup({ key: true, keysOnly: true }, () => {});
+    const pw = keysPass.get(); if (!pw) return;
+    keyStatus.textContent = "Encrypting…";
+    const r = await buildBackup({ key: true, keysOnly: true, pass: pw }, () => {});
     const n = [gem().key, lsGet(OAI_KEY, {}).key, oaKey()].filter(Boolean).length, h = !!lsGet("mfe-helper", {}).url;
-    keyStatus.textContent = n || h ? "Ready, with " + [n ? n + " key" + (n === 1 ? "" : "s") : "", h ? "your sending helper address" : ""].filter(Boolean).join(" and ") + ". Save it somewhere private, such as iCloud Drive or On My iPhone." : "There are no keys or helper address on this device to back up.";
+    keyStatus.textContent = n || h ? "Ready, with " + [n ? n + " key" + (n === 1 ? "" : "s") : "", h ? "your sending helper address" : ""].filter(Boolean).join(" and ") + ". The keys are encrypted with your password, so you can email the file to yourself. Don’t send the password with it." : "There are no keys or helper address on this device to back up.";
     if (n || h) offerFile(r.file, keyResult); else keyResult.replaceChildren();
   } });
   const status = el("p", { class: "hint", "aria-live": "polite" });
@@ -4987,9 +5044,10 @@ function openBackup(){
   const lab = (input, text, hint) => el("label", { style: "display:flex;gap:10px;align-items:flex-start;padding:8px 0" }, input, el("span", {}, text, hint ? el("span", { class: "hint", style: "display:block", text: hint }) : null));
   const make = el("button", { class: "btn", text: "Make backup file" });
   make.addEventListener("click", async () => {
+    const pw = withKey.checked ? fullPass.get() : null; if (withKey.checked && !pw) return;
     make.disabled = true; result.replaceChildren();
     try {
-      const r = await buildBackup({ text: withText.checked, key: withKey.checked }, t => status.textContent = t);
+      const r = await buildBackup({ text: withText.checked, key: withKey.checked, pass: pw }, t => status.textContent = t);
       const c = r.counts;
       status.textContent = "Ready (" + (r.file.size / 1048576).toFixed(1) + " MB): " + c.index + " papers indexed, full text for " + c.deep + ", " + c.quizzes + " quizzes, " + c.analyses + " analyses, " + c.questions + " questions" + (withText.checked ? ", " + c.texts + " paper texts" : "") + ".";
       const canShare = navigator.canShare && navigator.canShare({ files: [r.file] });
@@ -5005,18 +5063,32 @@ function openBackup(){
   });
   const pick = el("input", { type: "file", accept: "application/json,.json", class: "sr", "aria-hidden": "true", tabindex: "-1" });
   const rstatus = el("p", { class: "hint", "aria-live": "polite" });
-  pick.addEventListener("change", async () => {
-    const f = pick.files && pick.files[0]; pick.value = ""; if (!f) return;
+  const unlock = el("div", {});
+  // Restores the chosen file; asks for the password when its keys are encrypted
+  const doRestore = async (f, pw, skipKeys) => {
     try {
-      const c = await restoreBackup(f, t => rstatus.textContent = t);
+      const c = await restoreBackup(f, t => rstatus.textContent = t, pw, skipKeys);
+      unlock.replaceChildren();
       if (c.setup){ const u = c.setup;
         rstatus.textContent = (u.changed ? "Added " + (u.names.join(", ") || "your research questions") + "." : "Those research questions were already here, so nothing was added.") +
           (u.linked ? " " + u.linked + " earlier analys" + (u.linked === 1 ? "is is" : "es are") + " now linked to them." : "") + (u.changed ? " They’ll sync to your other devices through Mendeley." : "");
         return; }
       rstatus.textContent = (helperUrl() ? "" : "No sending helper address is set yet: add it under Sending helper. ") + (c.keys ? c.keys + " API key" + (c.keys === 1 ? "" : "s") + " restored. " : "") + "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
       toast("Backup restored.");
-    } catch (e) { rstatus.textContent = e.message; }
-  });
+    } catch (e) {
+      rstatus.textContent = e.message;
+      if (e.needPass || e.badPass){
+        const pin = el("input", { type: "password", autocomplete: "current-password", placeholder: "Password", "aria-label": "Password for the keys" });
+        const go = () => { if (pin.value) doRestore(f, pin.value, false); };
+        pin.addEventListener("keydown", ev => { if (ev.key === "Enter"){ ev.preventDefault(); go(); } });
+        setKids(unlock, el("div", { style: "display:grid;gap:8px;margin:6px 0" }, pin),
+          el("div", { class: "actions" }, el("button", { class: "btn", text: "Unlock and restore", onclick: go }),
+            el("button", { class: "btn line", text: "Restore without the keys", onclick: () => doRestore(f, null, true) })));
+        setTimeout(() => pin.focus(), 50);
+      }
+    }
+  };
+  pick.addEventListener("change", () => { const f = pick.files && pick.files[0]; pick.value = ""; if (f) doRestore(f, null, false); });
   $("#sheetRight").replaceChildren();
   quizBody(
     el("h2", { text: "Backup and restore" }),
@@ -5024,14 +5096,16 @@ function openBackup(){
     el("div", { class: "section" }, el("h3", { text: "Make a backup" }),
       el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, research projects and My research analyses, Ask my library questions, and reader and AI settings." }),
       lab(withText, "Include the text of papers you’ve opened", "Bigger file, but saves downloading and reading them again."),
-      lab(withKey, "Include my API keys (AI and OpenAlex)", "Only if you’ll keep the file private. Otherwise you’ll paste the keys in again."),
+      lab(withKey, "Include my API keys (AI and OpenAlex)", "Encrypted with a password you choose. You’ll need the password to restore them."),
+      fullPass.box,
       el("div", { class: "actions" }, make), status, result),
     el("div", { class: "section" }, el("h3", { text: "Back up just my keys" }),
-      el("p", { class: "hint", text: "A tiny file with your Gemini, OpenAI and OpenAlex keys and your sending helper address, so a reinstalled app can get them back in one go. Restore it below. Anyone with the file can use the keys, so don’t share or email it." }),
+      el("p", { class: "hint", text: "A tiny file with your Gemini, OpenAI and OpenAlex keys and your sending helper address, so a reinstalled app can get them back in one go. The keys are encrypted with a password you choose, so the file is safe to email to yourself. The password can’t be recovered, so pick one you’ll remember." }),
+      keysPass.box,
       el("div", { class: "actions" }, keysBtn), keyStatus, keyResult),
     el("div", { class: "section" }, el("h3", { text: "Restore a backup" }),
       el("p", { class: "hint", text: "Adds the backup (or keys file) to whatever is already here. Newer quizzes and analyses on this device are kept." }),
-      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose backup file", onclick: () => pick.click() })), pick, rstatus),
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose backup file", onclick: () => pick.click() })), pick, rstatus, unlock),
     el("p", { class: "hint", text: "Not included: PDFs, your Mendeley sign-in and changes still waiting to reach Mendeley. Your library, notes and highlights come from Mendeley anyway." }));
   $("#sheet").classList.add("open");
 }
