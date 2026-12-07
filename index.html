@@ -18,6 +18,7 @@
 <style>
 @font-face{font-family:"OpenDyslexic";font-style:normal;font-weight:400;font-display:swap;src:url("https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.3.0/files/opendyslexic-latin-400-normal.woff2") format("woff2")}
 @font-face{font-family:"OpenDyslexic";font-style:normal;font-weight:700;font-display:swap;src:url("https://cdn.jsdelivr.net/npm/@fontsource/opendyslexic@5.3.0/files/opendyslexic-latin-700-normal.woff2") format("woff2")}
+/* ---- Colours, fonts and safe areas (light theme; dark theme below) ---- */
 :root{
   --bg:#E9EDF1; --surface:#F8FAFB; --ink:#18202B; --muted:#5B6676; --line:#CCD4DD;
   --accent:#4338A8; --accent-ink:#FFFFFF; --accent-soft:#E3E0F7; --star:#B7791F; --danger:#B42318; --warn-bg:#FFF4D6; --warn-ink:#6B4A00;
@@ -33,6 +34,7 @@
     color-scheme:dark;
   }
 }
+/* ---- Base elements, buttons, chips and form fields ---- */
 *,*::before,*::after{box-sizing:inherit}
 html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased}
@@ -64,6 +66,7 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .selects{display:flex;gap:8px;margin-top:8px}
 .selects select{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 10px;font-size:.88rem;color:var(--muted)}
 .banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:10px 14px;margin:10px 0 0;font-size:.9rem;display:flex;gap:10px;align-items:center;justify-content:space-between}
+/* ---- Library list ---- */
 .list{list-style:none;margin:8px 0 0;padding:0}
 .row{display:grid;grid-template-columns:3.6rem 1fr;gap:12px;padding:14px 0;border-top:1px solid var(--line);cursor:pointer}
 .row:first-child{border-top:0}
@@ -86,6 +89,7 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .field{display:block;margin:14px 0}
 .field span{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
 .field input,.field textarea,.field select{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;font-size:16px}
+/* ---- Full-screen sheet and paper page ---- */
 .sheet{position:fixed;inset:0;z-index:20;background:var(--surface);overflow-y:auto;display:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .sheet.open{display:block;animation:rise .22s ease-out}
 @keyframes rise{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
@@ -180,6 +184,7 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:0 14px}
 .list:empty{display:none}
 
+/* ---- AI screens: quizzes, analyses ---- */
 .quiz-q{font-family:var(--sans);font-size:1.2rem;line-height:1.45;font-weight:600}
 .quiz-q.dys{font-family:"OpenDyslexic", var(--sans)}
 .quiz-opt{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:12px 14px;margin:8px 0;font-size:1rem;line-height:1.45}
@@ -207,7 +212,7 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .impl-body{margin:6px 0;line-height:1.55}
 .impl-ev{margin:6px 0 0;padding-left:1.2rem;font-size:.92rem}
 .impl-ev li{margin-bottom:4px}
-.kg-box{position:relative;width:100%;height:min(62vh,640px);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;touch-action:none}
+.kg-box{position:relative;width:100%;height:min(42vh,420px);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;touch-action:none}
 .kg{display:block;font-family:var(--sans)}
 .kg-link{stroke:var(--muted);stroke-opacity:.45;stroke-width:1}
 .kg-link.sim{stroke:var(--accent);stroke-opacity:.5}
@@ -238,6 +243,7 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .src-title{border:0;background:none;padding:0;text-align:left;font-family:var(--serif);font-weight:600;font-size:1rem;color:var(--accent);cursor:pointer}
 
 /* ---------- Text reader ---------- */
+/* ---- Reader overlay ---- */
 .rd{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;
   --rd-bg:#FAF4E4;--rd-ink:#2A2620;--rd-muted:#7A715F;--rd-line:#E4DAC2;--rd-bar:#F2EAD4;--rd-accent:#4338A8;--rd-hl-a:.75;
   background:var(--rd-bg);color:var(--rd-ink)}
@@ -316,14 +322,18 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 </style>
 </head>
 <body>
+<!-- Main page: the library list (drawn by render()) -->
 <div class="wrap" id="app"></div>
+<!-- Hidden file pickers: attach a PDF to the open paper, or add a new paper from a PDF -->
 <input type="file" id="pdfIn" accept="application/pdf,.pdf" class="sr" aria-hidden="true" tabindex="-1">
 <input type="file" id="newPdfIn" accept="application/pdf,.pdf" class="sr" aria-hidden="true" tabindex="-1">
+<!-- Full-screen sheet used by every other screen: top bar (Back or menu, title, actions), body -->
 <section class="sheet" id="sheet" role="dialog" aria-modal="true">
   <div class="sheet-bar"><button class="btn quiet back-btn" id="sheetClose">‹ Back</button><div class="sheet-title" id="sheetTitle" aria-hidden="true"></div><div id="sheetRight"></div></div>
   <div class="sheet-body" id="sheetBody"></div>
   <div class="sheet-foot" id="sheetFoot"></div>
 </section>
+<!-- Reader overlay: restyled PDF text with highlights, read-aloud, search and translation -->
 <section class="rd" id="rd" role="dialog" aria-modal="true" aria-label="Reader">
   <div class="rd-top">
     <button class="rd-tb" id="rdClose">Done</button>
@@ -344,6 +354,7 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
   <div class="rd-panel" id="rdPanel" hidden></div>
   <input type="file" id="rdPick" accept="application/pdf,.pdf" class="sr" aria-hidden="true" tabindex="-1">
 </section>
+<!-- Bottom tab bar and the three-line menu drawer -->
 <nav class="tabbar" id="tabbar" aria-label="Main" hidden></nav>
 <div class="drawer-back" id="drawerBack" hidden></div>
 <aside class="drawer" id="drawer" aria-label="Menu" hidden></aside>
@@ -352,22 +363,61 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 <script>
 (function(){
 "use strict";
+/* =====================================================================================
+   PAPERS: a phone and e-reader friendly front end for a Mendeley library.
+
+   How it fits together
+   - One self-contained page (this file), hosted on GitHub Pages. No build step.
+   - Mendeley is the source of truth. The library is copied to the device (IndexedDB
+     store "mendeley-front": "docs" for papers, "kv" for everything else) so it works offline.
+   - Reads go straight to the Mendeley API. Writes (edits, highlights, folders, uploads)
+     and PDF downloads go through a small Cloudflare Worker, the "sending helper",
+     because Mendeley blocks them from browsers. Changes wait in an outbox (S.outbox)
+     until they can be sent, see queue() and flush().
+   - Screens: the library list is the main page (#app). Every other screen draws into
+     the full-screen sheet (#sheet) and records itself with navEnter() so Back works.
+     The bottom tab bar switches between Library, Research and Graph; the three-line
+     menu holds everything else.
+   - The reader (#rd) is a separate overlay. PDFs are turned into a text "model"
+     (words with positions, grouped into paragraphs) so text can be restyled,
+     highlighted, read aloud, searched and translated.
+   - AI features (summaries, quizzes, My research, translation, Ask my library, reading
+     scanned PDFs) use Gemini or OpenAI, chosen in AI settings. Requests are written in
+     Gemini's format; openaiGenerate() converts them when OpenAI is chosen. On-screen
+     text says "AI" rather than naming the provider.
+   - Research projects and versioned questions sync between devices through one hidden
+     Mendeley entry, see rqSyncRemote().
+   - Keys (AI, OpenAlex) and the helper address are kept only in this device's
+     localStorage, never in this file.
+
+   Conventions
+   - Every function and top-level constant has a comment above it saying what it does.
+     Keep these up to date, and comment any new code the same way.
+   - el(tag, attrs, ...kids) builds DOM; screens are plain functions that call
+     navEnter(), set #sheetRight, then fill #sheetBody (often through quizBody()).
+   - British English in all on-screen text.
+   ===================================================================================== */
 
 /* ================= Settings ================= */
 // Optional: paste your Mendeley app ID here to skip the setup screen.
 const BUILT_IN_CLIENT_ID = "27835";
 
+// Mendeley API base address.
 const API = "https://api.mendeley.com";
+// Mendeley content types for each kind of record.
 const MT = {
   doc: "application/vnd.mendeley-document.1+json",
   folder: "application/vnd.mendeley-folder.1+json",
   ann: "application/vnd.mendeley-annotation.1+json",
   file: "application/vnd.mendeley-file.1+json"
 };
+// localStorage keys for config, token, sync metadata, outbox and view.
 const K = { cfg: "mfe-config", tok: "mfe-token", meta: "mfe-meta", out: "mfe-outbox", view: "mfe-view" };
 
 /* ================= Helpers ================= */
+// Shorthand for querySelector.
 const $ = (s, r) => (r || document).querySelector(s);
+/** Creates a DOM element. attrs: class, text, on<event> handlers, other attributes; kids: nodes or strings (null/false skipped). Also turns off Safari AutoFill on text fields. */
 function el(tag, attrs, ...kids){
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})){
@@ -385,13 +435,20 @@ function el(tag, attrs, ...kids){
   for (const c of kids){ if (c === null || c === undefined || c === false) continue; n.append(c.nodeType ? c : document.createTextNode(String(c))); }
   return n;
 }
+/** Reads a JSON value from localStorage, returning d if missing or unreadable. */
 function lsGet(k, d){ try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+/** Writes a JSON value to localStorage, ignoring quota and privacy-mode errors. */
 function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 let toastTimer;
+/** Shows a short message at the bottom of the screen for ms milliseconds. */
 function toast(msg, ms){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms || 3500); }
+/** Normalises text for matching: strips accents, lower-cases and reduces everything else to single spaces. */
 function norm(s){ return (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+/** Returns 32 random hex characters (used for OAuth state). */
 function rand(){ const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, "0")).join(""); }
+/** Converts Mendeley note HTML to plain text, keeping line breaks. */
 function stripHtml(s){ const d = document.createElement("div"); d.innerHTML = (s || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n"); return (d.textContent || "").trim(); }
+/** Describes a past timestamp in words, such as "5 minutes ago". */
 function ago(t){
   if (!t) return "never";
   const s = (Date.now() - t) / 1000;
@@ -399,6 +456,7 @@ function ago(t){
   if (s < 86400) return Math.floor(s / 3600) + " h ago";
   return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
+/** Makes a filename-safe ASCII version of a title. */
 function asciiName(n){ return (n || "file.pdf").normalize("NFD").replace(/[^\x20-\x7E]/g, "").replace(/["\\]/g, "") || "file.pdf"; }
 
 /* ================= Local cache (IndexedDB) ================= */
@@ -429,6 +487,7 @@ const DB = {
 };
 
 /* ================= State ================= */
+// App state: library, folders, memberships, outbox, sync metadata, view settings.
 const S = {
   cfg: lsGet(K.cfg, {}),
   tok: lsGet(K.tok, null),
@@ -442,14 +501,21 @@ const S = {
   syncing: false, lastError: "", authNeeded: false
 };
 S.view.q = ""; S.view.shown = 150;
+// Mendeley app ID in use.
 const clientId = () => BUILT_IN_CLIENT_ID || S.cfg.clientId || "";
+// Address Mendeley returns to after sign-in (this page).
 const redirectUri = () => location.origin + location.pathname;
+// True when the Mendeley token has more than 30 seconds left.
 const tokenValid = () => S.tok && S.tok.token && S.tok.exp > Date.now() + 30000;
+/** Persists sync metadata (last sync times, sign-in flag). */
 function saveMeta(){ lsSet(K.meta, S.meta); }
+/** Persists the queue of changes waiting to reach Mendeley. */
 function saveOutbox(){ lsSet(K.out, S.outbox); }
+/** Persists the library screen's filter, folder, tag and sort choices. */
 function saveView(){ lsSet(K.view, { f: S.view.f, folder: S.view.folder, tag: S.view.tag, sort: S.view.sort }); }
 
 /* ================= OAuth (implicit flow) ================= */
+/** Starts Mendeley sign-in (OAuth implicit flow) by sending the browser to Mendeley. */
 function signIn(){
   if (!clientId()) return render();
   const st = rand();
@@ -457,6 +523,7 @@ function signIn(){
   const q = new URLSearchParams({ client_id: clientId(), redirect_uri: redirectUri(), response_type: "token", scope: "all", state: st });
   location.href = API + "/oauth/authorize?" + q.toString();
 }
+/** Picks up the access token from the URL after Mendeley sends the browser back, then tidies the URL. */
 function handleRedirect(){
   const h = location.hash.startsWith("#") ? new URLSearchParams(location.hash.slice(1)) : null;
   const q = new URLSearchParams(location.search);
@@ -475,6 +542,7 @@ function handleRedirect(){
     history.replaceState(null, "", location.pathname);
   }
 }
+/** Forgets the Mendeley token, sync state and waiting changes on this device. */
 function signOut(){
   S.tok = null; localStorage.removeItem(K.tok); localStorage.removeItem(K.meta); localStorage.removeItem(K.out);
   S.meta = {}; S.outbox = []; S.lib = new Map(); S.folders = []; S.members = {};
@@ -484,8 +552,11 @@ function signOut(){
 /* ================= API ================= */
 // The sending helper's address (a Cloudflare Worker). Mendeley blocks changes sent straight from web pages.
 const BUILT_IN_HELPER = "";
+/** Address of the Cloudflare sending helper, which passes writes and PDF downloads to Mendeley (browsers can't do these directly). Empty if not set. */
 function helperUrl(){ return (BUILT_IN_HELPER || (lsGet("mfe-helper", {}).url || "")).replace(/\/+$/, ""); }
+/** Error thrown by api(). code is auth, network, retry or http; status is the HTTP status. */
 class ApiError extends Error { constructor(code, msg, status){ super(msg); this.code = code; this.status = status; } }
+/** Calls the Mendeley API. Reads go direct; writes go through the sending helper. opts: accept, type (Content-Type), body, raw (return the Response). */
 async function api(method, path, opts){
   opts = opts || {};
   if (!tokenValid()){ S.authNeeded = true; throw new ApiError("auth", "Signed out"); }
@@ -509,11 +580,13 @@ async function api(method, path, opts){
   if (res.status === 204) return null;
   const txt = await res.text(); return txt ? JSON.parse(txt) : null;
 }
+/** Reads the next-page URL from a Mendeley Link header, without the access token. */
 function nextLink(res){
   const l = res.headers.get("Link"); if (!l) return null;
   const m = /<([^>]+)>\s*;\s*rel="?next"?/.exec(l); if (!m) return null;
   return m[1].replace(/([?&])access_token=[^&]*&?/, "$1").replace(/[?&]$/, "");
 }
+/** Fetches every page of a Mendeley list endpoint and returns all items. onPage(count) reports progress. */
 async function listAll(path, accept, onPage){
   let out = [], url = path, guard = 0;
   while (url && guard++ < 400){
@@ -527,6 +600,7 @@ async function listAll(path, accept, onPage){
 }
 
 /* ================= Outbox (changes waiting to reach Mendeley) ================= */
+/** Adds a change to the outbox (merging consecutive edits to the same paper) and schedules sending. */
 function queue(op){
   if (op.t === "patch"){
     const last = S.outbox[S.outbox.length - 1];
@@ -535,8 +609,10 @@ function queue(op){
   S.outbox.push(op); saveOutbox(); kick();
 }
 let flushTimer;
+/** Schedules the outbox to be sent shortly and refreshes the screen. */
 function kick(){ clearTimeout(flushTimer); flushTimer = setTimeout(() => flush().then(render), 600); render(); }
 let flushing = false;
+/** Sends waiting changes to Mendeley in order. Stops on auth or network problems so they can be retried; drops changes Mendeley rejects. */
 async function flush(){
   if (flushing || !S.outbox.length || !tokenValid() || !navigator.onLine) return;
   flushing = true;
@@ -579,7 +655,9 @@ async function flush(){
     }
   } finally { flushing = false; }
 }
+/** Lists waiting changes for one paper. */
 function pendingFor(id){ return S.outbox.filter(o => o.id === id); }
+/** Applies waiting (unsent) edits on top of a paper fetched from Mendeley, so the screen shows the latest state. */
 function overlayPending(doc){
   let d = doc;
   pendingFor(doc.id).forEach(o => { if (o.t === "patch") d = Object.assign({}, d, o.data); });
@@ -587,6 +665,7 @@ function overlayPending(doc){
 }
 
 /* ================= Sync ================= */
+/** Brings the library up to date with Mendeley: sends waiting changes, then downloads changed or all papers, folders and the research settings entry. opts.full forces a full download. */
 async function sync(opts){
   opts = opts || {};
   if (S.syncing || !tokenValid()) { render(); return; }
@@ -624,6 +703,7 @@ async function sync(opts){
     S.syncing = false; render(); if (sheetId) fillSheet();
   }
 }
+/** Downloads folders and which papers are in each. */
 async function syncFolders(){
   const folders = await listAll("/folders?limit=500", MT.folder);
   S.folders = folders.sort((a, b) => (a.name || "").localeCompare(b.name || "", "en-GB", { sensitivity: "base" }));
@@ -646,12 +726,14 @@ async function syncFolders(){
 }
 
 /* ================= Local edits ================= */
+/** Changes a paper's fields locally at once and queues the change for Mendeley. */
 function edit(id, data){
   const d = S.lib.get(id); if (!d) return;
   const n = Object.assign({}, d, data); S.lib.set(id, n); DB.put(n);
   queue({ t: "patch", id: id, data: data });
   if (sheetId === id) fillSheet();
 }
+/** Adds a paper to, or removes it from, a folder (queued for Mendeley). */
 function setFolder(fid, id, on){
   const arr = S.members[fid] || (S.members[fid] = []);
   if (on && !arr.includes(id)) arr.push(id);
@@ -659,6 +741,7 @@ function setFolder(fid, id, on){
   DB.set("members", S.members);
   queue({ t: on ? "fadd" : "fdel", f: fid, id: id });
 }
+/** Removes a paper locally and queues moving it to the Mendeley trash. */
 function trash(id){
   S.lib.delete(id); DB.del(id);
   S.outbox = S.outbox.filter(o => !(o.t === "patch" && o.id === id)); saveOutbox();
@@ -667,6 +750,7 @@ function trash(id){
 
 /* ================= Creating papers (needs a connection) ================= */
 const DOC_FIELDS = ["title", "type", "authors", "editors", "year", "month", "day", "source", "volume", "issue", "pages", "identifiers", "abstract", "keywords", "publisher", "city", "edition", "institution", "series", "chapter", "websites", "language"];
+/** Adds a paper to Mendeley from a DOI using Mendeley's catalogue. Returns the new paper's id, or null. */
 async function addByDoi(raw){
   const doi = (raw || "").trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "");
   if (!/^10\.\S+\/\S+/.test(doi)){ toast("That doesn’t look like a DOI. It should start with 10."); return false; }
@@ -686,6 +770,7 @@ async function addByDoi(raw){
     toast("Added to Mendeley."); render(); return d.id;
   } catch (e) { toast(e.message, 6000); return false; }
 }
+/** Uploads a PDF to Mendeley as a new paper; Mendeley reads its details from the file. */
 async function addFromPdf(file){
   toast("Uploading " + file.name + "… Mendeley reads the details from the PDF.", 60000);
   try {
@@ -697,6 +782,7 @@ async function addFromPdf(file){
     render(); openSheet(full.id);
   } catch (e) { toast(e.message, 6000); }
 }
+/** Uploads a PDF file and attaches it to an existing paper. */
 async function attachPdf(id, file){
   toast("Uploading PDF…", 60000);
   try {
@@ -707,11 +793,13 @@ async function attachPdf(id, file){
     toast("PDF attached in Mendeley."); render(); if (sheetId === id) fillSheet();
   } catch (e) { toast(e.message, 6000); }
 }
+/** Lists the files Mendeley holds for a paper (cached for this session). */
 async function filesFor(id){
   if (S.files[id]) return S.files[id];
   const fs = await api("GET", "/files?document_id=" + encodeURIComponent(id), { accept: MT.file });
   S.files[id] = fs || []; return S.files[id];
 }
+/** Opens a paper's original PDF in a new tab (win is a tab opened earlier so Safari allows it). */
 async function openPdf(id, win){
   try {
     const fs = await filesFor(id);
@@ -729,6 +817,7 @@ async function openPdf(id, win){
 
 /* ================= Notes (Mendeley annotations) ================= */
 const notes = {};
+/** Loads a paper's Mendeley note (a document-level annotation), cached for this session. */
 async function loadNote(id){
   if (notes[id]) return notes[id];
   const anns = await api("GET", "/annotations?document_id=" + encodeURIComponent(id) + "&limit=200", { accept: MT.ann });
@@ -736,6 +825,7 @@ async function loadNote(id){
   notes[id] = n ? { annId: n.id, text: stripHtml(n.text) } : { annId: null, text: "" };
   return notes[id];
 }
+/** Saves a paper's note to Mendeley, creating or updating the note annotation. */
 async function saveNote(id, text){
   const cur = notes[id] || {};
   if (cur.annId){
@@ -748,13 +838,16 @@ async function saveNote(id, text){
 }
 
 /* ================= Rendering: shell ================= */
+/** Sets the small status line under the app title. */
 function setStatus(t){ const s = $("#statusLine"); if (s) s.textContent = t; }
+/** Builds the status line text: syncing, offline, waiting changes or last sync time. */
 function statusText(){
   if (S.syncing) return "Syncing with Mendeley…";
   const bits = ["Synced " + ago(S.meta.lastSyncAt)];
   if (S.outbox.length) bits.push(S.outbox.length + " change" + (S.outbox.length === 1 ? "" : "s") + " waiting (tap to see why)");
   return bits.join(", ");
 }
+/** Redraws the main screen: setup, sign-in or the library, plus the bottom tab bar. */
 function render(){
   renderTabbar();
   const app = $("#app");
@@ -762,6 +855,7 @@ function render(){
   if (!S.meta.everSignedIn && !tokenValid()) return renderSignIn(app);
   renderLibrary(app);
 }
+/** First-run screen asking for a Mendeley app ID (skipped when one is built in). */
 function renderSetup(app){
   const input = el("input", { type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "e.g. 12345" });
   app.replaceChildren(el("div", { class: "panel" },
@@ -782,6 +876,7 @@ function renderSetup(app){
     S.lastError ? el("p", { class: "banner", text: S.lastError }) : null
   ));
 }
+/** Screen shown before the first sign-in. */
 function renderSignIn(app){
   app.replaceChildren(el("div", { class: "panel" },
     el("h1", { text: "Papers" }),
@@ -794,6 +889,7 @@ function renderSignIn(app){
 
 /* ================= Rendering: library ================= */
 let built = false;
+/** Builds the library screen's fixed parts: header with menu, sync, random and add buttons; search; filters; folder, tag and sort pickers. */
 function buildLibraryShell(app){
   const v = S.view;
   const search = el("input", { class: "search", id: "search", type: "search", placeholder: "Search titles, authors, abstracts, tags", "aria-label": "Search library", autocomplete: "off" });
@@ -831,7 +927,9 @@ function buildLibraryShell(app){
   built = true;
 }
 let signOutArmed = 0;
+/** Asks for a second tap before signing out when changes are still waiting. Returns true when confirmed. */
 function confirmSignOut(){ if (Date.now() - signOutArmed < 4000) return true; signOutArmed = Date.now(); toast("Some changes haven’t reached Mendeley yet. Tap Sign out again to discard them."); return false; }
+/** Refreshes the library screen: banners, folder and tag pickers, then the list. */
 function renderLibrary(app){
   if (!built || !$("#list")) buildLibraryShell(app);
   setStatus(statusText());
@@ -847,19 +945,23 @@ function renderLibrary(app){
   ts.value = tags.has(curT) ? curT : ""; S.view.tag = ts.value;
   drawList();
 }
+/** Short author line for the list, such as "Smith & Jones" or "Smith et al.". */
 function authorLine(a){
   if (!a || !a.length) return "";
   const L = a.map(x => x.last_name || x.first_name || "");
   if (L.length === 1) return L[0]; if (L.length === 2) return L[0] + " & " + L[1];
   if (L.length === 3) return L[0] + ", " + L[1] + " & " + L[2]; return L[0] + " et al.";
 }
+/** All authors as "First Last, First Last". */
 function fullAuthors(a){ return (a || []).map(x => [x.first_name, x.last_name].filter(Boolean).join(" ")).join(", "); }
+/** Journal, volume(issue), pages as one string. */
 function venue(d){
   let v = d.source || "";
   if (d.volume) v += (v ? " " : "") + d.volume + (d.issue ? "(" + d.issue + ")" : "");
   if (d.pages) v += (v ? ", " : "") + d.pages;
   return v;
 }
+/** Papers matching the library screen's search, filter, folder and tag, in the chosen order. */
 function visible(){
   const v = S.view, words = norm(v.q) ? norm(v.q).split(" ") : [];
   const inFolder = v.folder ? new Set(S.members[v.folder] || []) : null;
@@ -886,6 +988,7 @@ function visible(){
   };
   return arr.sort(by[v.sort] || by.modified);
 }
+/** Draws the library list (150 at a time, with Show more). */
 function drawList(){
   const list = $("#list"); if (!list) return;
   const items = visible(); const shown = items.slice(0, S.view.shown);
@@ -913,6 +1016,7 @@ function drawList(){
 }
 
 /* ================= App chrome: icons, bottom tab bar, menu drawer ================= */
+// SVG paths for the app's icons (24 by 24 grid, drawn with strokes).
 const ICONS = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   library: '<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.3 5.3l3.7-1 3 14.6-3.7 1z"/>',
@@ -951,12 +1055,15 @@ const ICONS = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>'
 };
+/** Returns an inline SVG icon from ICONS, drawn in the current text colour. */
 function ic(name, cls){
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i" + (cls ? " " + cls : "")); s.setAttribute("aria-hidden", "true"); s.setAttribute("focusable", "false");
   s.innerHTML = ICONS[name] || ""; return s;
 }
+/** Round icon-only button with an accessible label. */
 function iconBtn(name, label, fn, cls){ return el("button", { class: "icon-btn" + (cls ? " " + cls : ""), "aria-label": label, title: label, onclick: fn }, ic(name)); }
+/** List row with an icon, title, optional subtitle and chevron. Used in the menu and on paper pages. */
 function menuRow(icon, title, sub, fn, cls){
   return el("button", { class: "mrow" + (cls ? " " + cls : ""), onclick: fn },
     el("span", { class: "mi" }, ic(icon)),
@@ -965,7 +1072,9 @@ function menuRow(icon, title, sub, fn, cls){
 }
 
 /* Bottom tabs: Library (the main list), Research and Graph (which open as screens over it) */
+// Current bottom tab: library, research or graph.
 let TAB = "library";
+/** Draws the bottom tab bar (Library, Research, Graph) and marks the current tab. */
 function renderTabbar(){
   const bar = $("#tabbar"); if (!bar) return;
   const show = !!clientId() && (S.meta.everSignedIn || tokenValid());
@@ -975,6 +1084,7 @@ function renderTabbar(){
   setKids(bar, ...tabs.map(([k, label, icon]) => el("button", { class: "tab", "aria-current": TAB === k ? "page" : null, onclick: () => goTab(k) },
     el("span", { class: "ti" }, ic(icon)), el("span", { class: "tl", text: label }))));
 }
+/** Switches tab. Library closes any open screen; Research and Graph open their root screen with fresh history. */
 function goTab(t){
   closeMenu();
   if (t === "library"){
@@ -990,6 +1100,7 @@ function goTab(t){
 }
 
 /* Menu drawer (three lines) */
+/** Opens the three-line menu drawer with secondary features and settings. */
 function openMenu(){
   const dr = $("#drawer"), back = $("#drawerBack");
   const go = fn => () => { closeMenu(); fn(); };
@@ -1023,15 +1134,19 @@ function openMenu(){
   requestAnimationFrame(() => { dr.classList.add("open"); back.classList.add("open"); });
   setTimeout(() => { const f = dr.querySelector(".mrow"); if (f) f.focus(); }, 60);
 }
+/** Closes the menu drawer. */
 function closeMenu(){
   const dr = $("#drawer"), back = $("#drawerBack"); if (!dr || dr.hidden) return;
   dr.classList.remove("open"); back.classList.remove("open");
   setTimeout(() => { if (!dr.classList.contains("open")){ dr.hidden = true; back.hidden = true; } }, 230);
 }
 
-const APP_VERSION = 61;
+// Shown in the menu and reader settings. Increase with every release.
+const APP_VERSION = 63;
 /* ================= Screen history ================= */
+// Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
+/** Records a screen in the Back history. Call at the start of every screen function with its own arguments; transient screens (settings) aren't returned to. */
 function navEnter(fn, args, label, transient){
   const wasOpen = $("#sheet").classList.contains("open");
   if (NAV.replaying){ NAV.replaying = false; }
@@ -1041,7 +1156,9 @@ function navEnter(fn, args, label, transient){
   NAV.cur = { fn: fn, args: Array.from(args || []), label: label, transient: !!transient };
   setTimeout(navRender, 0);
 }
+/** True when two argument lists describe the same screen. */
 function navSame(a, b){ try { const k = x => JSON.stringify(Array.from(x || []).map(v => typeof v === "function" ? 0 : Array.isArray(v) ? v.map(y => y && y.id || y) : v)); return k(a) === k(b); } catch (e) { return false; } }
+/** Returns to the previous screen, or closes to the library when there is none. */
 function navBack(){
   const prev = NAV.stack.pop();
   if (!prev){ closeSheet(); return; }
@@ -1049,6 +1166,7 @@ function navBack(){
   prev.fn.apply(null, prev.args);
   $("#sheet").scrollTop = 0;
 }
+/** Updates the top bar: Back button or menu icon, and the screen title shown once scrolled. */
 function navRender(){
   renderTabbar();
   const b = $("#sheetClose"), t = $("#sheetTitle"); if (!b) return;
@@ -1058,9 +1176,11 @@ function navRender(){
   else { b.className = "btn quiet back-btn"; b.textContent = "‹ Back"; b.setAttribute("aria-label", prev ? "Back to " + prev.label : "Back to library"); }
   if (t) t.textContent = NAV.cur && NAV.cur.label && !/^[“"]/.test(NAV.cur.label) ? NAV.cur.label : "";
 }
+/** Handles the top-left button: Back, menu (at the root of Research or Graph) or close. */
 function sheetLeft(){ const prev = NAV.stack[NAV.stack.length - 1]; if (prev) navBack(); else if (TAB !== "library") openMenu(); else closeSheet(); }
 
 /* ================= Changes waiting: what they are and why they haven’t been sent ================= */
+/** Form for the sending helper's address, with a Save and test button. */
 function helperSection(){
   const input = el("input", { type: "url", autocapitalize: "off", autocorrect: "off", placeholder: "https://papers-helper.yourname.workers.dev", "aria-label": "Sending helper address" });
   input.value = helperUrl();
@@ -1084,7 +1204,9 @@ function helperSection(){
     el("label", { class: "field" }, el("span", { text: "Helper address" }), input),
     el("div", { class: "actions" }, save), out);
 }
+// Plain descriptions of each kind of waiting change.
 const OP_LABEL = { patch: "paper details (read, star, tags, abstract and edits)", fadd: "papers added to folders", fdel: "papers removed from folders", trash: "papers moved to trash", annNew: "new highlights and notes", annPatch: "edited highlights and notes", annDel: "deleted highlights and notes" };
+/** Explains in plain words why changes couldn't be sent. */
 function flushErrorText(err){
   if (!err) return "No error has been recorded yet. Tap Try sending now.";
   const when = " (" + ago(err.at) + ")";
@@ -1098,6 +1220,7 @@ function flushErrorText(err){
   if (err.code === "retry") return "Mendeley was busy" + when + " and asked the app to try later.";
   return (err.msg || "Unknown problem") + when + ".";
 }
+/** Screen listing changes waiting for Mendeley, why, and the sending helper settings. */
 function openPending(){
   sheetId = null; sheetMode = "pending";
   navEnter(openPending, [], "Changes waiting");
@@ -1142,6 +1265,7 @@ function openPending(){
 
 /* ================= Random paper ================= */
 let randomPick = false; const recentRandom = [];
+/** Opens a random paper from the current library list, avoiding recent picks. */
 function openRandom(){
   const list = visible();
   if (!list.length){ toast("No papers match the current filters."); return; }
@@ -1158,7 +1282,9 @@ function openRandom(){
 
 /* ================= Sheet: paper details ================= */
 let sheetId = null, sheetMode = null, delArmed = false;
+/** Opens a paper's page. */
 function openSheet(id){ if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); const d0 = S.lib.get(id); navEnter(openSheet, [id], d0 ? "“" + ((d0.title || "the paper").length > 40 ? (d0.title || "").slice(0, 38) + "…" : (d0.title || "the paper")) + "”" : "the paper"); sheetId = id; sheetMode = "doc"; delArmed = false; fillSheet(); const s = $("#sheet"); s.classList.add("open"); s.scrollTop = 0; }
+/** Closes all screens and returns to the library. */
 function closeSheet(){ NAV.stack = []; NAV.cur = null; TAB = "library"; if ($("#sheetFoot")) $("#sheetFoot").replaceChildren(); sheetId = null; sheetMode = null; randomPick = false; $("#sheet").classList.remove("open"); render(); }
 $("#sheetClose").addEventListener("click", sheetLeft);
 $("#drawerBack").addEventListener("click", closeMenu);
@@ -1170,7 +1296,9 @@ document.addEventListener("keydown", e => {
   if (sheetMode) closeSheet();
 });
 
+// Which tab is open on a paper's page, kept while going back and forth.
 let PTAB = { id: null, tab: "overview" };
+/** Draws a paper's page: title, authors, then Overview, AI, Notes and More tabs. */
 function fillSheet(){
   if (sheetMode !== "doc") return;
   const d = S.lib.get(sheetId); if (!d){ closeSheet(); return; }
@@ -1245,11 +1373,13 @@ function fillSheet(){
     el("div", { role: "tabpanel", "aria-label": tabs.find(t => t[0] === PTAB.tab)[1] }, ...content.filter(Boolean))
   ].filter(Boolean));
 }
+/** Top bar buttons on a paper's page: random paper and star. */
 function refreshSheetBar(d){
   $("#sheetRight").replaceChildren(
     iconBtn("dice", "Random paper", openRandom),
     el("button", { class: "btn quiet", "aria-pressed": String(!!d.starred), text: d.starred ? "★ Starred" : "☆ Star", onclick: () => edit(d.id, { starred: !d.starred }) }));
 }
+/** Tags editor for a paper. */
 function tagSection(d){
   const input = el("input", { class: "tag-in", type: "text", placeholder: "Add tag", "aria-label": "Add tag", enterkeyhint: "done" });
   const add = () => {
@@ -1264,6 +1394,7 @@ function tagSection(d){
       ...(d.tags || []).map(t => el("span", { class: "tag" }, t, el("button", { "aria-label": "Remove tag " + t, text: "×", onclick: () => edit(d.id, { tags: (d.tags || []).filter(x => x !== t) }) }))),
       input));
 }
+/** Folder tick list for a paper, with a box to create a new folder. */
 function folderSection(d){
   const nameIn = el("input", { type: "text", class: "tag-in", style: "width:11rem", placeholder: "New folder", "aria-label": "New folder name", enterkeyhint: "done" });
   const add = async () => {
@@ -1282,6 +1413,7 @@ function folderSection(d){
     })),
     el("div", { class: "tags", style: "margin-top:10px" }, nameIn, el("button", { class: "btn line small", text: "Add", onclick: add })));
 }
+/** Notes box for a paper, saved as its Mendeley note. */
 function noteSection(d){
   const ta = el("textarea", { "aria-label": "Notes", placeholder: "Loading note…", disabled: true });
   const btn = el("button", { class: "btn line small", text: "Save note", disabled: true });
@@ -1297,6 +1429,7 @@ function noteSection(d){
   });
   return el("div", { class: "section" }, el("h3", { text: "Notes" }), ta, el("div", { class: "actions", style: "margin-top:8px" }, btn), hint);
 }
+/** Move to trash button that needs a second tap. */
 function deleteButton(d){
   const b = el("button", { class: "btn danger", text: "Move to Mendeley trash" });
   b.addEventListener("click", () => {
@@ -1308,6 +1441,7 @@ function deleteButton(d){
 $("#pdfIn").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f && sheetId) attachPdf(sheetId, f); });
 
 /* ================= Sheet: edit details ================= */
+/** Screen for editing a paper's details (title, authors, journal, DOI, abstract). */
 function openEdit(id, focusField){
   navEnter(openEdit, [id], "Edit details");
   const d = S.lib.get(id); if (!d) return;
@@ -1359,6 +1493,7 @@ function openEdit(id, focusField){
 }
 
 /* ================= Sheet: add paper ================= */
+/** Screen for adding a paper by DOI or ISBN, title search or PDF. */
 function openAdd(){
   navEnter(openAdd, arguments, "Add a paper");
   if (!tokenValid()){ toast("Sign in again to add papers."); return; }
@@ -1381,9 +1516,13 @@ function openAdd(){
 $("#newPdfIn").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f){ closeSheet(); addFromPdf(f); } });
 
 /* ================= Update details from DOI or ISBN ================= */
+/** Replaces a node's children, skipping null and false. */
 function setKids(node, ...kids){ node.replaceChildren(...kids.filter(k => k !== null && k !== undefined && k !== false)); }
+/** Strips doi.org and "doi:" prefixes from typed DOIs. */
 function cleanDoiInput(v){ return (v || "").trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "").trim(); }
+/** Keeps only ISBN digits and X. */
 function cleanIsbn(v){ return (v || "").replace(/[^0-9Xx]/g, "").toUpperCase(); }
+/** Decides whether typed text is a DOI or an ISBN. Returns { kind, value } or null. */
 function lookupKind(v){
   const d = cleanDoiInput(v);
   if (/^10\.\S+\/\S+/.test(d)) return { kind: "doi", value: d };
@@ -1391,6 +1530,7 @@ function lookupKind(v){
   if (i.length === 10 || i.length === 13) return { kind: "isbn", value: i };
   return null;
 }
+/** Looks up a DOI or ISBN in Mendeley's catalogue, then Crossref, doi.org, OpenAlex or Open Library. Returns paper details in Mendeley's format. */
 async function lookupIdentifier(raw){
   const id = lookupKind(raw);
   if (!id) throw new Error("Enter a DOI (starts with 10.) or a 10 or 13 digit ISBN.");
@@ -1483,6 +1623,7 @@ async function lookupIdentifier(raw){
   }
   throw new Error("No record found for that " + (id.kind === "doi" ? "DOI" : "ISBN") + ".");
 }
+/** Screen for updating a paper's details from a DOI or ISBN, including finding one from the title or PDF. */
 function openLookup(docId){
   navEnter(openLookup, arguments, "Update details");
   const d = S.lib.get(docId); if (!d) return;
@@ -1598,6 +1739,7 @@ function openLookup(docId){
   $("#sheet").scrollTop = 0;
   if (!pre) search();
 }
+/** Shows the differences between found details and the paper, with Apply to Mendeley. */
 function showLookupResult(d, f, box){
   const rows = [];
   const add = (label, oldV, newV) => { if (newV === undefined || newV === null || newV === "") return; if (String(oldV || "") === String(newV)) return; rows.push([label, String(oldV || "–"), String(newV)]); };
@@ -1644,12 +1786,17 @@ const HL = [
   { name: "blue", c: { r: 186, g: 226, b: 255 } },
   { name: "pink", c: { r: 255, g: 181, b: 182 } }
 ];
+// Reader settings (font, size, spacing, theme, voice, speed).
 const RS = Object.assign({ font: "dyslexic", size: 19, spacing: 1.7, theme: "cream" }, lsGet("mfe-reader", {}));
+// Reader state for the open paper.
 const R = { docId: null, file: null, model: null, anns: [], spanEls: [], touched: [], lastRange: null, gen: 0 };
+// Temporary highlight ids mapped to Mendeley's real ids.
 const annIdMap = lsGet("mfe-annmap", {});
+/** Maps a temporary highlight id to Mendeley's real id once it has been sent. */
 function resolveAnnId(id){ let x = id, n = 0; while (annIdMap[x] && n++ < 5) x = annIdMap[x]; return x; }
 const rgb = c => c ? (c.r + "," + c.g + "," + c.b) : "255,245,173";
 
+/** Applies font, size, spacing and theme to the reader. */
 function applyReaderSettings(){
   const rd = $("#rd");
   rd.dataset.theme = RS.theme; rd.dataset.font = RS.font;
@@ -1658,6 +1805,7 @@ function applyReaderSettings(){
   rd.style.setProperty("--rd-maxw", w === "full" ? "none" : w === "wide" ? "48em" : "34em");
   lsSet("mfe-reader", RS);
 }
+/** Draws the reader's Aa settings panel (font, size, spacing, theme, voice). */
 function buildSettings(){
   const box = $("#rdSet");
   const opt = (label, on, fn) => el("button", { class: "rd-opt", "aria-pressed": String(on), text: label, onclick: () => { fn(); applyReaderSettings(); buildSettings(); } });
@@ -1702,11 +1850,14 @@ $("#rdSetBtn").addEventListener("click", () => {
 });
 
 /* ---------- Getting the PDF ---------- */
+/** Chooses the PDF from a paper's list of files. */
 function pickPdf(fs){ return (fs || []).find(x => /pdf/i.test(x.mime_type || "") || /\.pdf$/i.test(x.file_name || "")) || null; }
+/** Finds a paper's PDF file details, using the device cache when offline. */
 async function fileMetaFor(docId){
   try { const fs = await filesFor(docId); DB.set("files:" + docId, fs); return pickPdf(fs); }
   catch (e) { const fs = await DB.get("files:" + docId).catch(() => null); if (fs && fs.length) return pickPdf(fs); throw e; }
 }
+/** Keeps a downloaded PDF in the browser cache for offline reading. */
 async function cachePdf(fid, buf){
   try {
     await DB.set("pdf:" + fid, buf);
@@ -1715,6 +1866,7 @@ async function cachePdf(fid, buf){
     await DB.set("pdfIndex", idx);
   } catch (e) {}
 }
+/** Downloads a PDF from Mendeley (direct, or through the sending helper when the browser is blocked). */
 async function downloadPdf(f){
   if (!tokenValid()) throw new ApiError("auth", "Signed out");
   let res;
@@ -1731,10 +1883,12 @@ async function downloadPdf(f){
   if (!res.ok) throw new ApiError("http", "Mendeley replied " + res.status);
   return res.arrayBuffer();
 }
+/** SHA-1 of a file as hex, used to check uploads. */
 async function sha1Hex(buf){
   const h = await crypto.subtle.digest("SHA-1", buf);
   return Array.from(new Uint8Array(h), b => b.toString(16).padStart(2, "0")).join("");
 }
+/** Opens PDF bytes with pdf.js. */
 async function loadPdfDoc(buf){
   const lib = window.pdfjsLib;
   if (!lib) throw new Error("The PDF engine didn’t load. Check your connection and reopen the page.");
@@ -1743,7 +1897,9 @@ async function loadPdfDoc(buf){
 }
 
 /* ---------- Turning a PDF into readable paragraphs ---------- */
+/** Median of a list of numbers. */
 function median(a){ if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
+/** Turns a PDF into the reader's text model: words with positions (items) grouped into headings and paragraphs (paras). */
 async function extractModel(pdf, onProg){
   const items = [], lines = [];
   for (let n = 1; n <= pdf.numPages; n++){
@@ -1835,6 +1991,7 @@ async function extractModel(pdf, onProg){
 }
 
 /* ---------- Opening the reader ---------- */
+/** Opens the reader for a paper: loads the PDF and text model (from cache if possible) and restores the reading position. */
 async function openReader(docId){
   R.partialOcr = null;
   const d = S.lib.get(docId); if (!d) return;
@@ -1871,6 +2028,7 @@ async function openReader(docId){
   if (!d.read) edit(docId, { read: true });
   loadAnns(docId);
 }
+/** Downloads, caches and extracts a paper's text model. gen guards against a newer request finishing first. */
 async function buildModel(buf, f, gen){
   const pdf = await loadPdfDoc(buf);
   const model = await extractModel(pdf, (n, t) => { if (gen === R.gen) $("#rdText").replaceChildren(el("p", { class: "rd-msg", text: "Preparing text… page " + n + " of " + t })); });
@@ -1878,6 +2036,7 @@ async function buildModel(buf, f, gen){
   DB.set("txt:" + f.id, model).catch(() => {});
   return gen === R.gen ? model : null;
 }
+/** Shows a problem in the reader, optionally with a Choose PDF button. */
 function readerError(msg, offerPick){
   const box = $("#rdText");
   box.replaceChildren(el("div", { class: "rd-msg-box" },
@@ -1906,7 +2065,9 @@ $("#rdPick").addEventListener("change", async e => {
   catch (err) { readerError("That file couldn’t be read as a PDF.", true); }
 });
 
+/** Display text for one word of the model. */
 function disp(it){ return it.dh ? it.s.replace(/-$/, "") : it.s; }
+/** Draws the reader's text from the model, one span per word, so highlights and read-aloud can find words. */
 function renderText(){
   const m = R.model, box = $("#rdText"); const frag = document.createDocumentFragment();
   R.spanEls = []; R.touched = [];
@@ -1936,6 +2097,7 @@ function renderText(){
   });
 }
 let posTimer;
+/** Updates the reading progress bar and saves the position. */
 function updateProgress(){
   const sc = $("#rdScroll"); const max = sc.scrollHeight - sc.clientHeight;
   const f = max > 0 ? sc.scrollTop / max : 0;
@@ -1947,6 +2109,7 @@ $("#rdScroll").addEventListener("scroll", () => {
   clearTimeout(posTimer);
   posTimer = setTimeout(() => { if (!R.model) return; const all = lsGet("mfe-pos", {}); all[R.docId] = +f.toFixed(4); lsSet("mfe-pos", all); }, 400);
 }, { passive: true });
+/** Closes the reader, stopping read-aloud, search and translation. */
 function closeReader(){
   ttsReset(); if (FIND.on) setFind(false); R.translated = false; TR.queue.clear(); if (TR.io) TR.io.disconnect(); $("#rdText").hidden = false; $("#rdTrans").hidden = true; $("#rdTrans").replaceChildren(); R.gen++; hidePanel(); R.lastRange = null; R.tapAnchor = null; clearPreview(); hideBar();
   $("#rd").classList.remove("open"); document.body.style.overflow = "";
@@ -1955,7 +2118,9 @@ function closeReader(){
 $("#rdClose").addEventListener("click", closeReader);
 
 /* ---------- Highlights and notes ---------- */
+/** Caches a paper's highlights on the device. */
 async function saveAnns(docId){ try { await DB.set("ann:" + docId, R.docId === docId ? R.anns : ((await DB.get("ann:" + docId)) || [])); } catch (e) {} }
+/** Loads a paper's highlights from the cache, then refreshes from Mendeley. */
 async function loadAnns(docId){
   const cached = (await DB.get("ann:" + docId).catch(() => null)) || [];
   if (R.docId !== docId) return;
@@ -1978,6 +2143,7 @@ async function loadAnns(docId){
     R.anns = list; paintAnns(); saveAnns(docId);
   } catch (e) {}
 }
+/** Draws highlights over the reader text. */
 function paintAnns(){
   const m = R.model; if (!m || m.ocr) return;
   R.touched.forEach(i => { const sp = R.spanEls[i]; if (sp) sp.textContent = disp(m.items[i]); });
@@ -2036,6 +2202,7 @@ function paintAnns(){
   if (R.lastRange && !R.lastRange.startContainer.isConnected) cancelSelection();
   if (typeof FIND !== "undefined" && FIND.on && FIND.q) runFind(FIND.q, true);
 }
+/** The text covered by a highlight. */
 function quoteFor(a){
   if (a._quote) return a._quote;
   const ms = $("#rdText").querySelectorAll('mark[data-a="' + CSS.escape(a.id) + '"]');
@@ -2044,17 +2211,22 @@ function quoteFor(a){
 
 /* ---------- Selecting text to highlight ---------- */
 let barHideTimer, removeArmed = false;
+// True when the browser supports the CSS Highlight API.
 const HAS_HL_API = !!(window.CSS && CSS.highlights && window.Highlight);
+/** Shows the selection being made as a temporary highlight. */
 function showPreview(range){
   if (!HAS_HL_API || !range) return;
   try { clearPreview(); CSS.highlights.set(RS.theme === "dark" ? "rd-pre-dark" : "rd-pre", new Highlight(range)); } catch (e) {}
 }
+/** Removes the temporary selection highlight. */
 function clearPreview(){ if (!HAS_HL_API) return; try { CSS.highlights.delete("rd-pre"); CSS.highlights.delete("rd-pre-dark"); } catch (e) {} }
+/** Ids of highlights that overlap a range of text. */
 function overlappingAnnIds(range){
   const ids = new Set();
   $("#rdText").querySelectorAll("mark[data-a]").forEach(m => { try { if (range.intersectsNode(m)) ids.add(m.dataset.a); } catch (e) {} });
   return Array.from(ids);
 }
+/** Wires a selection-bar button so tapping it doesn't lose the text selection. */
 function barButton(node, fn){
   node.addEventListener("touchstart", e => e.preventDefault(), { passive: false });
   node.addEventListener("mousedown", e => e.preventDefault());
@@ -2062,6 +2234,7 @@ function barButton(node, fn){
   node.addEventListener("click", fn);
   return node;
 }
+/** Shows the colour and note bar above selected text. */
 function updateBar(){
   const bar = $("#rdBar"); removeArmed = false;
   if (!R.model || !$("#rd").classList.contains("open") || !R.tapMode){ bar.hidden = true; bar.replaceChildren(); updateTitle(); return; }
@@ -2089,6 +2262,7 @@ function updateBar(){
   if (!kids.length){ bar.hidden = true; bar.replaceChildren(); return; }
   bar.replaceChildren(...kids); bar.hidden = false;
 }
+/** Sets the reader's title from the paper. */
 function updateTitle(){
   const t = $("#rdTitle");
   if (R.tapMode){
@@ -2099,11 +2273,14 @@ function updateTitle(){
     t.classList.remove("hint");
   }
 }
+/** Hides the selection bar. */
 function hideBar(){ clearTimeout(barHideTimer); $("#rdBar").hidden = true; }
+/** Clears any text selection. */
 function cancelSelection(){
   try { window.getSelection().removeAllRanges(); } catch (e) {}
   R.lastRange = null; R.tapAnchor = null; R.tapStage = 0; clearPreview(); updateBar();
 }
+/** Turns tap-to-highlight mode on or off (not available on scanned papers). */
 function setTapMode(on){
   if (on && R.model && R.model.ocr){ toast("Highlighting isn’t available on scanned papers, because the app can’t tell where the words sit on the page."); on = false; }
   R.tapMode = on;
@@ -2128,6 +2305,7 @@ document.addEventListener("selectionchange", () => {
     }, 400);
   }
 });
+/** Finds the word under a screen point. */
 function wordAt(x, y){
   let node = null, off = 0;
   if (document.caretRangeFromPoint){ const r = document.caretRangeFromPoint(x, y); if (r){ node = r.startContainer; off = r.startOffset; } }
@@ -2141,6 +2319,7 @@ function wordAt(x, y){
   if (e <= s) return null;
   const r = document.createRange(); r.setStart(node, s); r.setEnd(node, e); return r;
 }
+/** Tap-to-highlight: first tap starts, second tap ends the highlight. */
 function handleTap(e){
   const w = wordAt(e.clientX, e.clientY); if (!w) return;
   try { window.getSelection().removeAllRanges(); } catch (err) {}
@@ -2153,7 +2332,9 @@ function handleTap(e){
   }
   showPreview(R.lastRange); updateBar();
 }
+/** Character offset of a point within an element. */
 function offsetIn(root, node, off){ const r = document.createRange(); r.setStart(root, 0); r.setEnd(node, off); return r.toString().length; }
+/** Converts a text range into Mendeley highlight rectangles in PDF page coordinates. */
 function rangeToPositions(range){
   const m = R.model; const segs = [];
   const spans = Array.from($("#rdText").querySelectorAll("span[data-i]")).filter(sp => range.intersectsNode(sp));
@@ -2176,6 +2357,7 @@ function rangeToPositions(range){
   const r2 = v => Math.round(v * 100) / 100;
   return Array.from(groups.values()).map(g => ({ top_left: { x: r2(g.x0), y: r2(g.yb) }, bottom_right: { x: r2(g.x1), y: r2(g.yt) }, page: g.page }));
 }
+/** Saves the selected text as a highlight in colour ci, optionally opening a note. */
 function createHighlight(ci, withNote){
   const range = R.lastRange;
   if (!range || !R.model || !R.file){ toast("Select some text in the paper first."); return; }
@@ -2191,6 +2373,7 @@ function createHighlight(ci, withNote){
   queue({ t: "annNew", tmp: tmp, doc: R.docId, body: body });
   if (withNote) openAnnPanel(tmp, true);
 }
+/** Deletes highlights locally and in Mendeley. */
 function removeHighlights(ids){
   const set = new Set(ids);
   const gone = R.anns.filter(a => set.has(a.id));
@@ -2201,6 +2384,7 @@ function removeHighlights(ids){
   toast(gone.length > 1 ? gone.length + " highlights removed." : "Highlight removed.");
 }
 
+/** Swaps a temporary highlight for the one Mendeley created. */
 async function replaceTempAnn(docId, tmp, real){
   annIdMap[tmp] = real.id; lsSet("mfe-annmap", annIdMap);
   const fix = list => list.map(a => a.id === tmp ? Object.assign({}, real, { _quote: a._quote, text: a.text !== undefined ? a.text : real.text, color: a.color || real.color }) : a);
@@ -2214,9 +2398,11 @@ async function replaceTempAnn(docId, tmp, real){
     DB.set("ann:" + docId, fix(list)).catch(() => {});
   }
 }
+/** Removes a temporary highlight Mendeley rejected. */
 function dropTempAnn(docId, tmp){
   if (R.docId === docId){ R.anns = R.anns.filter(a => a.id !== tmp); paintAnns(); saveAnns(docId); }
 }
+/** Changes a highlight (colour or note), queued for Mendeley. */
 function annPatch(id, data){
   if (String(id).startsWith("tmp-")){
     const op = S.outbox.find(o => o.t === "annNew" && o.tmp === id && !o.sending);
@@ -2224,6 +2410,7 @@ function annPatch(id, data){
   }
   queue({ t: "annPatch", id: id, data: data });
 }
+/** Deletes a highlight, queued for Mendeley. */
 function annDelete(id){
   if (String(id).startsWith("tmp-")){
     const i = S.outbox.findIndex(o => o.t === "annNew" && o.tmp === id && !o.sending);
@@ -2233,7 +2420,9 @@ function annDelete(id){
 }
 
 /* ---------- Panels ---------- */
+/** Closes the reader's bottom panel. */
 function hidePanel(){ $("#rdPanel").hidden = true; R.panelAnn = null; $("#rdNotesBtn").setAttribute("aria-pressed", "false"); }
+/** Panel for one highlight: colour, note and delete. */
 function openAnnPanel(id, focusNote){
   const a = R.anns.find(x => x.id === id || resolveAnnId(x.id) === resolveAnnId(id)); if (!a) return;
   R.panelAnn = a.id;
@@ -2282,6 +2471,7 @@ $("#rdNotesBtn").addEventListener("click", async () => {
   if (R.translated){ await setTranslated(false); }
   showNotesList();
 });
+/** Lists all highlights and notes in the reader, each jumping to its place. */
 function showNotesList(){
   const box = $("#rdText");
   const firstEl = a => box.querySelector('[data-a="' + CSS.escape(a.id) + '"]');
@@ -2329,7 +2519,9 @@ function showNotesList(){
 
 /* ================= Read aloud ================= */
 const synth = window.speechSynthesis || null;
+// Read-aloud state.
 const TTS = { on: false, playing: false, queue: [], idx: 0, utter: null, wake: null, gen: 0 };
+// Read-aloud speeds offered.
 const RATES = [0.8, 1, 1.2, 1.4, 1.7, 2];
 const ICON = {
   back: '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
@@ -2337,12 +2529,16 @@ const ICON = {
   play: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4v16l13-8z"/></svg>',
   pause: '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>'
 };
+// Novelty voices hidden from the voice list.
 const NOVELTY = /\b(whisper|bells|bubbles|cellos|zarvox|trinoids|pipe organ|bad news|good news|jester|superstar|wobble|boing|albert|bahh|fred|junior|ralph|kathy)\b/i;
+/** Scores a speech voice so better British English voices come first. */
 function voiceRank(v){ return (/en[-_]GB/i.test(v.lang) ? 8 : 0) + (/premium/i.test(v.name) ? 4 : /enhanced/i.test(v.name) ? 3 : 0) + (v.localService ? 1 : 0) - (NOVELTY.test(v.name) ? 20 : 0); }
+/** Available English voices, best first, without novelty voices. */
 function ttsVoices(){
   if (!synth) return [];
   return synth.getVoices().filter(v => /^en([-_]|$)/i.test(v.lang)).sort((a, b) => voiceRank(b) - voiceRank(a) || a.name.localeCompare(b.name));
 }
+/** The chosen voice, or the best available. */
 function pickVoice(){
   const vs = ttsVoices();
   if (RS.voice){ const v = vs.find(x => x.voiceURI === RS.voice); if (v) return v; }
@@ -2350,13 +2546,16 @@ function pickVoice(){
 }
 if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = () => { if (!$("#rdSet").hidden) buildSettings(); };
 
+/** Text nodes of a paragraph with their offsets, for mapping sentences back to words. */
 function textParts(block){
   const parts = []; let pos = 0;
   const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest(".rd-sticky") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   let n; while ((n = w.nextNode())){ parts.push({ node: n, start: pos }); pos += n.data.length; }
   return { text: parts.map(p => p.node.data).join(""), parts: parts };
 }
+// Abbreviations that don't end a sentence.
 const ABBR = /(?:\bet al|\be\.g|\bi\.e|\bfig|\bfigs|\beq|\beqs|\bref|\brefs|\bvs|\bcf|\betc|\bno|\bvol|\bpp|\bp|\bdr|\bprof|\bmr|\bmrs|\bms|\bst|\bapprox|\bca|\bsec|\bch|\b[A-Z])\.$/i;
+/** Splits text into sentences, ignoring abbreviations such as "et al.". */
 function splitSentences(t){
   const cuts = []; const re = /[.!?]+["”’)\]]*\s+(?=["“‘(\[]?[A-Z0-9])/g; let m;
   while ((m = re.exec(t))){
@@ -2371,6 +2570,7 @@ function splitSentences(t){
   out.forEach(seg => { const last = merged[merged.length - 1]; if (last && (last[1] - last[0]) < 25) last[1] = seg[1]; else merged.push(seg.slice()); });
   return merged.filter(([a, b]) => t.slice(a, b).trim());
 }
+/** Builds the read-aloud queue of sentences from the model. */
 function buildQueue(){
   const q = [];
   textRoot().querySelectorAll("p, h3").forEach(block => {
@@ -2380,11 +2580,13 @@ function buildQueue(){
   });
   return q;
 }
+/** Removes citations and other clutter that sounds bad when read aloud. */
 function cleanSpeech(t){
   return t.replace(/\[[\d,;\s–\-]+\]/g, " ")
     .replace(/\(\s*(?:[A-Z][A-Za-z'’\-]+(?:\s+(?:et al\.?|and|&)\s*[A-Za-z'’\-]*)?,?\s+\d{4}[a-z]?;?\s*)+\)/g, " ")
     .replace(/\s+([.,;:!?])/g, "$1").replace(/\s+/g, " ").trim();
 }
+/** DOM range for characters s to e in a paragraph. */
 function rangeFor(block, s, e){
   const { parts } = textParts(block); if (!parts.length) return null;
   const find = off => { for (let i = parts.length - 1; i >= 0; i--) if (parts[i].start <= off) return { node: parts[i].node, off: Math.min(off - parts[i].start, parts[i].node.data.length) }; return { node: parts[0].node, off: 0 }; };
@@ -2393,6 +2595,7 @@ function rangeFor(block, s, e){
   try { r.setStart(a.node, a.off); r.setEnd(b.node, b.off); } catch (err) { return null; }
   return r;
 }
+/** Highlights the sentence being read aloud and keeps it in view. */
 function markSpoken(it){
   textRoot().querySelectorAll(".rd-speaking").forEach(n => n.classList.remove("rd-speaking"));
   const r = rangeFor(it.el, it.s, it.e);
@@ -2405,13 +2608,17 @@ function markSpoken(it){
     try { sc.scrollBy({ top: dy, behavior: "smooth" }); } catch (e) { sc.scrollTop += dy; }
   }
 }
+/** Removes the read-aloud highlight. */
 function clearSpoken(){
   if (HAS_HL_API){ try { CSS.highlights.delete("rd-speak"); } catch (e) {} }
   textRoot().querySelectorAll(".rd-speaking").forEach(n => n.classList.remove("rd-speaking"));
 }
+/** Keeps the screen awake while reading aloud or batch processing. */
 async function wakeOn(){ try { if (navigator.wakeLock && !TTS.wake) TTS.wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
+/** Lets the screen sleep again. */
 function wakeOff(){ try { if (TTS.wake) TTS.wake.release(); } catch (e) {} TTS.wake = null; }
 
+/** Reads aloud from sentence i onwards. */
 function ttsSpeak(i){
   if (!synth) return;
   const gen = ++TTS.gen;
@@ -2435,11 +2642,13 @@ function ttsSpeak(i){
   synth.speak(u);
   TTS.playing = true; updatePlayer(); wakeOn();
 }
+/** Pauses read-aloud. */
 function ttsPause(){
   TTS.gen++; TTS.playing = false;
   if (synth) synth.cancel();
   wakeOff(); updatePlayer();
 }
+/** Index of the first sentence on screen, so Listen starts where the reader is. */
 function firstVisibleIndex(){
   const top = $("#rdScroll").getBoundingClientRect().top + 8;
   for (let i = 0; i < TTS.queue.length; i++){
@@ -2449,6 +2658,7 @@ function firstVisibleIndex(){
   }
   return 0;
 }
+/** Turns read-aloud on or off. */
 function setListen(on){
   if (on && !synth){ toast("This browser can’t read aloud."); return; }
   if (on && !R.model){ toast("Wait for the paper to finish loading."); return; }
@@ -2463,6 +2673,7 @@ function setListen(on){
   }
   updatePlayer();
 }
+/** Draws the read-aloud controls. */
 function updatePlayer(){
   const p = $("#rdPlayer");
   if (!TTS.on){ p.hidden = true; p.replaceChildren(); return; }
@@ -2486,6 +2697,7 @@ function updatePlayer(){
 $("#rdListenBtn").addEventListener("click", () => setListen(!TTS.on));
 if (!synth) $("#rdListenBtn").hidden = true;
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && TTS.playing) ttsPause(); });
+/** While listening, tapping a word restarts reading from its sentence. Returns true if handled. */
 function jumpToTap(e){
   const w = wordAt(e.clientX, e.clientY); if (!w) return false;
   const block = w.startContainer.parentElement && w.startContainer.parentElement.closest("p, h3"); if (!block) return false;
@@ -2495,20 +2707,24 @@ function jumpToTap(e){
   if (i < 0) return false;
   ttsSpeak(i); return true;
 }
+/** Stops read-aloud completely. */
 function ttsReset(){ if (TTS.on) setListen(false); }
 
 
 /* ================= Search within the paper ================= */
 const FIND = { on: false, ranges: [], cur: -1, q: "" };
 let findTimer;
+/** Clears search-in-paper results. */
 function clearFind(){
   FIND.ranges = []; FIND.cur = -1;
   if (HAS_HL_API){ try { CSS.highlights.delete("rd-find"); CSS.highlights.delete("rd-find-cur"); } catch (e) {} }
 }
+/** Shows "3 of 12" for search-in-paper. */
 function findCount(){
   const c = $("#rdFind .cnt"); if (!c) return;
   c.textContent = FIND.q.trim().length < 2 ? "" : FIND.ranges.length ? (FIND.cur + 1) + " of " + FIND.ranges.length : "No matches";
 }
+/** Scrolls to and highlights the current search match. */
 function showFindCur(){
   findCount();
   const r = FIND.ranges[FIND.cur]; if (!r) return;
@@ -2522,6 +2738,7 @@ function showFindCur(){
     try { sc.scrollBy({ top: dy, behavior: "smooth" }); } catch (e) { sc.scrollTop += dy; }
   }
 }
+/** Searches the paper for q and highlights matches. */
 function runFind(q, keepPlace){
   const prev = FIND.cur;
   clearFind(); FIND.q = q;
@@ -2546,11 +2763,13 @@ function runFind(q, keepPlace){
   }
   showFindCur();
 }
+/** Moves to the next (1) or previous (-1) match. */
 function stepFind(dir){
   if (!FIND.ranges.length) return;
   FIND.cur = (FIND.cur + dir + FIND.ranges.length) % FIND.ranges.length;
   showFindCur();
 }
+/** Shows or hides the search-in-paper bar. */
 function setFind(on){
   FIND.on = on;
   $("#rdFindBtn").setAttribute("aria-pressed", String(on));
@@ -2569,17 +2788,24 @@ function setFind(on){
 $("#rdFindBtn").addEventListener("click", () => setFind(!FIND.on));
 
 /* ================= Translate to English (Gemini, paragraph by paragraph, saved on device) ================= */
+/** The visible text column: original or translation. */
 function textRoot(){ return R.translated ? $("#rdTrans") : $("#rdText"); }
+// Common English words for looksEnglish().
 const EN_WORDS = new Set("the of and to in a is that for are this with as on by be from at an or which was not it its were can their has have these also between such been more than other into they this those our we".split(" "));
+/** Rough check whether text is English, by counting common English words. */
 function looksEnglish(t){
   const w = (t || "").toLowerCase().match(/[a-zà-ÿ]+/g) || [];
   if (w.length < 6) return true;
   let n = 0; w.forEach(x => { if (EN_WORDS.has(x)) n++; });
   return n / w.length >= 0.14;
 }
+// Translation state for the reader.
 const TR = { cache: null, fid: null, queue: new Set(), busy: false, io: null, stopped: false };
+// AI response format for translations.
 const TR_SCHEMA = { type: "OBJECT", properties: { source_language: { type: "STRING" }, translations: { type: "ARRAY", items: { type: "OBJECT", properties: { i: { type: "INTEGER" }, text: { type: "STRING" } }, required: ["i", "text"] } } }, required: ["translations"] };
+/** Plain text of a model paragraph. */
 function paraText(m, p){ return p.t.map(x => x === " " ? " " : disp(m.items[x])).join("").replace(/\s+/g, " ").trim(); }
+/** Loads saved translations for the open PDF. */
 async function trLoad(){
   if (TR.fid === R.file.id && TR.cache) return TR.cache;
   TR.fid = R.file.id;
@@ -2588,17 +2814,21 @@ async function trLoad(){
   TR.cache = c && c.sig === sig ? c : { sig: sig, lang: "", paras: {} };
   return TR.cache;
 }
+/** Saves translations for the open PDF. */
 function trSave(){ if (TR.cache && TR.fid) DB.set("tr:" + TR.fid, TR.cache).catch(() => {}); }
+/** Updates the translation progress banner. */
 function trBanner(){
   const b = $("#rdTrans .tr-banner"); if (!b) return;
   const n = R.model.paras.length, done = Object.keys(TR.cache.paras).length;
   b.textContent = "Translated" + (TR.cache.lang ? " from " + TR.cache.lang : "") + " by AI" + (done < n ? ", " + done + " of " + n + " paragraphs so far (more are translated as you scroll)" : "") + ". Tap the translate button again to see the original." + (TR.stopped ? " " + TR.stopped : "");
 }
+/** Puts a translated paragraph into its slot. */
 function fillTransPara(node, i){
   const t = TR.cache.paras[i];
   if (t !== undefined){ node.textContent = t; node.classList.remove("tr-pending"); return true; }
   return false;
 }
+/** Draws the translation column with placeholders, filled as paragraphs are translated. */
 async function renderTrans(){
   const m = R.model, box = $("#rdTrans");
   await trLoad();
@@ -2628,6 +2858,7 @@ async function renderTrans(){
   }, { root: $("#rdScroll"), rootMargin: "1500px 0px" });
   box.querySelectorAll(".tr-pending").forEach(n => TR.io.observe(n));
 }
+/** Translates the next batch of paragraphs near the reading position. */
 async function trPump(){
   if (TR.busy || !R.translated || TR.stopped) return;
   const m = R.model; if (!m) return;
@@ -2672,12 +2903,14 @@ async function trPump(){
   } finally { TR.busy = false; }
   if (!TR.stopped) setTimeout(trPump, 50);
 }
+/** Index of the paragraph at the top of the screen. */
 function topParaIndex(root){
   const top = $("#rdScroll").getBoundingClientRect().top;
   const nodes = root.querySelectorAll("p, h3");
   for (let k = 0; k < nodes.length; k++){ const r = nodes[k].getBoundingClientRect(); if (r.bottom > top + 4) return k; }
   return 0;
 }
+/** Switches the reader between original and English translation. */
 async function setTranslated(on){
   if (on === R.translated) return;
   if (on && !aiKeyReady()){ toast("Set up an AI key in AI settings (at the bottom of the library) to translate."); return; }
@@ -2698,6 +2931,7 @@ async function setTranslated(on){
 }
 $("#rdTrBtn").addEventListener("click", () => setTranslated(!R.translated));
 $("#rdTrans").addEventListener("click", e => { if (TTS.on) jumpToTap(e); });
+/** Translates a paper's title and abstract into English with the AI. */
 async function translateDetails(d, box){
   if (!aiKeyReady()){ toast("Set up an AI key in AI settings first."); return; }
   const cached = await DB.get("trd:" + d.id).catch(() => null);
@@ -2721,8 +2955,11 @@ async function translateDetails(d, box){
 }
 
 /* ================= Open for listening (a private link to read aloud in Edge or Chrome) ================= */
+/** Base64url-encodes bytes. */
 function b64url(u8){ let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+/** Decodes base64url text to bytes. */
 function unb64url(t){ t = t.replace(/-/g, "+").replace(/_/g, "/"); while (t.length % 4) t += "="; const s = atob(t); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+/** Compresses listening text into a short code for a link. */
 async function packListen(obj){
   const raw = new TextEncoder().encode(JSON.stringify(obj));
   if (typeof CompressionStream !== "undefined"){
@@ -2730,12 +2967,14 @@ async function packListen(obj){
   }
   return "u." + b64url(raw);
 }
+/** Reverses packListen. */
 async function unpackListen(code){
   const kind = code.slice(0, 2), u8 = unb64url(code.slice(2));
   let bytes = u8;
   if (kind === "g."){ bytes = new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()); }
   return JSON.parse(new TextDecoder().decode(bytes));
 }
+/** Text and title to put in a listening link (original or translation). */
 async function listenPayload(d, useTranslation){
   let m = R.docId === d.id && R.model ? R.model : null;
   if (!m){ const src = await exportSource(d, false, () => {}).catch(() => null); m = src && src.m; }
@@ -2752,6 +2991,7 @@ async function listenPayload(d, useTranslation){
   } else if (d.abstract) paras.push(["h", "Abstract"], ["p", d.abstract]);
   return { t: d.title || "Untitled", a: fullAuthors(d.authors), y: d.year || "", s: d.source || "", l: lang, p: paras };
 }
+/** Builds the "Open for listening" link, for Edge's natural voices. */
 async function makeListenLink(d, useTranslation){
   const payload = await listenPayload(d, useTranslation);
   if (!payload.p.length) throw new Error("There’s no text to listen to for this paper.");
@@ -2759,6 +2999,7 @@ async function makeListenLink(d, useTranslation){
   if (code.length > 1500000){ payload.p = payload.p.slice(0, Math.floor(payload.p.length * 1500000 / code.length)); payload.p.push(["p", "(The rest of the paper was too long to include.)"]); code = await packListen(payload); }
   return location.origin + location.pathname + "#listen=" + code;
 }
+/** Instructions and buttons for using a listening link. */
 function listenHelp(link, title){
   const share = el("button", { class: "btn", text: "Share link…" });
   share.addEventListener("click", async () => {
@@ -2775,6 +3016,7 @@ function listenHelp(link, title){
     el("div", { class: "actions" }, share, copy),
     el("p", { class: "hint", text: "The text is inside the link itself and is never sent to any server. Anyone you send the link to could read the paper, so keep it to yourself." }));
 }
+/** Screen for making a listening link for a paper. */
 async function openListenSheet(docId){
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "listen";
@@ -2786,6 +3028,7 @@ async function openListenSheet(docId){
   try { const link = await makeListenLink(d, false); if (sheetMode !== "listen") return; status.replaceWith(listenHelp(link, d.title || "Paper")); }
   catch (e) { status.textContent = e.message; }
 }
+/** Makes a listening link from inside the reader. */
 async function openListenFromReader(){
   const d = S.lib.get(R.docId); if (!d || !R.model) return;
   setKids($("#rdPanel"), el("h4", { text: "Open for listening" }), el("p", { class: "hint", text: "Preparing the text…" }));
@@ -2796,6 +3039,7 @@ async function openListenFromReader(){
       el("div", { class: "row2" }, el("button", { class: "btn line small", text: "Close", onclick: hidePanel })));
   } catch (e) { setKids($("#rdPanel"), el("p", { text: e.message }), el("div", { class: "row2" }, el("button", { class: "btn line small", text: "Close", onclick: hidePanel }))); }
 }
+/** Plain page shown when a listening link is opened, so Edge can read it aloud. */
 async function renderListenPage(code){
   let data;
   try { data = await unpackListen(code); } catch (e) { document.body.replaceChildren(el("p", { style: "padding:24px", text: "This listening link couldn’t be read. Make a new one from the app." })); return true; }
@@ -2810,6 +3054,7 @@ async function renderListenPage(code){
 }
 
 /* ================= Folders: create, rename, delete ================= */
+/** Folders in tree order with their depth. */
 function folderTree(){
   const byParent = new Map(), ids = new Set(S.folders.map(f => f.id)), seen = new Set(), out = [];
   S.folders.forEach(f => { const k = f.parent_id && ids.has(f.parent_id) ? f.parent_id : ""; if (!byParent.has(k)) byParent.set(k, []); byParent.get(k).push(f); });
@@ -2822,7 +3067,9 @@ function folderTree(){
   return out;
 }
 const folderLabel = (f, depth) => "› ".repeat(depth) + f.name;
+/** Caches folders and memberships on the device. */
 function saveFolders(){ DB.set("folders", S.folders).catch(() => {}); DB.set("members", S.members).catch(() => {}); }
+/** Creates a Mendeley folder, optionally inside another. */
 async function createFolder(name, parentId){
   name = (name || "").trim();
   if (!name) throw new Error("Give the folder a name first.");
@@ -2830,11 +3077,13 @@ async function createFolder(name, parentId){
   const f = await api("POST", "/folders", { type: MT.folder, accept: MT.folder, body: JSON.stringify(body) });
   S.folders.push(f); S.members[f.id] = []; saveFolders(); return f;
 }
+/** Renames a Mendeley folder. */
 async function renameFolder(id, name){
   name = (name || "").trim(); if (!name) throw new Error("The name can’t be empty.");
   const f = await api("PATCH", "/folders/" + id, { type: MT.folder, accept: MT.folder, body: JSON.stringify({ name: name }) });
   const cur = S.folders.find(x => x.id === id); if (cur) cur.name = (f && f.name) || name; saveFolders();
 }
+/** Deletes a Mendeley folder (papers stay in the library). */
 async function deleteFolder(id){
   await api("DELETE", "/folders/" + id);
   const gone = new Set([id]); let grew = true;
@@ -2844,6 +3093,7 @@ async function deleteFolder(id){
   saveFolders();
 }
 const folderErr = e => e.code === "auth" ? "Sign in again to change folders." : e.code === "network" ? "You’re offline. Folders can only be changed with a connection." : e.message;
+/** Screen for adding, renaming, nesting and deleting folders. */
 function openFolders(){
   navEnter(openFolders, arguments, "Folders");
   sheetId = null; sheetMode = "folders";
@@ -2900,8 +3150,11 @@ function openFolders(){
 
 /* ================= E-book export (EPUB) ================= */
 const OD_BASE = "https://cdn.jsdelivr.net/gh/antijingoist/opendyslexic@1824da5c0e41dc3e13ffc7f3a636dcaf695d61b7/compiled/";
+// Lookup table for crc32().
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+/** CRC-32 checksum, needed for ZIP files. */
 function crc32(u8){ let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+/** Builds an uncompressed ZIP file (an EPUB is a ZIP). */
 function makeZip(files){
   const enc = new TextEncoder(); const chunks = [], central = []; let offset = 0;
   const now = new Date();
@@ -2928,6 +3181,7 @@ function makeZip(files){
   e.setUint32(12, cdSize, true); e.setUint32(16, offset, true);
   return new Blob(chunks.concat(central, [new Uint8Array(e.buffer)]), { type: "application/epub+zip" });
 }
+/** Removes characters that aren't allowed in XML. */
 function cleanXml(s){
   s = String(s == null ? "" : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "");
   let out = "";
@@ -2942,6 +3196,7 @@ function cleanXml(s){
 const xesc = s => cleanXml(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const xhtmlDoc = (title, body) => '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en-GB" lang="en-GB">\n<head>\n<meta charset="UTF-8"/>\n<title>' + xesc(title) + '</title>\n<link rel="stylesheet" type="text/css" href="style.css"/>\n</head>\n<body>\n' + body + '\n</body>\n</html>\n';
 
+/** Text model and highlights of a paper for the e-book. */
 async function exportSource(d, needPdf, onStatus){
   if (!d.file_attached) return null;
   let f = null;
@@ -2969,7 +3224,9 @@ async function exportSource(d, needPdf, onStatus){
   }
   return m || buf ? { m: m, buf: buf } : null;
 }
+// Matches figure and table captions.
 const CAPTION = /^(Fig\.?|FIG\.?|Figure|FIGURE|Table|TABLE|Exhibit|EXHIBIT|Chart|Plate|Scheme)\s*[0-9IVX]+/;
+/** Pages that have figure or table captions. */
 function captionPages(m){
   const lines = new Map();
   m.items.forEach(it => { if (it.l === undefined) return; if (!lines.has(it.l)) lines.set(it.l, { p: it.p, t: "" }); lines.get(it.l).t += it.s; });
@@ -2977,12 +3234,14 @@ function captionPages(m){
   lines.forEach(v => { if (CAPTION.test(v.t.trim())) pages.add(v.p); });
   return pages;
 }
+/** True when a PDF page contains a picture. */
 async function pageHasImage(page){
   try {
     const O = window.pdfjsLib.OPS; const ops = await page.getOperatorList();
     return ops.fnArray.some(fn => fn === O.paintImageXObject || fn === O.paintInlineImageXObject || fn === O.paintImageXObjectRepeat || (O.paintJpegXObject !== undefined && fn === O.paintJpegXObject));
   } catch (e) { return false; }
 }
+/** Draws a PDF page as a JPEG for the e-book. */
 async function renderPageJpeg(page){
   const vp1 = page.getViewport({ scale: 1 });
   const vp = page.getViewport({ scale: Math.min(3, 1200 / vp1.width) });
@@ -2998,6 +3257,7 @@ async function renderPageJpeg(page){
   if (!blob) throw new Error("render failed");
   return new Uint8Array(await blob.arrayBuffer());
 }
+/** Adds images of pages with figures to the e-book. */
 async function figurePages(buf, m, ch, onStatus, addFile){
   const out = [];
   let pdf;
@@ -3019,6 +3279,7 @@ async function figurePages(buf, m, ch, onStatus, addFile){
   } finally { try { pdf.destroy(); } catch (e) {} }
   return out;
 }
+/** Which words of the model each highlight covers. */
 function coverMap(m, hls){
   const byPage = new Map();
   m.items.forEach((it, i) => { if (it.l === undefined) return; let a = byPage.get(it.p); if (!a){ a = []; byPage.set(it.p, a); } a.push(i); });
@@ -3041,6 +3302,7 @@ function coverMap(m, hls){
   }));
   return cover;
 }
+/** One paper as an e-book chapter, with highlights and notes marked. */
 function chapterXhtml(d, m, anns, opts, figs){
   figs = (figs || []).slice();
   const figHtml = f => '<div class="figpage"><img src="' + f.href + '" alt="Page ' + f.page + ' of the original PDF"/><p class="caption">Page ' + f.page + " of the original</p></div>";
@@ -3096,6 +3358,7 @@ function chapterXhtml(d, m, anns, opts, figs){
   }
   return xhtmlDoc(d.title || "Untitled", out.join("\n"));
 }
+/** Builds an EPUB e-book from papers. */
 async function buildEpub(docs, bookTitle, opts, onStatus){
   const enc = new TextEncoder(); const files = [];
   const add = (name, data) => files.push({ name: name, data: typeof data === "string" ? enc.encode(data) : data });
@@ -3160,6 +3423,7 @@ async function buildEpub(docs, bookTitle, opts, onStatus){
     '\n</manifest>\n<spine toc="ncx">\n' + (multi ? '<itemref idref="title"/>\n' : "") + chapters.map((c, i) => '<itemref idref="ch' + (i + 1) + '"/>').join("\n") + "\n</spine>\n</package>\n");
   return { blob: makeZip(files), withText: withText, fontOk: fontOk, figCount: figCount };
 }
+/** Screen for making an e-book from one or more papers. */
 function openEbook(docs, bookTitle){
   navEnter(openEbook, arguments, "E-book");
   sheetId = null; sheetMode = "ebook";
@@ -3208,8 +3472,11 @@ function openEbook(docs, bookTitle){
 
 /* ================= Quiz me (Gemini) ================= */
 const GEM_API = "https://generativelanguage.googleapis.com/v1beta";
+// localStorage key for Gemini settings (also holds the chosen provider).
 const GEM_KEY = "mfe-gemini";
+// Gemini settings: key, model, provider.
 const gem = () => lsGet(GEM_KEY, {});
+// AI response format for quizzes.
 const QUIZ_SCHEMA = {
   type: "OBJECT",
   properties: { questions: { type: "ARRAY", items: { type: "OBJECT", properties: {
@@ -3222,6 +3489,7 @@ const QUIZ_SCHEMA = {
   }, required: ["question", "options", "answer_index", "explanation"] } } },
   required: ["questions"]
 };
+/** Turns a Gemini error reply into a clear message. */
 function gemError(status, body){
   const msg = (body && body.error && body.error.message) || "";
   if (status === 400 && /api key/i.test(msg)) return "Gemini didn’t accept that API key. Check it in AI settings.";
@@ -3234,11 +3502,17 @@ function gemError(status, body){
 /* ================= Choice of AI provider: Gemini or OpenAI (ChatGPT Pro API credits) ================= */
 // The writing features (summaries, quizzes, My research, translation, answers, reading details) can use either.
 // The library index (meaning fingerprints for Ask my library) always stays on Gemini's free tier.
+// localStorage key for OpenAI settings.
 const OAI_KEY = "mfe-openai";
+// OpenAI settings: key and model.
 const oai = () => lsGet(OAI_KEY, {});
+// Which AI is in use: gemini or openai.
 const aiProvider = () => (gem().provider === "openai" && oai().key) ? "openai" : "gemini";
+// Model name in use.
 const aiModel = () => aiProvider() === "openai" ? (oai().model || "") : (gem().model || "gemini-3.6-flash");
+// True when the chosen AI has a key (and model).
 const aiKeyReady = () => aiProvider() === "openai" ? !!(oai().key && oai().model) : !!gem().key;
+/** Converts a Gemini response schema into OpenAI's JSON schema format. */
 function toOpenAISchema(s){
   if (!s || typeof s !== "object") return s;
   const out = {};
@@ -3249,6 +3523,7 @@ function toOpenAISchema(s){
   if (s.required) out.required = s.required;
   return out;
 }
+/** Turns an OpenAI error reply into a clear message. */
 function openaiError(status, body){
   const e = (body && body.error) || {};
   if (status === 401) return "OpenAI didn’t accept that API key. Check it in AI settings.";
@@ -3259,6 +3534,7 @@ function openaiError(status, body){
   if (status >= 500) return "OpenAI is having problems right now. Try again shortly.";
   return "OpenAI replied " + status + (e.message ? ": " + String(e.message).slice(0, 160) : ".");
 }
+/** Sends a Gemini-format request to OpenAI instead and returns the reply in Gemini's shape, so the rest of the app needn't know which AI is used. */
 async function openaiGenerate(geminiBody, timeoutMs){
   const o = oai();
   const parts = (geminiBody.contents || []).flatMap(c => c.parts || []);
@@ -3286,6 +3562,7 @@ async function openaiGenerate(geminiBody, timeoutMs){
   if (!text) throw new Error(body.status === "incomplete" ? "OpenAI stopped early (" + ((body.incomplete_details && body.incomplete_details.reason) || "incomplete") + "). Try again." : "OpenAI didn’t return an answer.");
   return { candidates: [{ finishReason: "STOP", content: { parts: [{ text: text }] } }] };
 }
+/** Lists OpenAI models the key can use. */
 async function openaiModels(key){
   let res;
   try { res = await fetch("https://api.openai.com/v1/models", { headers: { authorization: "Bearer " + key } }); }
@@ -3296,6 +3573,7 @@ async function openaiModels(key){
     .sort((a, b) => (b.created || 0) - (a.created || 0)).map(m => m.id);
 }
 
+/** Calls the Gemini API (or OpenAI, when chosen) with a timeout and clear errors. */
 async function gemFetch(path, init, timeoutMs){
   if (/:generateContent$/.test(path) && aiProvider() === "openai") return openaiGenerate(JSON.parse(init.body), timeoutMs);
   const g = gem(); if (!g.key) throw new Error("Add your Gemini API key first.");
@@ -3308,6 +3586,7 @@ async function gemFetch(path, init, timeoutMs){
   if (!res.ok){ const err = new Error(gemError(res.status, body)); err.status = res.status; err.raw = (body && body.error && body.error.message) || ""; throw err; }
   return body;
 }
+/** Lists Gemini models the key can use. */
 async function gemModels(){
   const body = await gemFetch("/models?pageSize=200", { method: "GET" }, 15000);
   const list = (body.models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
@@ -3317,6 +3596,7 @@ async function gemModels(){
   const rank = n => ver(n) * 10 + (/flash/.test(n) && !/lite/.test(n) ? 3 : /pro/.test(n) ? 2 : 1) - (/(preview|exp)/.test(n) ? 5 : 0) - (/latest/.test(n) ? 1 : 0);
   return list.sort((a, b) => rank(b) - rank(a));
 }
+/** Paper text with page markers, trimmed to fit the AI's limits. */
 function quizSourceText(m){
   let out = "", page = 0;
   m.paras.forEach(p => {
@@ -3328,7 +3608,9 @@ function quizSourceText(m){
   });
   return out.slice(0, 400000);
 }
+/** Shuffles an array in place. */
 function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+/** Asks the AI to write a quiz about a paper and saves it. */
 async function makeQuiz(d, onStatus){
   onStatus("Reading the paper…");
   const src = await exportSource(d, false, onStatus);
@@ -3370,7 +3652,9 @@ async function makeQuiz(d, onStatus){
   await DB.set("quiz:" + d.id, quiz).catch(() => {});
   return quiz;
 }
+/** Replaces the screen's content (used by AI feature screens). */
 function quizBody(...kids){ setKids($("#sheetBody"), ...kids); $("#sheet").scrollTop = 0; }
+/** AI settings screen: choose Gemini or OpenAI, paste the key and choose the model. */
 function openGeminiSettings(after){
   navEnter(openGeminiSettings, arguments, "AI settings", true);
   sheetMode = "quiz";
@@ -3468,6 +3752,7 @@ function openGeminiSettings(after){
       }})));
   $("#sheet").classList.add("open");
 }
+/** Opens a paper's saved quiz, or makes one. */
 async function openQuiz(docId){
   navEnter(openQuiz, arguments, "Quiz");
   const d = S.lib.get(docId); if (!d) return;
@@ -3488,6 +3773,7 @@ async function openQuiz(docId){
   }
   newQuiz(d);
 }
+/** Makes a fresh quiz, showing progress. */
 async function newQuiz(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Making your quiz" }), el("p", { text: d.title || "" }), status,
@@ -3504,6 +3790,7 @@ async function newQuiz(d){
         el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openQuiz(d.id)) })));
   }
 }
+/** Runs a quiz one question at a time with feedback and a score. only limits it to some questions. */
 function runQuiz(d, quiz, only){
   const order = shuffle((only || quiz.questions.map((q, i) => i)).slice());
   const st = { i: 0, score: 0, wrong: [], order: order, opts: order.map(qi => shuffle([0, 1, 2, 3])) };
@@ -3567,32 +3854,52 @@ function runQuiz(d, quiz, only){
    Saving a change never overwrites: it adds a new version. Analyses record the version
    they were made against. Everything syncs between devices through one hidden entry in
    Mendeley (a document whose note holds the settings), and is also kept on the device. */
+// localStorage key for research projects.
 const RQ_KEY = "mfe-rq";
+// Title of the hidden Mendeley entry holding research settings.
 const RQ_DOC_TITLE = "Papers app settings (please don't delete)";
+// Tag that marks the hidden settings entry.
 const RQ_DOC_TAG = "papers-app-settings";
+// Readable first line of the settings note.
 const RQ_NOTE_HEAD = "Papers app settings. Please don't edit or delete this note.";
+// Research project chosen on the Research screens (null means the main project).
 let RQ_ACTIVE = null, RQ_SYNCING = false, RQ_PUSH_TIMER = null;
+/** Random id for projects and versions. */
 function rqUid(){ return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+/** Fingerprint of a version's research context, questions and AI guidance. Matches the fingerprint older analyses stored. */
 function rqHashOf(context, questions, guidance){
   const s = (context || "") + "|" + (questions || []).map(q => q.id + ":" + q.text).join("|") + (guidance ? "|G:" + guidance : "");
   let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return String(h >>> 0);
 }
+/** All research projects stored on this device. */
 function rqStore(){ const s = lsGet(RQ_KEY, null); return s && Array.isArray(s.projects) ? s : { projects: [] }; }
+/** Compact signature of the store, to tell whether two copies differ. */
 function rqSig(s){
   return JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
     (p.versions || []).slice().sort((a, b) => a.uid < b.uid ? -1 : 1).map(v => v.uid)]));
 }
+/** Saves the store and schedules syncing it to Mendeley. */
 function rqSave(s){ lsSet(RQ_KEY, s); lsSet("mfe-rq-dirty", true); rqPushSoon(); }
+/** Syncs the store to Mendeley shortly. */
 function rqPushSoon(){ clearTimeout(RQ_PUSH_TIMER); RQ_PUSH_TIMER = setTimeout(() => { if (tokenValid() && navigator.onLine) rqSyncRemote(); }, 1500); }
+/** A project's versions, oldest first. */
 function rqVersions(p){ return ((p && p.versions) || []).slice().sort((a, b) => (a.made - b.made) || (a.uid < b.uid ? -1 : 1)); }
+/** A project's current (newest) version. */
 function rqCurrent(p){ const v = rqVersions(p); return v[v.length - 1] || null; }
+/** A version's number (1 for the oldest). */
 function rqNo(p, v){ return rqVersions(p).findIndex(x => x.uid === v.uid) + 1; }
+/** Date in British style, such as 6 December 2026. */
 function rqDate(t){ return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); }
+/** Projects, main first then by name. all includes archived ones. */
 function rqProjects(all){ return rqStore().projects.filter(p => all || !p.archived).sort((a, b) => (b.main ? 1 : 0) - (a.main ? 1 : 0) || String(a.name).localeCompare(String(b.name))); }
+/** One project by id. */
 function rqProject(id){ return rqStore().projects.find(p => p.id === id) || null; }
+/** The main project (or the first one). */
 function rqMain(){ const ps = rqProjects(); return ps.find(p => p.main) || ps[0] || null; }
+/** Project chosen on the Research screens, else the main one. */
 function rqActive(){ const p = RQ_ACTIVE && rqProject(RQ_ACTIVE); return p && !p.archived ? p : rqMain(); }
+/** Merges two copies of the store. Versions are only ever added, so nothing is lost; for names and flags the newest change wins. Keeps one main project. */
 function rqMerge(a, b){
   const map = new Map();
   [a, b].forEach(s => ((s && s.projects) || []).forEach(p => {
@@ -3607,6 +3914,7 @@ function rqMerge(a, b){
   projects.forEach(p => { p.main = mains.length ? p === mains[0] : false; });
   return { projects: projects };
 }
+/** A question by id from version v, or the latest version that has it. */
 function rqQuestion(p, id, v){
   const q = v && (v.questions || []).find(x => x.id === id); if (q) return q;
   const vs = rqVersions(p).reverse();
@@ -3615,21 +3923,27 @@ function rqQuestion(p, id, v){
 }
 
 /* ----- Saved analyses: one per paper per project, keyed impl:<doc>@<project>. Older ones (impl:<doc>) are matched by fingerprint. ----- */
+/** Storage key for a paper's analysis in a project. */
 function implKey(docId, projId){ return "impl:" + docId + "@" + projId; }
+/** Splits an analysis key into paper and project ids (project is null for older analyses). */
 function implParse(k){ const s = k.slice(5); const i = s.indexOf("@"); return i < 0 ? { doc: s, proj: null } : { doc: s.slice(0, i), proj: s.slice(i + 1) }; }
+/** The project and version an analysis was made against, by version id or fingerprint. */
 function rqFindVersion(r, projId){
   const ps = projId ? [rqProject(projId)].filter(Boolean) : rqStore().projects;
   for (const p of ps){ const v = r.ver && (p.versions || []).find(x => x.uid === r.ver); if (v) return { p: p, v: v }; }
   for (const p of ps){ const v = rqVersions(p).find(x => x.hash === r.hash); if (v) return { p: p, v: v }; }
   return { p: projId ? rqProject(projId) : null, v: null };
 }
+/** Project an older analysis (made before projects) belongs to. */
 function rqLegacyOwner(r){ const f = rqFindVersion(r, null); if (f.p) return f.p.id; const m = rqMain(); return m ? m.id : null; }
+/** A paper's analysis for a project, including a matching older analysis. */
 async function implGet(docId, projId){
   const r = await DB.get(implKey(docId, projId)).catch(() => null);
   if (r && r.rqs) return r;
   const leg = await DB.get("impl:" + docId).catch(() => null);
   return leg && leg.rqs && rqLegacyOwner(leg) === projId ? leg : null;
 }
+/** All analyses for a project, with whether each used an earlier version. */
 async function allAnalyses(projId){
   const p = rqProject(projId); if (!p) return [];
   const cur = rqCurrent(p), by = new Map();
@@ -3644,6 +3958,7 @@ async function allAnalyses(projId){
   return Array.from(by.values());
 }
 // Moves older analyses whose fingerprint matches a saved version into that project, labelled with the version.
+/** Moves older analyses whose fingerprint matches a saved version into that project, labelled with the version. Returns how many moved. */
 async function rqAdoptLegacy(){
   let n = 0;
   if (!rqStore().projects.length) return 0;
@@ -3660,20 +3975,25 @@ async function rqAdoptLegacy(){
 }
 
 /* ----- Syncing through the hidden Mendeley entry ----- */
+/** True for the hidden Mendeley entry that holds the research settings. */
 function isSettingsDoc(d){ return !!d && ((d.tags || []).includes(RQ_DOC_TAG) || d.title === RQ_DOC_TITLE); }
+/** Takes the settings entry out of the library so it never shows, remembering its id. */
 function rqHideSettingsDocs(){
   let found = null;
   S.lib.forEach((d, id) => { if (isSettingsDoc(d)){ if (!found || String(d.created || "") < String(found.created || "")) found = d; S.lib.delete(id); DB.del(id); } });
   if (found) lsSet("mfe-rq-doc", found.id);
 }
+/** Encodes the store as note text for the settings entry (base64, so Mendeley can't alter it). */
 function rqEncode(s){
   const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects }))));
   return RQ_NOTE_HEAD + " [[PAPERS:" + b64 + "]]";
 }
+/** Reads the store back from note text, or null. */
 function rqDecode(text){
   const m = /\[\[PAPERS:([A-Za-z0-9+\/=\s]+)\]\]/.exec(String(text || "")); if (!m) return null;
   try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects } : null; } catch (e) { return null; }
 }
+/** Two-way sync of research projects with the hidden Mendeley entry: merges what's there, then writes back if this device has more. Creates the entry if needed. */
 async function rqSyncRemote(){
   if (RQ_SYNCING || !tokenValid() || !navigator.onLine) return;
   RQ_SYNCING = true;
@@ -3706,6 +4026,7 @@ async function rqSyncRemote(){
   } catch (e) { lsSet("mfe-rq-err", e.message || String(e)); }
   finally { RQ_SYNCING = false; }
 }
+/** One line saying when research projects last synced, or why not. */
 function rqSyncLine(){
   const err = lsGet("mfe-rq-err", null), at = lsGet("mfe-rq-synced", 0), dirty = lsGet("mfe-rq-dirty", false);
   if (err) return "Not synced yet: " + err + " It will try again at the next sync.";
@@ -3714,6 +4035,7 @@ function rqSyncLine(){
 }
 
 /* ----- Importing a setup file (kind "rq-setup"): adds projects without touching anything else ----- */
+/** Imports a setup file of research projects without touching anything else, then links matching older analyses. */
 async function rqImportSetup(data){
   const cur = rqStore(), incoming = { projects: [] }; let skipped = 0;
   (data.projects || []).forEach(p => {
@@ -3733,6 +4055,7 @@ async function rqImportSetup(data){
 }
 
 /* ----- Word-level differences between two versions ----- */
+/** Shows two texts with removed words struck through and added words underlined. */
 function wordDiff(a, b){
   const A = String(a || "").split(/(\s+)/).filter(x => x !== ""), B = String(b || "").split(/(\s+)/).filter(x => x !== "");
   const n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
@@ -3743,6 +4066,7 @@ function wordDiff(a, b){
   while (i < n) push("-", A[i++]); while (j < m) push("+", B[j++]);
   return el("p", { class: "impl-body", style: "margin:4px 0" }, ...out.map(x => x.t === "=" ? x.s : el(x.t === "-" ? "del" : "ins", { class: x.t === "-" ? "df-del" : "df-ins", text: x.s })));
 }
+/** Differences between two versions: added, removed and reworded questions. */
 function rqCompare(p, va, vb){
   const parts = [];
   const qa = new Map((va.questions || []).map(q => [q.id, q.text])), qb = new Map((vb.questions || []).map(q => [q.id, q.text]));
@@ -3762,20 +4086,24 @@ function rqCompare(p, va, vb){
 }
 
 /* ----- Screens ----- */
+/** Buttons to switch project (shown when there is more than one). */
 function rqProjectChips(cur, onPick){
   const ps = rqProjects(); if (ps.length < 2) return null;
   return el("div", { class: "filters", style: "flex-wrap:wrap", role: "group", "aria-label": "Project" },
     ...ps.map(p => el("button", { class: "chip", "aria-pressed": String(cur && cur.id === p.id), text: p.name + (p.main ? " (main)" : ""), onclick: () => onPick(p) })));
 }
+/** "Thesis: version 2 of 3, saved ..." line. */
 function rqVersionLine(p){
   const v = rqCurrent(p); if (!v) return null;
   return el("p", { class: "hint", text: p.name + ": version " + rqNo(p, v) + " of " + rqVersions(p).length + ", saved " + rqDate(v.made) + (v.note ? ". " + v.note : ".") });
 }
+/** Message and button shown before any research questions exist. */
 function rqEmpty(){
   return [el("p", { text: "Add your research questions to judge how each paper bears on your work." }),
     el("p", { class: "hint", text: "Start with a project, such as your thesis. You can add more projects later for side papers with their own questions. Every change is kept as a new version." }),
     el("div", { class: "actions" }, el("button", { class: "btn", text: "Set up research questions", onclick: () => openRqEdit(null) }))];
 }
+/** Screen listing research projects: open, edit, history, rename, make main, archive. */
 function openRqProjects(){
   navEnter(openRqProjects, arguments, "Projects");
   sheetId = null; sheetMode = "rqp";
@@ -3806,6 +4134,7 @@ function openRqProjects(){
     all.length ? el("div", { class: "actions" }, el("button", { class: "btn", text: "New project", onclick: () => openRqEdit(null) })) : null,
     el("p", { class: "hint", text: rqSyncLine() }));
 }
+/** Screen for editing a project's questions. Saving adds a new version; projId null makes a new project. */
 function openRqEdit(projId){
   navEnter(openRqEdit, arguments, "Edit questions");
   sheetId = null; sheetMode = "rqe";
@@ -3869,6 +4198,7 @@ function openRqEdit(projId){
     p ? el("label", { class: "field" }, el("span", { text: "Note for this version" }), note) : null,
     el("div", { class: "actions" }, el("button", { class: "btn", text: p ? "Save as a new version" : "Save project", onclick: save })));
 }
+/** Screen listing a project's versions, comparing two, and bringing an old one back. */
 function openRqHistory(projId, aUid, bUid){
   navEnter(openRqHistory, arguments, "History");
   sheetId = null; sheetMode = "rqh";
@@ -3906,7 +4236,9 @@ function openRqHistory(projId, aUid, bUid){
 }
 
 
+// Relevance levels, highest first.
 const LEVELS = ["high", "medium", "low", "none"];
+// AI response format for My research analyses.
 const IMPL_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -3925,6 +4257,7 @@ const IMPL_SCHEMA = {
   },
   required: ["overall_relevance", "summary", "research_questions"]
 };
+/** Asks the AI how a paper bears on a project's current questions and saves the result with the version used. */
 async function makeImplications(d, onStatus, projId){
   const proj = (projId && rqProject(projId)) || rqActive(), ver = proj && rqCurrent(proj);
   if (!ver) throw new Error("Set up your research questions first.");
@@ -3989,6 +4322,7 @@ async function makeImplications(d, onStatus, projId){
   if (leg && leg.rqs && rqLegacyOwner(leg) === proj.id) await DB.tx("kv", "readwrite", st => st.delete("impl:" + d.id)).catch(() => {});
   return result;
 }
+/** An analysis as plain text for copying. */
 function implText(d, r, p){
   const f = rqFindVersion(r, p && p.id), L = [];
   L.push("Implications for my research: " + (d.title || "Untitled") + (d.year ? " (" + d.year + ")" : ""));
@@ -4005,8 +4339,10 @@ function implText(d, r, p){
   if (r.follow.length) L.push("Worth following up:", ...r.follow.map(f => "  - " + f));
   return L.join("\n");
 }
+// Words for each relevance level.
 const LEVEL_LABEL = { high: "High relevance", medium: "Medium relevance", low: "Low relevance", none: "Not relevant" };
 // "Worth following up" items: find the paper in the library or OpenAlex, with the same buttons as Citations
+/** Splits a "Worth following up" line into citation, title, year and first author. */
 function parseFollow(f){
   const cite = String(f || "").split(/\s[—–-]\s|:\s/)[0].trim();
   const ym = /\((\d{4})[a-z]?\)/.exec(cite) || /\b(19|20)\d{2}\b/.exec(cite);
@@ -4016,6 +4352,7 @@ function parseFollow(f){
   const author = (cite.split(/[\s,(]/)[0] || "").trim();
   return { cite: cite, title: title, year: year, author: author };
 }
+/** A tappable "Worth following up" item that finds the paper in the library or OpenAlex. */
 function followItem(f){
   const box = el("div", {});
   const btn = el("button", { class: "src-title", style: "text-align:left;font-size:inherit", "aria-expanded": "false" }, f);
@@ -4045,6 +4382,7 @@ function followItem(f){
   });
   return el("li", {}, btn, box);
 }
+/** Shows an analysis, which version it used, and a warning if a newer version exists. */
 function showImplications(d, r, p){
   const cur = rqCurrent(p), f = rqFindVersion(r, p.id);
   const stale = !cur || r.hash !== cur.hash;
@@ -4081,6 +4419,7 @@ function showImplications(d, r, p){
       el("button", { class: "btn line", text: "Redo", onclick: () => newImplications(d, p.id) }),
       el("button", { class: "btn line", text: "All papers by RQ", onclick: () => { RQ_ACTIVE = p.id; openRqOverview(); } })));
 }
+/** Copies text to the clipboard. Returns true on success. */
 async function copyTextSafe(t){
   try { await navigator.clipboard.writeText(t); return true; }
   catch (e) {
@@ -4089,6 +4428,7 @@ async function copyTextSafe(t){
     ta.remove(); return ok;
   }
 }
+/** My research screen for a paper: shows the saved analysis or offers to make one. */
 async function openImplications(docId, projId){
   navEnter(openImplications, arguments, "My research");
   const d = S.lib.get(docId); if (!d) return;
@@ -4108,6 +4448,7 @@ async function openImplications(docId, projId){
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Analyse for " + p.name, onclick: () => newImplications(d, p.id) })));
   } else newImplications(d, p.id);
 }
+/** Makes a new analysis, showing progress. */
 async function newImplications(d, projId){
   const p = rqProject(projId) || rqActive();
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
@@ -4128,13 +4469,21 @@ async function newImplications(d, projId){
 
 /* ================= Ask my library (Gemini) ================= */
 const EMB_DIM = 768, CHUNK_DIM = 256;
+// Common words ignored when matching.
 const STOP = new Set("the a an and or of to in on for with by from at as is are was were be been being this that these those it its into about how what which who whom why when where does do did can could should would may might there their they them we our you your i my me than then also not no more most such between within across over under".split(" "));
+/** Scales a vector to length 1. */
 function vnorm(v){ let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * v[i]; s = Math.sqrt(s) || 1; const o = new Float32Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i] / s; return o; }
+/** Dot product of two vectors. */
 function vdot(a, b){ let s = 0; const n = Math.min(a.length, b.length); for (let i = 0; i < n; i++) s += a[i] * b[i]; return s; }
+/** Short hash of a string. */
 function strHash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+/** All values in the device store whose keys start with prefix. */
 async function kvPrefix(prefix){ return (await DB.tx("kv", "readonly", s => s.getAll(IDBKeyRange.bound(prefix, prefix + "\uffff")))) || []; }
+/** Deletes all keys starting with prefix. */
 async function kvDeletePrefix(prefix){ await DB.tx("kv", "readwrite", s => s.delete(IDBKeyRange.bound(prefix, prefix + "\uffff"))); }
+/** Writes many [key, value] pairs in one transaction. */
 async function kvPutMany(entries){ await DB.tx("kv", "readwrite", s => { entries.forEach(([k, v]) => s.put(v, k)); }); }
+/** Gemini embedding model to use for the library index. */
 async function embModel(){
   const g = gem(); if (g.embModel) return g.embModel;
   let pick = "gemini-embedding-001";
@@ -4148,6 +4497,7 @@ async function embModel(){
   lsSet(GEM_KEY, Object.assign(gem(), { embModel: pick }));
   return pick;
 }
+/** Turns texts into embedding vectors with Gemini, in batches. */
 async function embedBatch(texts, task, dim, onStatus){
   const model = await embModel();
   const build = style => ({ requests: texts.map(t => style === "config"
@@ -4175,15 +4525,18 @@ async function embedBatch(texts, task, dim, onStatus){
   }
   throw lastErr || new Error("Couldn’t get fingerprints from Gemini.");
 }
+/** All highlights and notes in the library, grouped by paper. */
 async function allAnnotationsByDoc(){
   const map = new Map();
   if (!tokenValid()) return map;
   try { (await listAll("/annotations?limit=200", MT.ann)).forEach(a => { if (!map.has(a.document_id)) map.set(a.document_id, []); map.get(a.document_id).push(a); }); } catch (e) {}
   return map;
 }
+/** A paper's text model if it's cached on the device. */
 async function cachedModelFor(docId){
   try { const fs = await DB.get("files:" + docId); const f = pickPdf(fs); if (!f) return null; const m = await DB.get("txt:" + f.id); return m && m.v === 2 ? { m: m, fid: f.id } : null; } catch (e) { return null; }
 }
+/** Text used to index a paper: title, authors, abstract, tags and notes. */
 async function docIndexText(d, anns){
   const parts = [d.title || "Untitled"];
   if (d.authors && d.authors.length) parts.push("Authors: " + fullAuthors(d.authors));
@@ -4201,6 +4554,7 @@ async function docIndexText(d, anns){
   }
   return parts.join("\n").slice(0, 7000);
 }
+/** Splits a paper's text into overlapping chunks for full-text search. */
 function chunksOf(m, title){
   const out = []; let buf = "", page = 0;
   const push = () => { const t = buf.trim(); if (t.length > 80) out.push({ p: page, t: "From “" + title + "”:\n" + t }); buf = ""; page = 0; };
@@ -4215,7 +4569,9 @@ function chunksOf(m, title){
   push();
   return out.map(c => ({ p: c.p, t: c.t.slice(0, 2400) }));
 }
+// Library index state.
 const IDX = { running: false, stop: false };
+/** Builds or updates the on-device library index for Ask my library. */
 async function updateIndex(onStatus){
   if (IDX.running) return null;
   IDX.running = true; IDX.stop = false; wakeOn();
@@ -4272,11 +4628,13 @@ async function updateIndex(onStatus){
   } finally { IDX.running = false; wakeOff(); }
   return stats;
 }
+/** How much of the library is indexed. */
 async function indexStatus(){
   const embs = await kvPrefix("emb:"), chks = await kvPrefix("chk:");
   const meta = await DB.get("embmeta").catch(() => null);
   return { papers: embs.filter(e => S.lib.has(e.id)).length, total: S.lib.size, deep: chks.length, at: meta && meta.at };
 }
+/** Keyword match score, combined with the embedding score. */
 function keywordScore(d, words){
   if (!words.length) return 0;
   const title = norm(d.title), tags = norm([].concat(d.tags || [], d.keywords || []).join(" ")), auth = norm(fullAuthors(d.authors)), abs = norm(d.abstract);
@@ -4284,6 +4642,7 @@ function keywordScore(d, words){
   words.forEach(w => { if (title.includes(w)) s += 3; if (tags.includes(w)) s += 2; if (auth.includes(w)) s += 3; if (abs.includes(w)) s += 1; });
   return Math.min(1, s / (words.length * 5));
 }
+/** Finds the papers and passages most relevant to a question. */
 async function retrieve(query){
   const qv = (await embedBatch([query], "RETRIEVAL_QUERY", EMB_DIM))[0];
   const q256 = vnorm(qv.slice(0, CHUNK_DIM));
@@ -4306,6 +4665,7 @@ async function retrieve(query){
   const ranked = Array.from(scores.values()).map(x => Object.assign(x, { score: Math.max(x.sem, x.chunk * 0.97) + 0.12 * x.kw })).sort((a, b) => b.score - a.score);
   return ranked;
 }
+// AI response format for Ask my library answers.
 const ASK_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -4316,7 +4676,9 @@ const ASK_SCHEMA = {
   },
   required: ["answer", "sources"]
 };
+// Short citation such as "Smith 2020".
 const shortCite = d => (d.authors && d.authors[0] ? (d.authors[0].last_name || d.authors[0].first_name) + (d.authors.length > 2 ? " et al." : d.authors.length === 2 ? " & " + (d.authors[1].last_name || "") : "") : (d.title || "Untitled").split(" ").slice(0, 4).join(" ")) + (d.year ? " " + d.year : "");
+/** Answers a question from the library with citations to papers and pages. */
 async function askLibrary(question, prev, onStatus){
   onStatus("Searching your library…");
   const query = prev ? prev.question + "\n" + question : question;
@@ -4380,6 +4742,7 @@ async function askLibrary(question, prev, onStatus){
   hist.unshift(result); await DB.set("askhist", hist.slice(0, 40)).catch(() => {});
   return result;
 }
+/** Turns [P1, p. 4] citations in an answer into links. */
 function citeNodes(text, refMap){
   const out = []; const re = /\[([^\]]*?\b[PA]\d+[^\]]*?)\]/g; let last = 0, m;
   while ((m = re.exec(text))){
@@ -4396,11 +4759,13 @@ function citeNodes(text, refMap){
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
+/** Opens the reader at a page. */
 function openReaderAt(id, page){
   const d = S.lib.get(id); if (!d) return;
   if (!d.file_attached){ openSheet(id); return; }
   R.jumpPage = page || 0; openReader(id);
 }
+/** Shows an answer with its sources. */
 function showAnswer(r){
   navEnter(showAnswer, arguments, "the answer");
   sheetMode = "ask";
@@ -4429,6 +4794,7 @@ function showAnswer(r){
       }}),
       el("button", { class: "btn line", text: "New question", onclick: () => openAsk() }))));
 }
+/** Runs a question and shows progress. */
 async function runAsk(question, prev){
   sheetMode = "ask";
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
@@ -4442,6 +4808,7 @@ async function runAsk(question, prev){
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => runAsk(question, prev) }), el("button", { class: "btn line", text: "Back", onclick: () => openAsk() })));
   }
 }
+/** Ask my library screen: question box, past questions and index status. */
 async function openAsk(startIndexing){
   navEnter(openAsk, [], "Ask my library");
   sheetId = null; sheetMode = "ask";
@@ -4494,10 +4861,15 @@ async function openAsk(startIndexing){
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
 const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:"];
+// Single device-store keys included in backups.
 const BK_SINGLE = ["embmeta", "askhist"];
+// localStorage keys included in backups.
 const BK_LOCAL = ["mfe-reader", "mfe-pos", "mfe-view", "mfe-annmap", "mfe-helper"];
+/** Float32Array to base64 (for backups). */
 function f32ToB64(a){ const u8 = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+/** Base64 back to Float32Array. */
 function b64ToF32(b){ const s = atob(b); const u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return new Float32Array(u8.buffer); }
+/** Makes a stored value safe for JSON (embedding vectors become base64). */
 function packVal(v){
   if (Object.prototype.toString.call(v) === "[object Float32Array]") return { __f32: f32ToB64(v) };
   if (v instanceof ArrayBuffer || ArrayBuffer.isView(v)) return null;
@@ -4505,18 +4877,21 @@ function packVal(v){
   if (v && typeof v === "object"){ const o = {}; for (const k of Object.keys(v)) o[k] = packVal(v[k]); return o; }
   return v;
 }
+/** Reverses packVal. */
 function unpackVal(v){
   if (v && typeof v === "object" && !Array.isArray(v) && typeof v.__f32 === "string") return b64ToF32(v.__f32);
   if (Array.isArray(v)) return v.map(unpackVal);
   if (v && typeof v === "object"){ const o = {}; for (const k of Object.keys(v)) o[k] = unpackVal(v[k]); return o; }
   return v;
 }
+/** All [key, value] pairs whose keys start with prefix. */
 async function kvEntries(prefix){
   const range = IDBKeyRange.bound(prefix, prefix + "\uffff");
   const keys = (await DB.tx("kv", "readonly", s => s.getAllKeys(range))) || [];
   const vals = (await DB.tx("kv", "readonly", s => s.getAll(range))) || [];
   return keys.map((k, i) => [k, vals[i]]);
 }
+/** Builds a backup file. opts.key includes API keys; opts.keysOnly makes the small keys file. */
 async function buildBackup(opts, onStatus){
   const entries = [];
   const prefixes = BK_PREFIXES.concat(opts.text ? ["txt:", "files:"] : []);
@@ -4538,6 +4913,7 @@ async function buildBackup(opts, onStatus){
   const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: counts, local: local, entries: entries });
   return { file: new File([json], "papers-backup-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: counts };
 }
+/** Restores a backup, keys file or research setup file, merging with what's on the device rather than replacing it. */
 async function restoreBackup(file, onStatus){
   onStatus("Reading the file…");
   let data;
@@ -4583,6 +4959,7 @@ async function restoreBackup(file, onStatus){
   Object.assign(RS, lsGet("mfe-reader", {}));
   return data.counts || {};
 }
+/** Backup and restore screen. */
 function openBackup(){
   navEnter(openBackup, arguments, "Backup");
   sheetId = null; sheetMode = "backup";
@@ -4660,7 +5037,9 @@ function openBackup(){
 }
 
 /* ================= Research questions overview (built from saved analyses) ================= */
+// State of batch analysis on the Research screen.
 const BATCH = { running: false, stop: false };
+/** Research tab root: the active project's questions, counts of relevant papers and batch analysis. */
 async function openRqOverview(){
   navEnter(openRqOverview, arguments, "Research questions");
   sheetId = null; sheetMode = "rq";
@@ -4725,6 +5104,7 @@ async function openRqOverview(){
       el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with the current version of these questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards your AI usage limit." }),
       el("div", { class: "actions" }, go), status));
 }
+/** Papers rated relevant to one question, filterable by level and role. */
 async function openRqList(rqId, level, role){
   navEnter(openRqList, arguments, rqId);
   sheetMode = "rq";
@@ -4767,8 +5147,11 @@ async function openRqList(rqId, level, role){
 }
 
 /* ================= Knowledge graph (on-device only, no Gemini calls) ================= */
+// Knowledge graph state.
 const G = { tfidf: null, embs: null, clusters: null, mode: "topics", centre: null, sel: null };
+// Extra words ignored when labelling graph topics.
 const termStop = new Set(Array.from(STOP).concat("paper papers study studies research approach based using used results result show shows shown also however within present presents provide provides proposed propose this these those article analysis new different two one three first second".split(" ")));
+/** Weighted terms from a paper's title, abstract and tags, for the graph. */
 function docTerms(d){
   const toks = s => norm(s).split(" ").filter(w => w.length > 3 && !termStop.has(w) && !/^\d+$/.test(w));
   const t = toks(d.title), a = toks(d.abstract), out = new Map();
@@ -4778,6 +5161,7 @@ function docTerms(d){
   [].concat(d.tags || [], d.keywords || []).forEach(tag => { const k = norm(tag); if (k) add(k, 3); });
   return out;
 }
+/** TF-IDF vectors for all papers (used when embeddings are missing). */
 function buildTfidf(){
   if (G.tfidf && G.tfidf.n === S.lib.size) return G.tfidf;
   const df = new Map(), raw = new Map();
@@ -4791,18 +5175,23 @@ function buildTfidf(){
   G.tfidf = { n: S.lib.size, df: df, N: N, vecs: vecs };
   return G.tfidf;
 }
+/** Cosine similarity of two sparse vectors. */
 function sparseCos(a, b){ if (!a || !b) return 0; if (a.size > b.size) [a, b] = [b, a]; let s = 0; a.forEach((w, k) => { const x = b.get(k); if (x) s += w * x; }); return s; }
+/** Loads paper embeddings from the device store. */
 async function loadEmbs(){
   const list = await kvPrefix("emb:").catch(() => []);
   G.embs = new Map(list.filter(e => S.lib.has(e.id)).map(e => [e.id, e.v]));
   return G.embs;
 }
+/** Similarity of two papers (embeddings, else TF-IDF). */
 function sim(a, b){
   const ea = G.embs && G.embs.get(a), eb = G.embs && G.embs.get(b);
   if (ea && eb) return vdot(ea, eb);
   const t = buildTfidf(); return 0.55 + 0.4 * sparseCos(t.vecs.get(a), t.vecs.get(b));
 }
+/** The k papers most similar to one paper. */
 function nearest(id, pool, k){ return pool.filter(x => x !== id).map(x => ({ id: x, s: sim(id, x) })).sort((a, b) => b.s - a.s).slice(0, k); }
+/** A short label of distinctive terms for a group of papers. */
 function labelFor(ids){
   const t = buildTfidf(); const cf = new Map();
   ids.forEach(id => { (t.vecs.get(id) || new Map()).forEach((w, k) => cf.set(k, (cf.get(k) || 0) + 1)); });
@@ -4814,6 +5203,7 @@ function labelFor(ids){
   for (const [k] of scored){ const ws = k.split(" "); if (ws.some(x => used.has(x))) continue; out.push(k); ws.forEach(x => used.add(x)); if (out.length === 3) break; }
   return out.length ? out.join(", ") : "mixed topics";
 }
+/** Groups indexed papers into topics with k-means, cached until the index changes. */
 async function topicClusters(onStatus){
   const embs = await loadEmbs();
   const ids = Array.from(embs.keys());
@@ -4850,11 +5240,13 @@ async function topicClusters(onStatus){
   await DB.set("graphtopics", res).catch(() => {});
   G.clusters = res; return res;
 }
+/** Which papers are highly or moderately relevant to which questions of the main project. */
 async function rqLinks(){
   const out = new Map(), M = rqMain(); if (!M) return out;
   (await allAnalyses(M.id)).forEach(({ d, r: v }) => { const id = d.id; v.rqs.forEach(r => { if (r.relevance === "high" || r.relevance === "medium"){ if (!out.has(id)) out.set(id, []); out.get(id).push({ rq: r.id, level: r.relevance }); } }); });
   return out;
 }
+/** Adds tag, author, folder and research question nodes linking papers in the graph. */
 function sharedNodes(paperIds, nodes, links, opts){
   const inView = new Set(paperIds);
   const tagMap = new Map(), authMap = new Map(), folderMap = new Map();
@@ -4874,13 +5266,16 @@ function sharedNodes(paperIds, nodes, links, opts){
     rqs.forEach((list, rq) => { const nid = "rq:" + rq; nodes.push({ id: nid, type: "rq", label: rq, n: list.length }); list.forEach(x => links.push({ source: x.id, target: nid, kind: "rq", strong: x.level === "high" })); });
   }
 }
+/** Adds citation arrows between papers in the graph. */
 function addCiteLinks(ids, links){
   const net = G.citenet; if (!net) return 0;
   const set = new Set(ids); let n = 0;
   ids.forEach(a => (net.refs[a] || []).forEach(b => { if (set.has(b)){ links.push({ source: a, target: b, kind: "cite" }); n++; } }));
   return n;
 }
+/** Graph node for a paper. */
 function paperNode(id, extra){ const d = S.lib.get(id); return Object.assign({ id: id, type: "paper", label: shortCite(d), title: d.title || "Untitled" }, extra || {}); }
+/** Graph of papers around one paper. */
 async function graphAround(id){
   await loadEmbs();
   const pool = Array.from(S.lib.keys());
@@ -4895,6 +5290,7 @@ async function graphAround(id){
   addCiteLinks(ids, links);
   return { nodes: nodes, links: links, note: G.embs.has(id) ? "Linked by meaning, using your index." : "This paper isn’t indexed yet, so its links use shared words and tags." };
 }
+/** Graph of a list of papers. */
 async function graphList(ids, title){
   await loadEmbs();
   ids = ids.slice(0, 150);
@@ -4904,6 +5300,7 @@ async function graphList(ids, title){
   await loadCiteNet(); addCiteLinks(ids, links);
   return { nodes: nodes, links: links, note: title };
 }
+/** Graph of topics. */
 async function graphTopics(onStatus){
   const res = await topicClusters(onStatus);
   if (!res) return null;
@@ -4916,7 +5313,9 @@ async function graphTopics(onStatus){
   rqs.forEach(r => nodes.push({ id: "rq:" + r, type: "rq", label: r }));
   return { nodes: nodes, links: links, note: res.topics.length + " topics from " + res.topics.reduce((a, t) => a + t.ids.length, 0) + " indexed papers. Bigger circles hold more papers." };
 }
+/** Size of a graph node. */
 function nodeSize(n){ return n.type === "topic" ? 14 + Math.sqrt(n.n) * 4 : n.type === "paper" ? (n.centre ? 11 : 7) : n.type === "rq" ? 11 : 6 + Math.min(6, Math.sqrt(n.n || 1) * 1.5); }
+/** Draws an interactive force-directed graph with d3 (pinch, drag and tap). */
 function drawGraph(box, data, onTap){
   const d3 = window.d3;
   const W = box.clientWidth || 360, H = box.clientHeight || 480;
@@ -4952,6 +5351,7 @@ function drawGraph(box, data, onTap){
   svg.call(zoom.transform, d3.zoomIdentity.scale(k).translate(-cx, -cy));
   svg.on("click", () => { svg.selectAll(".kg-node").classed("sel", false); onTap(null); });
 }
+/** Knowledge graph screen (Graph tab root). mode: topics, around a paper or the current list. */
 async function openGraph(mode, centreId){
   navEnter(openGraph, arguments, "Knowledge graph");
   if (!window.d3){ toast("The graph needs a connection the first time, to load its drawing tools."); return; }
@@ -4960,15 +5360,17 @@ async function openGraph(mode, centreId){
   $("#sheetRight").replaceChildren();
   const box = el("div", { class: "kg-box" });
   const info = el("div", { class: "kg-info", "aria-live": "polite" });
+  // One short line above the graph: the centred paper, the list size or progress. No extra commentary.
   const note = el("p", { class: "hint", style: "margin:6px 0" });
   const chip = (label, m) => el("button", { class: "chip", "aria-pressed": String(G.mode === m), text: label, onclick: () => openGraph(m) });
   const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
   quizBody(
-    el("h2", { text: "Knowledge graph" }),
-    el("div", { class: "filters" }, chip("Topics", "topics"), chip("Around a paper", "around"), chip("Current list", "list")),
+    el("div", { class: "filters", style: "margin-top:4px" }, chip("Topics", "topics"), chip("Around a paper", "around"), chip("Current list", "list")),
     note, box,
-    el("p", { class: "hint kg-legend" }, "Key: ● paper, ■ tag or folder, ◆ author, ▲ research question, large circle: topic, arrow: one paper cites another. Pinch to zoom, drag to move, tap for details."),
-    info);
+    info,
+    // The key is folded away so the details of a tapped node sit straight under the graph
+    el("details", { class: "kg-legend" }, el("summary", { class: "hint", text: "Key and controls" }),
+      el("p", { class: "hint", text: "● paper, ■ tag or folder, ◆ author, ▲ research question, large circle: topic, arrow: one paper cites another. Pinch to zoom, drag to move, tap for details." })));
   $("#sheet").classList.add("open");
   const showInfo = n => {
     if (!n){ info.replaceChildren(); return; }
@@ -4996,19 +5398,20 @@ async function openGraph(mode, centreId){
   const fillCiteBar = async () => {
     if (G.mode === "topics"){ citeBar.replaceChildren(); return; }
     const net = await loadCiteNet();
-    const b = el("button", { class: "btn quiet small", style: "padding:0 4px", text: net ? "Update" : "Add citation links (OpenAlex)" });
+    const b = el("button", { class: "btn quiet small", style: "padding:0 4px", text: net ? "Update" : "Add citation arrows" });
     b.addEventListener("click", async () => {
       b.disabled = true;
       try { const n2 = await buildCiteNet(t => { b.textContent = t; }); toast(n2.links + " citation links found between " + n2.matched + " of your papers."); openGraph(G.mode); }
-      catch (e) { b.disabled = false; b.textContent = net ? "Update" : "Add citation links (OpenAlex)"; if (e.needKey){ openOpenAlexSettings(() => openGraph(G.mode)); } else toast(e.message, 6000); }
+      catch (e) { b.disabled = false; b.textContent = net ? "Update" : "Add citation arrows"; if (e.needKey){ openOpenAlexSettings(() => openGraph(G.mode)); } else toast(e.message, 6000); }
     });
-    citeBar.replaceChildren(net ? "Arrows show citations between your papers (" + net.links + " found, " + ago(net.at) + "). " : "Show which of your papers cite each other: ", b);
+    citeBar.replaceChildren(net ? net.links + " citation arrows. " : "", b);
   };
   fillCiteBar();
   const renderData = data => {
     box.replaceChildren(); info.replaceChildren();
     if (!data){ return; }
-    note.textContent = data.note || "";
+    if (data.centreNote) setKids(note, "Centred on ", el("button", { class: "src-title", style: "display:inline;font:inherit;font-weight:700;text-align:left", onclick: () => openSheet(G.centre) }, data.centreNote));
+    else note.textContent = data.note || "";
     if (!data.nodes.length){ box.append(el("p", { class: "hint", style: "padding:20px", text: "Nothing to show here yet." })); return; }
     requestAnimationFrame(() => drawGraph(box, data, showInfo));
   };
@@ -5017,7 +5420,7 @@ async function openGraph(mode, centreId){
       note.textContent = "Working out topics…";
       const data = await graphTopics(t => note.textContent = t);
       if (!data){ note.textContent = ""; box.append(el("div", { style: "padding:16px" }, el("p", { text: "Topics need your library index (from Ask my library), which isn’t built yet or covers fewer than 20 papers. Building it is the only step that uses Gemini; the graph itself never does." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Show the current list instead", onclick: () => openGraph("list") })))); return; }
-      renderData(data);
+      data.note = ""; renderData(data);
     } else if (G.mode === "around"){
       let id = G.centre && S.lib.has(G.centre) ? G.centre : null;
       if (!id){ const pool = visible(); id = pool.length ? pool[0].id : null; }
@@ -5033,20 +5436,24 @@ async function openGraph(mode, centreId){
       });
       note.before(picker, results);
       const data = await graphAround(id);
-      data.note = "Centred on “" + (S.lib.get(id).title || "Untitled") + "”. " + data.note;
+      data.centreNote = S.lib.get(id).title || "Untitled";
       renderData(data);
     } else {
       const list = visible();
-      renderData(await graphList(list.map(d => d.id), "The current library list" + (f ? " (folder “" + f.name + "”)" : "") + (list.length > 150 ? ": first 150 of " + list.length + " papers." : ": " + list.length + " papers.") + (G.embs && G.embs.size ? "" : " Links use shared words and tags until your library is indexed.")));
+      renderData(await graphList(list.map(d => d.id), (f ? "Folder “" + f.name + "”: " : "") + (list.length > 150 ? "first 150 of " + list.length + " papers." : list.length + " papers.")));
     }
   } catch (e) { note.textContent = "Couldn’t draw the graph: " + e.message; }
 }
 
 /* ================= Citations (OpenAlex, Semantic Scholar, Google Scholar) ================= */
 const OA = "https://api.openalex.org";
+// localStorage key for the OpenAlex key.
 const OA_KEY = "mfe-openalex";
+// The OpenAlex key.
 const oaKey = () => (lsGet(OA_KEY, {}).key || "").trim();
+// Fields requested from OpenAlex for works.
 const OA_FIELDS = "id,doi,display_name,publication_year,authorships,primary_location,cited_by_count,open_access,type";
+/** Calls the OpenAlex API with the user's key. */
 async function oaGet(path, params){
   const q = new URLSearchParams(params || {}); if (oaKey()) q.set("api_key", oaKey());
   let res;
@@ -5060,20 +5467,27 @@ async function oaGet(path, params){
   if (!res.ok) throw new Error("OpenAlex replied " + res.status + ".");
   return res.json();
 }
+// DOI without prefix, lower-cased, for comparing.
 const cleanDoi = s => (s || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").trim().toLowerCase();
+/** Lookup tables of library papers by DOI and normalised title. */
 function libIndex(){
   const byDoi = new Map(), byTitle = new Map();
   S.lib.forEach(d => { const doi = cleanDoi(d.identifiers && d.identifiers.doi); if (doi) byDoi.set(doi, d.id); const t = norm(d.title); if (t.length > 15) byTitle.set(t, d.id); });
   return { byDoi: byDoi, byTitle: byTitle };
 }
+/** Id of the library paper matching an OpenAlex work, if any. */
 function inLibrary(w, idx){ return idx.byDoi.get(cleanDoi(w.doi)) || idx.byTitle.get(norm(w.display_name)) || null; }
+/** Rebuilds an abstract from OpenAlex's inverted index. */
 function oaAbstract(inv){
   if (!inv) return "";
   const words = []; Object.keys(inv).forEach(w => inv[w].forEach(p => { words[p] = w; }));
   return words.filter(Boolean).join(" ");
 }
+// Author line for an OpenAlex work.
 const oaAuthors = w => { const a = (w.authorships || []).map(x => x.author && x.author.display_name).filter(Boolean); return a.length > 3 ? a.slice(0, 3).join(", ") + " et al." : a.join(", "); };
+// Journal name for an OpenAlex work.
 const oaVenue = w => (w.primary_location && w.primary_location.source && w.primary_location.source.display_name) || "";
+/** The OpenAlex record for a library paper. */
 async function oaWorkFor(d){
   const doi = cleanDoi(d.identifiers && d.identifiers.doi);
   if (doi) return oaGet("/works/doi:" + encodeURI(doi), { select: OA_FIELDS + ",referenced_works" });
@@ -5082,7 +5496,9 @@ async function oaWorkFor(d){
   const t = norm(d.title);
   return ((r && r.results) || []).find(w => norm(w.display_name) === t) || null;
 }
+// Semantic Scholar replies cached for this session.
 const s2Cache = new Map();
+/** Sentences from citing papers (Semantic Scholar) showing how a paper is cited. */
 async function s2Contexts(doi){
   doi = cleanDoi(doi); if (!doi) return null;
   if (s2Cache.has(doi)) return s2Cache.get(doi);
@@ -5097,8 +5513,11 @@ async function s2Contexts(doi){
     const dd = cleanDoi(c.externalIds && c.externalIds.DOI); if (dd) map.set("doi:" + dd, v); if (c.title) map.set("t:" + norm(c.title), v); });
   s2Cache.set(doi, map); return map;
 }
+/** Google Scholar search link for a paper. */
 function scholarUrl(d){ return "https://scholar.google.com/scholar?q=" + encodeURIComponent('"' + (d.title || "") + '"'); }
+/** Loads the saved citation network. */
 async function loadCiteNet(){ if (G.citenet === undefined) G.citenet = await DB.get("citenet").catch(() => null); return G.citenet; }
+/** Builds which library papers cite which, from OpenAlex. */
 async function buildCiteNet(onStatus){
   const idx = libIndex();
   const dois = Array.from(idx.byDoi.keys()).filter(x => !/[,|]/.test(x));
@@ -5114,7 +5533,9 @@ async function buildCiteNet(onStatus){
   await DB.set("citenet", net).catch(() => {});
   G.citenet = net; return net;
 }
+/** Library papers that cite a paper. */
 function citedByInLib(net, id){ return net ? Object.keys(net.refs).filter(k => net.refs[k].includes(id)) : []; }
+/** Screen for the OpenAlex key. */
 function openOpenAlexSettings(after){
   navEnter(openOpenAlexSettings, arguments, "OpenAlex settings", true);
   sheetMode = "cites";
@@ -5135,6 +5556,7 @@ function openOpenAlexSettings(after){
     el("p", { class: "hint", text: "Only the paper’s DOI or title is sent to OpenAlex. Nothing goes to the AI." }));
   $("#sheet").classList.add("open");
 }
+/** Citations screen: papers citing this one and its references, with add and LibKey buttons. */
 async function openCitations(docId, tab, sort){
   navEnter(openCitations, arguments, "Citations");
   const d = S.lib.get(docId); if (!d) return;
@@ -5250,12 +5672,14 @@ async function openCitations(docId, tab, sort){
     }
   }
 }
+/** Shows an OpenAlex problem with a fix where possible. */
 function citeError(e, docId, status){
   status.textContent = e.message;
   if (e.needKey) status.after(el("div", { class: "actions" }, el("button", { class: "btn", text: oaKey() ? "Check OpenAlex key" : "Add OpenAlex key", onclick: () => openOpenAlexSettings(() => openCitations(docId)) })));
 }
 
 /* ================= Author's work (OpenAlex) ================= */
+/** One work in a list (author pages, citations, follow-ups) with Open, Add, LibKey, Abstract and Free PDF. */
 function authorWorkItem(w, idx){
   const inLib = inLibrary(w, idx);
   const abs = el("div", {});
@@ -5288,7 +5712,9 @@ function authorWorkItem(w, idx){
       el("span", { class: "hint", text: "Cited " + (w.cited_by_count || 0) + " time" + (w.cited_by_count === 1 ? "" : "s") })),
     abs, el("div", { class: "tags" }, ...acts));
 }
+// Author lookups cached for this session.
 const AUTHOR_CACHE = new Map();
+/** Finds an author in OpenAlex, using this paper's own record to pick the right person. */
 async function findOaAuthor(d, a){
   const key = d.id + "|" + (a.last_name || "") + "|" + (a.first_name || "");
   if (AUTHOR_CACHE.has(key)) return AUTHOR_CACHE.get(key);
@@ -5312,6 +5738,7 @@ async function findOaAuthor(d, a){
   const out = { author: author, guessed: !!alts.length, alts: alts };
   AUTHOR_CACHE.set(key, out); return out;
 }
+/** Author page: details, their papers in the library and all their work in OpenAlex. */
 async function openAuthor(docId, ai, sort, forceId){
   navEnter(openAuthor, arguments, "Author");
   const d = S.lib.get(docId); if (!d) return;
@@ -5389,6 +5816,7 @@ async function openAuthor(docId, ai, sort, forceId){
 
 /* ================= Finding a missing abstract (from the PDF, OpenAlex, Crossref or Semantic Scholar) ================= */
 const ABSX = new Map();
+/** Finds an abstract in a paper's text. */
 function abstractFromModel(m){
   if (!m || !m.paras) return "";
   const firstPage = p => { const f = p.t.find(x => x !== " "); return f !== undefined ? m.items[f].p : 99; };
@@ -5415,6 +5843,7 @@ function abstractFromModel(m){
   }
   return "";
 }
+/** Looks for a missing abstract in the PDF, OpenAlex, Crossref and Semantic Scholar. */
 async function findAbstract(d){
   if (ABSX.has(d.id)) return ABSX.get(d.id);
   const cached = await DB.get("absx:" + d.id).catch(() => null);
@@ -5436,6 +5865,7 @@ async function findAbstract(d){
   DB.set("absx:" + d.id, res).catch(() => {});
   return res;
 }
+/** Abstract section for papers without one: shows a found abstract with Save to Mendeley. */
 function foundAbstractSection(d){
   const box = el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "hint", text: "Not in Mendeley. Looking for one…" }));
   const show = r => {
@@ -5454,12 +5884,14 @@ function foundAbstractSection(d){
 }
 
 /* ================= Finding a DOI or ISBN from the title (Crossref, OpenAlex, Open Library) ================= */
+/** Similarity of two titles from 0 to 1 (shared words). */
 function titleSim(a, b){
   const A = new Set(norm(a).split(" ").filter(w => w.length > 2)), B = new Set(norm(b).split(" ").filter(w => w.length > 2));
   if (!A.size || !B.size) return 0;
   let n = 0; A.forEach(w => { if (B.has(w)) n++; });
   return n / Math.max(A.size, B.size);
 }
+/** Scores how well a search result matches a paper. */
 function scoreCandidate(d, c){
   let s = titleSim(d.title, c.title) * 70;
   const sur = d.authors && d.authors[0] && norm(d.authors[0].last_name);
@@ -5467,6 +5899,7 @@ function scoreCandidate(d, c){
   if (d.year && c.year){ if (+d.year === +c.year) s += 10; else if (Math.abs(d.year - c.year) === 1) s += 5; }
   return Math.round(Math.min(100, s));
 }
+/** Searches Crossref and OpenAlex for a paper's DOI by title and authors. */
 async function findIdentifierCandidates(d){
   if (!d.title) throw new Error("This paper has no title to search with.");
   const sur = d.authors && d.authors[0] ? (d.authors[0].last_name || "") : "";
@@ -5500,6 +5933,7 @@ async function findIdentifierCandidates(d){
 }
 
 /* ================= Finding the real identity of a paper from its PDF, with every candidate checked against the PDF ================= */
+/** A paper's text model, downloading the PDF if needed. */
 async function pdfModelFor(d, onStatus){
   const cm = await cachedModelFor(d.id); if (cm) return cm.m;
   if (!d.file_attached) return null;
@@ -5507,9 +5941,11 @@ async function pdfModelFor(d, onStatus){
   const src = await exportSource(d, false, () => {}).catch(() => null);
   return src && src.m;
 }
+/** Text of the first pages of a model. */
 function pageText(m, maxPage, joiner){
   return m.items.filter(it => it.p <= maxPage).sort((a, b) => a.p - b.p || b.y - a.y || a.x - b.x).map(it => it.s).join(joiner);
 }
+/** DOIs printed in a paper's first pages. */
 function dois_in(m){
   const found = new Set();
   const its = m.items.filter(it => it.p <= 2).sort((a, b) => a.p - b.p || b.y - a.y || a.x - b.x);
@@ -5522,6 +5958,7 @@ function dois_in(m){
   });
   return Array.from(found).slice(0, 8);
 }
+/** Guesses a paper's title from the largest text on page 1. */
 function pdfTitleGuess(m){
   const lines = new Map();
   m.items.forEach(it => { if (it.p !== 1 || it.l === undefined) return; let L = lines.get(it.l); if (!L){ L = { id: it.l, size: 0, text: "" }; lines.set(it.l, L); } L.size = Math.max(L.size, it.h); L.text += it.s; });
@@ -5534,6 +5971,7 @@ function pdfTitleGuess(m){
   const t = best.map(L => L.text).join(" ").replace(/\s+/g, " ").trim();
   return t.length >= 10 && t.length <= 300 ? t : "";
 }
+/** Checks a candidate's title and authors against the PDF. Returns a verdict: match, partial or nomatch. */
 function verifyAgainstPdf(c, m, pdfTitle){
   const page = norm(pageText(m, 2, " "));
   const words = norm(c.title).split(" ").filter(w => w.length > 2);
@@ -5545,6 +5983,7 @@ function verifyAgainstPdf(c, m, pdfTitle){
   const verdict = titleOk >= 0.85 && (authorOk || !first) ? "match" : titleOk >= 0.6 ? "partial" : "nomatch";
   return Object.assign(c, { verdict: verdict, check: Math.round(titleOk * 100), authorOk: authorOk });
 }
+/** Paper details from Crossref for a DOI. */
 async function crossrefMeta(doi){
   try {
     const r = await fetch("https://api.crossref.org/works/" + encodeURIComponent(doi).replace(/%2F/gi, "/"));
@@ -5554,6 +5993,7 @@ async function crossrefMeta(doi){
       authors: (it.author || []).map(a => [a.given, a.family].filter(Boolean).join(" ")).filter(Boolean), venue: (it["container-title"] && it["container-title"][0]) || "", type: (it.type || "").replace(/-/g, " "), from: "DOI printed in the PDF" };
   } catch (e) { return null; }
 }
+/** Asks the AI to read the title and authors from page 1. */
 async function geminiReadsTitle(m){
   const text = pageText(m, 1, " ").replace(/\s+/g, " ").slice(0, 2500);
   const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
@@ -5568,7 +6008,9 @@ async function geminiReadsTitle(m){
 
 /* ================= LibKey (your library’s access to full text) ================= */
 const libkeyUrl = doi => "https://libkey.io/" + encodeURI(cleanDoi(doi)) + "?utm_source=papers_for_mendeley";
+// Paper waiting for a PDF after visiting LibKey.
 let LK_PENDING = lsGet("mfe-libkey-pending", null);
+/** Opens LibKey for a DOI and remembers the paper, so returning offers to attach the PDF. */
 function libkeyGo(docId, doi, win){
   LK_PENDING = docId ? { id: docId, at: Date.now() } : null;
   lsSet("mfe-libkey-pending", LK_PENDING);
@@ -5584,6 +6026,7 @@ document.addEventListener("visibilitychange", () => {
   if ($("#rd").classList.contains("open")) return;
   setTimeout(() => { if (sheetId !== d.id) openSheet(d.id); }, 400);
 });
+/** Reminder on a paper's page after visiting LibKey, with Attach PDF. */
 function libkeyBanner(d){
   if (!LK_PENDING || LK_PENDING.id !== d.id || d.file_attached) return null;
   return el("div", { class: "banner", style: "display:block;margin:10px 0" },
@@ -5596,6 +6039,7 @@ function libkeyBanner(d){
 
 /* ================= Gemini reads a paper’s details from its PDF (for references without a DOI) ================= */
 const MENDELEY_TYPES = ["journal", "book", "book_section", "conference_proceedings", "report", "thesis", "working_paper", "generic", "magazine_article", "newspaper_article", "web_page", "patent"];
+/** Asks the AI to read a paper's full details from its PDF. */
 async function geminiReadsDetails(d, onStatus){
   const m = await pdfModelFor(d, onStatus);
   if (!m) throw new Error("The PDF couldn’t be read.");
@@ -5649,12 +6093,14 @@ async function geminiReadsDetails(d, onStatus){
 
 /* ================= Summarise (Gemini): key points plus checked quotes with page numbers ================= */
 const squash = t => norm(t).replace(/ /g, "");
+/** Squashed text per page, for finding quotes. */
 function pageSquashes(m){
   const pages = new Map();
   m.items.forEach(it => { pages.set(it.p, (pages.get(it.p) || "") + " " + it.s); });
   const out = new Map(); pages.forEach((t, p) => out.set(p, squash(t)));
   return out;
 }
+/** Page where a quote appears. */
 function locateQuote(q, pages){
   const s = squash(q); if (s.length < 15) return 0;
   const keys = Array.from(pages.keys()).sort((a, b) => a - b);
@@ -5663,6 +6109,7 @@ function locateQuote(q, pages){
   return 0;
 }
 // Works out the journal's printed page numbers from the page numbers in headers and footers (PDF page 3 might be printed page 247).
+/** Difference between PDF page numbers and printed page numbers. */
 function printedPageOffset(m){
   const byPage = new Map();
   m.items.forEach(it => { if (!byPage.has(it.p)) byPage.set(it.p, []); byPage.get(it.p).push(it); });
@@ -5678,6 +6125,7 @@ function printedPageOffset(m){
   let best = 0, bestN = 0; votes.forEach((n, off) => { if (n > bestN){ best = off; bestN = n; } });
   return bestN >= Math.max(2, pagesSeen * 0.5) ? best : null;
 }
+/** Asks the AI for a summary of a paper and saves it. */
 async function makeSummary(d, onStatus){
   onStatus("Reading the paper…");
   const src = await exportSource(d, false, onStatus);
@@ -5720,10 +6168,12 @@ async function makeSummary(d, onStatus){
   await DB.set("sum:" + d.id, res).catch(() => {});
   return res;
 }
+/** A summary as plain text for copying. */
 function summaryText(d, r){
   return (d.title || "Untitled") + (d.year ? " (" + d.year + ")" : "") + "\n\nKey points\n" + r.points.map(p => "- " + p).join("\n") +
     (r.quotes.length ? "\n\nKey quotes\n" + r.quotes.map(q => "“" + q.text + "” (" + shortCite(d) + ", p. " + (q.printed || q.page) + ")").join("\n") : "");
 }
+/** Shows a summary. */
 function showSummary(d, r){
   quizBody(
     el("h2", { text: "Summary" }),
@@ -5742,6 +6192,7 @@ function showSummary(d, r){
       el("button", { class: "btn", text: "Copy as text", onclick: async () => toast(await copyTextSafe(summaryText(d, r)) ? "Copied." : "Couldn’t copy. Your browser blocked it.") }),
       el("button", { class: "btn line", text: "Redo", onclick: () => newSummary(d) })));
 }
+/** Opens a paper's saved summary, or makes one. */
 async function openSummary(docId){
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "summary";
@@ -5752,6 +6203,7 @@ async function openSummary(docId){
   const saved = await DB.get("sum:" + docId).catch(() => null);
   if (saved && saved.points) showSummary(d, saved); else newSummary(d);
 }
+/** Makes a new summary, showing progress. */
 async function newSummary(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Summarising" }), el("p", { text: d.title || "" }), status, el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
@@ -5765,6 +6217,7 @@ async function newSummary(d){
 
 /* ================= Tidy up: papers with titles that look wrong or details missing ================= */
 const TIDY_IGNORE = () => lsGet("mfe-tidy-ignore", {});
+/** Describes what looks wrong with a title, if anything. */
 function titleProblem(t){
   const x = (t || "").trim();
   if (!x) return "No title";
@@ -5778,6 +6231,7 @@ function titleProblem(t){
   if (x.length > 60 && x === x.toUpperCase() && /[A-Z]/.test(x)) return "Title is all in capitals";
   return "";
 }
+/** Problems with a paper's details (missing year, odd title and so on). */
 function tidyIssues(d){
   const out = [];
   const tp = titleProblem(d.title); if (tp) out.push({ k: "title", label: tp, weight: 5 });
@@ -5790,6 +6244,7 @@ function tidyIssues(d){
   const ign = TIDY_IGNORE()[d.id] || [];
   return out.filter(i => !ign.includes(i.k));
 }
+/** Groups of papers that look like the same paper. */
 function tidyDuplicates(){
   const byKey = new Map();
   S.lib.forEach(d => {
@@ -5802,15 +6257,19 @@ function tidyDuplicates(){
   byKey.forEach(ids => { if (ids.size < 2) return; const key = Array.from(ids).sort().join("|"); if (seen.has(key)) return; seen.add(key); groups.push(Array.from(ids)); });
   return groups;
 }
+// Duplicate copies ticked for deletion.
 const TIDY_SEL = new Set();
+/** How worth keeping a duplicate copy is (PDF, read, starred, tags, fuller details). */
 function dupKeepScore(x){
   return (x.file_attached ? 8 : 0) + (x.read ? 4 : 0) + (x.starred ? 4 : 0) + ((x.tags || []).length ? 2 : 0) +
     (x.identifiers && x.identifiers.doi ? 2 : 0) + (x.abstract ? 1 : 0) + (x.year ? 1 : 0) + ((x.authors || []).length ? 1 : 0) + (x.source ? 1 : 0);
 }
+/** The extra copies in a duplicate group, keeping the best one. */
 function dupSuggest(ids){
   const sorted = ids.slice().sort((a, b) => dupKeepScore(S.lib.get(b)) - dupKeepScore(S.lib.get(a)) || String(S.lib.get(a).created || "").localeCompare(String(S.lib.get(b).created || "")));
   return sorted.slice(1);
 }
+/** Tidy up screen: problems and duplicates, with bulk delete for duplicates. */
 function openTidy(filter, shown){
   sheetId = null; sheetMode = "tidy"; randomPick = false;
   navEnter(openTidy, [filter || "all", shown || 40], "Tidy up");
@@ -5896,12 +6355,14 @@ function openTidy(filter, shown){
 
 /* ================= Reading scanned PDFs with AI (the page images are sent to the AI, which types out the text) ================= */
 const OCR = { running: false, stop: false };
+/** True when a PDF has little or no text (a scan). */
 function modelLooksScanned(m){
   if (!m || !m.paras || !m.paras.length) return true;
   const pages = new Set(m.items.map(i => i.p)).size || 1;
   const chars = m.items.reduce((a, i) => a + (i.s || "").replace(/\s/g, "").length, 0);
   return chars / pages < 150;
 }
+/** A page as a JPEG for the AI to read. */
 async function ocrPageImage(page){
   const vp1 = page.getViewport({ scale: 1 });
   const vp = page.getViewport({ scale: Math.min(3, 1600 / vp1.width) });
@@ -5915,6 +6376,7 @@ async function ocrPageImage(page){
   let bin = ""; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(bin);
 }
+/** Asks the AI to read the text of one scanned page. */
 async function ocrOnePage(b64, n, total, title){
   const prompt = "This is page " + n + " of " + total + " of a scanned academic document" + (title ? " titled “" + title + "”" : "") + ", which the user owns and wants to read in an accessible reader. Transcribe the text on the page exactly as printed, in reading order (for two columns, finish the left column before the right). " +
     "Join lines into whole paragraphs and rejoin words hyphenated across lines. Mark each block as heading, paragraph or small (small for footnotes, captions, running headers and page numbers). Do not summarise, correct, translate or add anything. If the page has no text, return no blocks.";
@@ -5930,6 +6392,7 @@ async function ocrOnePage(b64, n, total, title){
   const j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
   return (j.blocks || []).map(b => ({ k: b.kind === "heading" ? "h" : b.kind === "small" ? "s" : "p", t: String(b.text || "").replace(/\s+/g, " ").trim() })).filter(b => b.t);
 }
+/** Builds a text model from AI-read pages. */
 function modelFromOcr(pages){
   const items = [], paras = [];
   Object.keys(pages).map(Number).sort((a, b) => a - b).forEach(p => {
@@ -5938,6 +6401,7 @@ function modelFromOcr(pages){
   });
   return { v: 2, ocr: true, items: items, paras: paras };
 }
+/** Reads a scanned paper page by page with the AI, saving progress. */
 async function runOcr(box){
   if (OCR.running || !R.file) return;
   if (!aiKeyReady()){ openGeminiSettings(null); return; }
@@ -5978,6 +6442,7 @@ async function runOcr(box){
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => runOcr(box) }))));
   } finally { OCR.running = false; wakeOff(); }
 }
+/** Offer to read a scanned paper with the AI. */
 function ocrOffer(m){
   const partial = R.partialOcr;
   return el("div", { class: "rd-msg-box" },
@@ -5987,12 +6452,14 @@ function ocrOffer(m){
 }
 
 /* ================= Shared PDFs (iPhone Shortcut puts the PDF in the helper's drop box, then opens #drop=<id>) ================= */
+/** Text model of the first three pages of a PDF. */
 async function firstPagesModel(buf){
   const pdf = await loadPdfDoc(buf);
   const n = Math.min(3, pdf.numPages);
   const m = await extractModel({ numPages: n, getPage: k => pdf.getPage(k) });
   pdf.destroy(); return m;
 }
+/** Imports a PDF shared by the iPhone shortcut (kept by the helper's drop box): attaches it to a matching paper or adds a new one. */
 async function handleDrop(id){
   localStorage.removeItem("mfe-drop");
   sheetId = null; sheetMode = "drop"; randomPick = false;
@@ -6057,6 +6524,7 @@ async function handleDrop(id){
 }
 
 /* ================= Send to Papers (iPhone Shortcut opens the app with #share=<link>) ================= */
+/** Finds a DOI (or arXiv id) in a web address. */
 function doiFromLink(u){
   let s = u || ""; try { s = decodeURIComponent(s); } catch (e) {}
   const ax = /arxiv\.org\/(?:abs|pdf)\/([0-9]{4}\.[0-9]{4,5}|[a-z\-]+(?:\.[A-Z]{2})?\/[0-9]{7})/i.exec(s);
@@ -6065,6 +6533,7 @@ function doiFromLink(u){
   if (!m) return "";
   return m[1].replace(/\/(full|abstract|pdf|epdf|pdfdirect|full\/pdf|meta|html)$/i, "").replace(/\.pdf$/i, "").replace(/[.,;)\]]+$/, "");
 }
+/** Handles a link shared by the iPhone shortcut: finds the paper and offers to add it. */
 async function handleShare(link){
   localStorage.removeItem("mfe-share");
   sheetId = null; sheetMode = "share";
@@ -6126,6 +6595,7 @@ async function handleShare(link){
 }
 
 /* ================= Export for Claude ================= */
+/** Text covered by highlight positions. */
 function coverText(m, positions){
   const segs = [];
   (positions || []).forEach(pos => {
@@ -6145,12 +6615,14 @@ function coverText(m, positions){
   segs.sort((a, b) => a.i - b.i);
   return segs.map(x => x.t).join(" ").replace(/\s+/g, " ").trim();
 }
+/** Whole text of a model. */
 function modelText(m){
   return m.paras.map(p => {
     const t = p.t.map(x => x === " " ? " " : disp(m.items[x])).join("").replace(/\s+/g, " ").trim();
     return p.k === "h" ? "#### " + t : t;
   }).filter(Boolean).join("\n\n");
 }
+/** Builds the Export for Claude file. */
 async function buildExport(docs, incAnn, incText, onStatus){
   const annsByDoc = new Map();
   if (incAnn && tokenValid()){
@@ -6215,6 +6687,7 @@ async function buildExport(docs, incAnn, incText, onStatus){
   }
   return { text: out.join("\n"), withText: withText, withHl: withHl };
 }
+/** Export for Claude screen. */
 function openExport(){
   navEnter(openExport, arguments, "Export for Claude");
   sheetId = null; sheetMode = "export";
@@ -6268,6 +6741,7 @@ function openExport(){
 }
 
 /* ================= Start ================= */
+/** One-off tidy-up after the natural voice was removed: frees its downloaded model and saved audio. */
 async function cleanupNaturalVoice(){
   // One-off tidy-up after removing the natural voice: frees the downloaded voice model and any saved audio.
   if (localStorage.getItem("mfe-cleanup-voice") === "1") return;
@@ -6276,6 +6750,7 @@ async function cleanupNaturalVoice(){
   try { const r = JSON.parse(localStorage.getItem("mfe-reader") || "{}"); delete r.engine; delete r.kokoroVoice; delete r.kokoroFast; localStorage.setItem("mfe-reader", JSON.stringify(r)); } catch (e) {}
   localStorage.setItem("mfe-cleanup-voice", "1");
 }
+/** Starts the app: handles listening and shared links, loads the library from the device, then signs in or syncs. */
 async function start(){
   if (location.hash.startsWith("#listen=")){ await renderListenPage(location.hash.slice(8)); return; }
   if (location.hash.startsWith("#share=")){
