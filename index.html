@@ -1142,7 +1142,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 67;
+const APP_VERSION = 68;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -4683,20 +4683,28 @@ async function askLibrary(question, prev, onStatus){
   onStatus("Searching your library…");
   const query = prev ? prev.question + "\n" + question : question;
   const ranked = await retrieve(query);
-  const read = ranked.slice(0, 8), more = ranked.slice(8, 20);
-  const refs = [];
-  for (let i = 0; i < read.length; i++){
-    const d = S.lib.get(read[i].id);
-    onStatus("Gathering papers to read: " + (i + 1) + " of " + read.length + "…");
+  // Fill up to 8 "read in full" (P) places with papers that have a PDF or an abstract. Papers with
+  // nothing but a title can't support an answer, so they go to the "also" (A) list instead.
+  const refs = [], titleOnly = [];
+  let failedPdfs = 0;
+  for (const x of ranked){
+    if (refs.length >= 8) break;
+    const d = S.lib.get(x.id); if (!d) continue;
+    onStatus("Gathering papers to read: " + (refs.length + 1) + " of 8…");
     const src = d.file_attached ? await exportSource(d, false, () => {}).catch(() => null) : null;
+    if (d.file_attached && !(src && src.m)) failedPdfs++;
     const text = src && src.m ? quizSourceText(src.m).slice(0, 60000) : "";
-    refs.push({ ref: "P" + (i + 1), id: d.id, text: text });
+    if (!text && !(d.abstract || "").trim()){ titleOnly.push(x.id); continue; }
+    refs.push({ ref: "P" + (refs.length + 1), id: d.id, text: text });
   }
-  more.forEach((x, i) => refs.push({ ref: "A" + (i + 1), id: x.id, text: null }));
+  const used = new Set(refs.map(r => r.id).concat(titleOnly));
+  const more = titleOnly.concat(ranked.map(x => x.id).filter(id => !used.has(id))).slice(0, 12);
+  more.forEach((id, i) => refs.push({ ref: "A" + (i + 1), id: id, text: null }));
+  const readCount = refs.filter(r => r.text !== null).length;
   const paperBlock = r => {
     const d = S.lib.get(r.id);
     const head = "[" + r.ref + "] " + (d.title || "Untitled") + " | " + (fullAuthors(d.authors) || "Unknown authors") + " | " + (d.year || "n.d.") + (d.source ? " | " + d.source : "");
-    if (r.text === null) return head + "\nAbstract: " + (d.abstract || "(none)").replace(/\s+/g, " ").slice(0, 1200);
+    if (r.text === null) return head + "\n" + (d.abstract ? "Abstract: " + d.abstract.replace(/\s+/g, " ").slice(0, 1200) : "(Only the title is available.)");
     return head + "\n" + (d.abstract ? "Abstract: " + d.abstract.replace(/\s+/g, " ") + "\n" : "") + (r.text ? "Full text:\n" + r.text : "(Full text not available; judge from the abstract.)");
   };
   const prompt = [
@@ -4711,6 +4719,8 @@ async function askLibrary(question, prev, onStatus){
     "- Base everything on the papers given. Do not use outside knowledge to make claims, and say plainly when the papers don't answer something.",
     "- Cite inline every time you draw on a paper, in square brackets, using its reference and page where possible: [P3, p. 12]. Several at once: [P1, p. 4; P5, p. 9]. Pages come from the [Page N] markers.",
     "- Point out where papers agree, disagree or answer different parts of the question.",
+    "- Never write the codes (P1, A2 and so on) in your prose except inside the square-bracket citations, and don't call the papers 'records'. Refer to papers by their authors or titles.",
+    "- Don't comment on what material was or wasn't supplied to you. If the papers don't cover the question, just say briefly that the researcher's papers don't address it, and point to the most relevant titles.",
     "- In 'sources', list each P paper you relied on, saying in a sentence what it contributes and the most useful pages.",
     "- In 'also_relevant', list any A papers (abstract only) that look worth the researcher's attention for this question, with a short reason.",
     "- Set 'confidence' to how well the papers answer the question.",
@@ -4722,7 +4732,8 @@ async function askLibrary(question, prev, onStatus){
     ...refs.filter(r => r.text === null).map(paperBlock)
   ].filter(x => x !== "").join("\n\n");
   const model = aiModel();
-  onStatus("The AI is reading " + read.length + " papers and writing an answer. This usually takes 30 to 90 seconds…");
+  if (!refs.length) throw new Error("No papers in your library seem to match that question.");
+  onStatus("The AI is reading " + readCount + " papers and writing an answer. This usually takes 30 to 90 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: ASK_SCHEMA, temperature: 0.3 } })
@@ -4736,17 +4747,24 @@ async function askLibrary(question, prev, onStatus){
     question: question, prev: prev ? prev.question : null, answer: (a.answer || "").trim(), confidence: a.confidence || "",
     sources: (a.sources || []).filter(s => refMap[String(s.ref).toUpperCase()]).map(s => ({ id: refMap[String(s.ref).toUpperCase()], contribution: s.contribution || "", pages: (s.pages || []).filter(p => p > 0).slice(0, 6) })),
     also: (a.also_relevant || []).filter(s => refMap[String(s.ref).toUpperCase()]).map(s => ({ id: refMap[String(s.ref).toUpperCase()], why: s.why || "" })),
-    refMap: refMap, made: Date.now(), model: model
+    refMap: refMap, made: Date.now(), model: model,
+    // How much there was to go on, so the answer screen can explain a thin answer
+    read: readCount, titleOnly: titleOnly.length, failedPdfs: failedPdfs
   };
   const hist = (await DB.get("askhist").catch(() => null)) || [];
   hist.unshift(result); await DB.set("askhist", hist.slice(0, 40)).catch(() => {});
   return result;
 }
-/** Turns [P1, p. 4] citations in an answer into links. */
+/** Turns [P1, p. 4] citations in an answer into links. Stray codes outside brackets (P6) become links too. */
 function citeNodes(text, refMap){
-  const out = []; const re = /\[([^\]]*?\b[PA]\d+[^\]]*?)\]/g; let last = 0, m;
+  const out = []; const re = /\[([^\]]*?\b[PA]\d+[^\]]*?)\]|\b([PA]\d{1,2})\b/g; let last = 0, m;
   while ((m = re.exec(text))){
     if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[2]){
+      const id = refMap[m[2]], d = id && S.lib.get(id);
+      out.push(d ? el("button", { class: "cite", onclick: () => openSheet(id) }, shortCite(d)) : m[0]);
+      last = re.lastIndex; continue;
+    }
     const inner = m[1]; const parts = []; const r2 = /\b([PA]\d+)(?:,\s*pp?\.\s*(\d+))?/g; let x;
     while ((x = r2.exec(inner))){
       const id = refMap[x[1]]; const d = id && S.lib.get(id); if (!d) continue;
@@ -4775,6 +4793,9 @@ function showAnswer(r){
     el("p", { class: "hint", text: r.prev ? "Follow-up to: " + r.prev : "Your question" }),
     el("h2", { text: r.question }),
     r.confidence ? el("p", { class: "hint", text: "How well your papers answer this: " + r.confidence + "." }) : null,
+    r.read !== undefined && (r.read < 3 || r.failedPdfs) ? el("p", { class: "banner", text: [
+      r.read < 3 ? "Only " + r.read + " of the closest papers had a PDF or abstract to read" + (r.titleOnly ? " (" + r.titleOnly + " had only a title)" : "") + ", so the AI had little to go on. Attaching PDFs, or finding missing abstracts with Tidy up library, will give better answers." : "",
+      r.failedPdfs ? r.failedPdfs + " PDF" + (r.failedPdfs === 1 ? "" : "s") + " couldn’t be opened, so " + (r.failedPdfs === 1 ? "it was" : "they were") + " judged from the abstract. Check your connection and sending helper." : ""].filter(Boolean).join(" ") }) : null,
     ...r.answer.split(/\n\s*\n/).filter(Boolean).map(p => el("p", { class: "ask-p" }, ...citeNodes(p.trim(), r.refMap))),
     r.sources.length ? el("div", { class: "section" }, el("h3", { text: "Where the answers are" }),
       ...r.sources.map(s => { const d = S.lib.get(s.id); if (!d) return null; return el("div", { class: "impl-rq" },
@@ -4789,11 +4810,16 @@ function showAnswer(r){
     askFolderPanel(r),
     el("div", { class: "section" }, fu, el("div", { class: "actions" }, ask2,
       el("button", { class: "btn line", text: "Copy answer", onclick: async () => {
-        const plain = r.question + "\n\n" + r.answer.replace(/\[([^\]]*)\]/g, (all, inner) => "(" + inner.replace(/\b([PA]\d+)/g, ref => { const d = S.lib.get(r.refMap[ref]); return d ? shortCite(d) : ref; }) + ")") +
+        const plain = r.question + "\n\n" + plainAnswer(r) +
           "\n\nSources:\n" + r.sources.map(s => { const d = S.lib.get(s.id); return d ? "- " + shortCite(d) + ". " + (d.title || "") + (s.pages.length ? " (pp. " + s.pages.join(", ") + ")" : "") : ""; }).filter(Boolean).join("\n");
         toast(await copyTextSafe(plain) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
       }}),
       el("button", { class: "btn line", text: "New question", onclick: () => openAsk() }))));
+}
+/** An answer as plain text, with citation codes turned into names and years. */
+function plainAnswer(r){
+  const name = ref => { const d = S.lib.get(r.refMap[ref]); return d ? shortCite(d) : ref; };
+  return r.answer.replace(/\[([^\]]*)\]/g, (all, inner) => "(" + inner.replace(/\b([PA]\d+)/g, name) + ")").replace(/\b([PA]\d{1,2})\b/g, (all, ref) => r.refMap[ref] ? name(ref) : all);
 }
 /** One reference line for sharing: authors (year) title. Journal. DOI link (or web link). */
 function shareRef(d){
@@ -4832,7 +4858,7 @@ function askFolderPanel(r){
   const share = el("button", { class: "btn" });
   share.addEventListener("click", async () => {
     const chosen = picks.filter(p => p[1].checked).map(p => S.lib.get(p[0])).filter(Boolean); if (!chosen.length) return;
-    const answer = r.answer.replace(/\[([^\]]*)\]/g, (all, inner) => "(" + inner.replace(/\b([PA]\d+)/g, ref => { const d = S.lib.get(r.refMap[ref]); return d ? shortCite(d) : ref; }) + ")");
+    const answer = plainAnswer(r);
     const text = (withAnswer.checked ? r.question + "\n\n" + answer + "\n\n" : "Papers on: " + r.question + "\n\n") +
       chosen.map((d, i) => (i + 1) + ". " + shareRef(d)).join("\n\n");
     if (navigator.share){ try { await navigator.share({ title: "Reading list", text: text }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
