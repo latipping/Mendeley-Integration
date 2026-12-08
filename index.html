@@ -1142,7 +1142,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 65;
+const APP_VERSION = 67;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -4786,6 +4786,7 @@ function showAnswer(r){
         el("button", { class: "src-title", onclick: () => openSheet(s.id) }, (d.title || "Untitled") + " (" + shortCite(d) + ")"),
         el("p", { class: "hint", style: "margin:4px 0 0", text: s.why })); })) : null,
     el("p", { class: "hint", text: "Answered by " + r.model + " from your papers. Check the pages before citing." }),
+    askFolderPanel(r),
     el("div", { class: "section" }, fu, el("div", { class: "actions" }, ask2,
       el("button", { class: "btn line", text: "Copy answer", onclick: async () => {
         const plain = r.question + "\n\n" + r.answer.replace(/\[([^\]]*)\]/g, (all, inner) => "(" + inner.replace(/\b([PA]\d+)/g, ref => { const d = S.lib.get(r.refMap[ref]); return d ? shortCite(d) : ref; }) + ")") +
@@ -4793,6 +4794,82 @@ function showAnswer(r){
         toast(await copyTextSafe(plain) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
       }}),
       el("button", { class: "btn line", text: "New question", onclick: () => openAsk() }))));
+}
+/** One reference line for sharing: authors (year) title. Journal. DOI link (or web link). */
+function shareRef(d){
+  const au = (d.authors || []).map(a => [a.last_name, (a.first_name || "").split(/[\s-]+/).filter(Boolean).map(x => x[0] + ".").join("")].filter(Boolean).join(", "));
+  const who = au.length > 3 ? au[0] + " et al." : au.length > 1 ? au.slice(0, -1).join(", ") + " and " + au[au.length - 1] : (au[0] || "");
+  const doi = d.identifiers && d.identifiers.doi, web = (d.websites || []).find(u => /^https?:\/\//i.test(u));
+  return [who + (d.year ? " (" + d.year + ")" : ""), (d.title || "Untitled").replace(/\.$/, "") + ".", d.source ? d.source + "." : "",
+    doi ? "https://doi.org/" + cleanDoiInput(doi) : web || ""].filter(Boolean).join(" ");
+}
+/** Panel under an answer for saving or sharing its suggested papers.
+    Every paper starts ticked; untick any to leave out. "Share as a list" sends a plain-text reading list with DOIs
+    (for example in a message to a colleague); saving puts them in a new or existing folder, queued for Mendeley. */
+function askFolderPanel(r){
+  const ids = []; [...r.sources, ...r.also].forEach(s => { if (S.lib.has(s.id) && !ids.includes(s.id)) ids.push(s.id); });
+  if (!ids.length) return null;
+  const panel = el("div", { hidden: true });
+  const open = el("button", { class: "btn line", text: "Share or save these papers…", "aria-expanded": "false", onclick: () => {
+    panel.hidden = !panel.hidden; open.setAttribute("aria-expanded", String(!panel.hidden));
+  } });
+  // One tick box per paper, all on to start with
+  const picks = ids.map(id => { const cb = el("input", { type: "checkbox" }); cb.checked = true; cb.addEventListener("change", count); return [id, cb]; });
+  const rows = picks.map(([id, cb]) => { const d = S.lib.get(id);
+    return el("label", { style: "display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line)" }, cb,
+      el("span", {}, el("span", { style: "font-weight:600", text: shortCite(d) + ". " }), d.title || "Untitled")); });
+  // Where to put them: a new folder (named after the question) or an existing one
+  const where = el("select", { "aria-label": "Folder" }, el("option", { value: "", text: "A new folder" }), ...folderTree().map(({ f, depth }) => el("option", { value: f.id, text: folderLabel(f, depth) })));
+  const nameIn = el("input", { type: "text", "aria-label": "New folder name", placeholder: "Folder name" });
+  const q0 = r.question.replace(/\s+/g, " ").trim();
+  nameIn.value = "Ask: " + (q0.length > 55 ? q0.slice(0, 55).replace(/\s+\S*$/, "") + "…" : q0);
+  const nameBox = el("label", { class: "field" }, el("span", { text: "New folder name" }), nameIn);
+  where.addEventListener("change", () => { nameBox.hidden = !!where.value; });
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  const save = el("button", { class: "btn" });
+  // Sharing: the ticked papers as a numbered reading list, optionally with the question and answer
+  const withAnswer = el("input", { type: "checkbox" });
+  const share = el("button", { class: "btn" });
+  share.addEventListener("click", async () => {
+    const chosen = picks.filter(p => p[1].checked).map(p => S.lib.get(p[0])).filter(Boolean); if (!chosen.length) return;
+    const answer = r.answer.replace(/\[([^\]]*)\]/g, (all, inner) => "(" + inner.replace(/\b([PA]\d+)/g, ref => { const d = S.lib.get(r.refMap[ref]); return d ? shortCite(d) : ref; }) + ")");
+    const text = (withAnswer.checked ? r.question + "\n\n" + answer + "\n\n" : "Papers on: " + r.question + "\n\n") +
+      chosen.map((d, i) => (i + 1) + ". " + shareRef(d)).join("\n\n");
+    if (navigator.share){ try { await navigator.share({ title: "Reading list", text: text }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    toast(await copyTextSafe(text) ? "Copied. Paste it into a message or email." : "Couldn’t copy. Your browser blocked it.");
+  });
+  function count(){ const n = picks.filter(p => p[1].checked).length; const w = n + " paper" + (n === 1 ? "" : "s");
+    save.textContent = "Save " + w; save.disabled = !n; share.textContent = "Share " + w + " as a list"; share.disabled = !n; }
+  count();
+  save.addEventListener("click", async () => {
+    const chosen = picks.filter(p => p[1].checked).map(p => p[0]); if (!chosen.length) return;
+    save.disabled = true; status.textContent = "Saving…";
+    try {
+      let fid = where.value;
+      if (!fid){ const f = await createFolder(nameIn.value); fid = f.id; }
+      const already = new Set(S.members[fid] || []);
+      chosen.forEach(id => { if (!already.has(id)) setFolder(fid, id, true); });
+      const f = S.folders.find(x => x.id === fid);
+      status.textContent = "";
+      setKids(panel, el("p", { text: chosen.length + " paper" + (chosen.length === 1 ? "" : "s") + " saved to “" + (f ? f.name : "the folder") + "”." }),
+        el("div", { class: "actions" }, el("button", { class: "btn line", text: "Show the folder in the library", onclick: () => { S.view.folder = fid; S.view.tag = ""; S.view.shown = 150; saveView(); closeSheet(); } })));
+      toast("Saved to the folder. Mendeley will be updated shortly.");
+    } catch (e) { status.textContent = folderErr(e); save.disabled = false; }
+  });
+  setKids(panel,
+    el("div", { class: "tags", style: "margin:8px 0" },
+      el("button", { class: "btn quiet small", text: "Tick all", onclick: () => { picks.forEach(p => { p[1].checked = true; }); count(); } }),
+      el("button", { class: "btn quiet small", text: "Untick all", onclick: () => { picks.forEach(p => { p[1].checked = false; }); count(); } })),
+    ...rows,
+    el("h3", { text: "Share", style: "margin-top:16px" }),
+    el("p", { class: "hint", text: "A numbered reading list with authors, year, title, journal and DOI link, for a message or email." }),
+    el("label", { style: "display:flex;gap:10px;align-items:center;padding:4px 0" }, withAnswer, el("span", { text: "Include the question and answer" })),
+    el("div", { class: "actions" }, share),
+    el("h3", { text: "Save to a folder", style: "margin-top:16px" }),
+    el("label", { class: "field" }, el("span", { text: "Save to" }), where),
+    nameBox,
+    el("div", { class: "actions" }, save), status);
+  return el("div", { class: "section" }, el("div", { class: "actions" }, open), panel);
 }
 /** Runs a question and shows progress. */
 async function runAsk(question, prev){
