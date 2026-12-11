@@ -1142,7 +1142,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 68;
+const APP_VERSION = 69;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -4352,7 +4352,30 @@ function parseFollow(f){
   const author = (cite.split(/[\s,(]/)[0] || "").trim();
   return { cite: cite, title: title, year: year, author: author };
 }
-/** A tappable "Worth following up" item that finds the paper in the library or OpenAlex. */
+/** Converts a Crossref record into the OpenAlex shape used by authorWorkItem(). */
+function crossrefAsWork(c){
+  return { id: null, doi: c.DOI ? "https://doi.org/" + c.DOI : null, display_name: (c.title || [])[0] || "Untitled",
+    publication_year: ((c.issued && c.issued["date-parts"]) || [[null]])[0][0],
+    authorships: (c.author || []).map(a => ({ author: { display_name: [a.given, a.family].filter(Boolean).join(" ") || a.name || "" } })),
+    cited_by_count: c["is-referenced-by-count"] || 0, type: c.type === "journal-article" ? "article" : (c.type || ""),
+    primary_location: { source: { display_name: (c["container-title"] || [])[0] || "" } } };
+}
+/** Share of the words in a (possibly shortened) title that appear in a candidate title, from 0 to 1.
+    Catches the AI giving only the main title, such as "Ontology-based systems engineering" for "...: A state-of-the-art review". */
+function titleCover(short, full){
+  const A = norm(short).split(" ").filter(w => w.length > 2), B = new Set(norm(full).split(" ").filter(w => w.length > 2));
+  return A.length ? A.filter(w => B.has(w)).length / A.length : 0;
+}
+/** How closely a found work matches a "Worth following up" reference: mostly title, plus first author and year. */
+function followScore(q, w){
+  let sc = Math.max(titleSim(w.display_name || "", q.title), 0.9 * titleCover(q.title, w.display_name || ""));
+  const first = norm(q.author || "");
+  if (first && (w.authorships || []).some(a => norm((a.author && a.author.display_name) || "").split(" ").includes(first))) sc += 0.15;
+  if (q.year && w.publication_year && Math.abs(w.publication_year - q.year) <= 1) sc += 0.1;
+  return sc;
+}
+/** A tappable "Worth following up" item. Looks the reference up in the library, OpenAlex and Crossref,
+    then shows the exact paper if one matches well, or says it couldn't be found and lists the closest. */
 function followItem(f){
   const box = el("div", {});
   const btn = el("button", { class: "src-title", style: "text-align:left;font-size:inherit", "aria-expanded": "false" }, f);
@@ -4360,24 +4383,47 @@ function followItem(f){
     if (box.childNodes.length){ box.replaceChildren(); btn.setAttribute("aria-expanded", "false"); return; }
     btn.setAttribute("aria-expanded", "true");
     const q = parseFollow(f), idx = libIndex();
-    const mine = Array.from(S.lib.values()).filter(x => x.title && titleSim(x.title, q.title) >= 0.85);
-    const scholar = el("a", { class: "btn line small", href: "https://scholar.google.com/scholar?q=" + encodeURIComponent(q.cite), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Google Scholar" });
-    const status = el("p", { class: "hint", "aria-live": "polite", text: "Looking it up in OpenAlex…" });
-    setKids(box, ...mine.map(x => el("div", { class: "impl-rq" },
-      el("p", { class: "kg-head", style: "font-size:.98rem", text: x.title }),
-      el("div", { class: "impl-head" }, el("span", { class: "impl-tag lvl-high", text: "In your library" }), el("span", { class: "hint", text: shortCite(x) })),
-      el("div", { class: "tags" }, el("button", { class: "btn small", text: "Open", onclick: () => openSheet(x.id) })))), status);
-    try {
-      const params = { search: (q.title + " " + (q.title === q.cite ? "" : q.author)).trim().slice(0, 300), "per-page": "4", select: OA_FIELDS };
-      if (q.year) params.filter = "publication_year:" + (q.year - 1) + "-" + (q.year + 1);
+    const scholar = el("a", { class: "btn line small", href: "https://scholar.google.com/scholar?q=" + encodeURIComponent(q.cite), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Search Google Scholar" });
+    const status = el("p", { class: "hint", "aria-live": "polite", text: "Looking for this paper…" });
+    setKids(box, status);
+    // 1. Already in the library? Needs a close title, and the same first author when one is given
+    const libHit = Array.from(S.lib.values()).map(x => ({ x: x, sc: titleSim(x.title || "", q.title) + ((x.authors || []).some(a => norm(a.last_name || "") === norm(q.author || "")) ? 0.15 : 0) }))
+      .filter(o => o.sc >= 0.9).sort((a, b) => b.sc - a.sc)[0];
+    if (libHit){
+      setKids(box, el("div", { class: "impl-rq" },
+        el("p", { class: "kg-head", style: "font-size:.98rem", text: libHit.x.title }),
+        el("div", { class: "impl-head" }, el("span", { class: "impl-tag lvl-high", text: "In your library" }), el("span", { class: "hint", text: shortCite(libHit.x) })),
+        el("div", { class: "tags" }, el("button", { class: "btn small", text: "Open", onclick: () => openSheet(libHit.x.id) }))));
+      return;
+    }
+    // 2. Search OpenAlex (by title) and Crossref (by the whole reference) together, then rank by match
+    const oaP = (async () => {
+      const params = { search: q.title.slice(0, 300), "per-page": "5", select: OA_FIELDS };
+      if (q.year) params.filter = "publication_year:" + (q.year - 2) + "-" + (q.year + 2);
       let res = await oaGet("/works", params);
       if (!(res && res.results && res.results.length) && params.filter){ delete params.filter; res = await oaGet("/works", params); }
-      const list = ((res && res.results) || []).filter(w => !mine.length || !inLibrary(w, idx));
-      status.replaceWith(...(list.length ? list.map(w => authorWorkItem(w, idx)) : [el("p", { class: "hint", text: mine.length ? "" : "OpenAlex didn’t find it. Try Google Scholar." })]),
-        el("div", { class: "tags" }, scholar));
-    } catch (e) {
-      status.textContent = e.message;
-      status.after(el("div", { class: "tags" }, e.needKey ? el("button", { class: "btn small", text: "Add OpenAlex key", onclick: () => openOpenAlexSettings() }) : null, scholar));
+      return (res && res.results) || [];
+    })();
+    const crP = fetch("https://api.crossref.org/works?rows=5&select=DOI,title,author,issued,container-title,is-referenced-by-count,type&query.bibliographic=" + encodeURIComponent(q.cite.slice(0, 300)))
+      .then(r => r.ok ? r.json() : null).then(j => ((j && j.message && j.message.items) || []).map(crossrefAsWork)).catch(() => []);
+    const [oa, cr] = await Promise.all([oaP.catch(e => { if (e.needKey) status.dataset.needKey = "1"; return []; }), crP]);
+    const seen = new Set(), all = [];
+    oa.concat(cr).forEach(w => { const k = w.doi ? cleanDoi(w.doi) : norm(w.display_name || ""); if (!k || seen.has(k)) return; seen.add(k); all.push(w); });
+    all.forEach(w => { w._sc = followScore(q, w); });
+    all.sort((a, b) => b._sc - a._sc);
+    // A confident match: near-identical title, or the whole given title inside a longer one plus the right author or year
+    const top = all[0];
+    const best = top && (titleSim(top.display_name || "", q.title) >= 0.8 || (titleCover(q.title, top.display_name || "") >= 0.99 && top._sc >= 1.0)) ? top : null;
+    const needKey = status.dataset.needKey === "1" && !cr.length;
+    if (best){
+      setKids(box, el("p", { class: "hint", style: "margin:6px 0 2px", text: "This paper:" }), authorWorkItem(best, idx), el("div", { class: "tags" }, scholar));
+    } else {
+      const near = all.filter(w => w._sc >= 0.35).slice(0, 3);
+      setKids(box,
+        el("p", { class: "hint", style: "margin:6px 0", text: needKey ? "Add your OpenAlex key to search for this paper." :
+          "Couldn’t find a paper with exactly that title. The AI may have given the title or year slightly wrong, or it may be a book chapter or report." + (near.length ? " Closest matches:" : "") }),
+        ...near.map(w => authorWorkItem(w, idx)),
+        el("div", { class: "tags" }, needKey ? el("button", { class: "btn small", text: "Add OpenAlex key", onclick: () => openOpenAlexSettings() }) : null, scholar));
     }
   });
   return el("li", {}, btn, box);
@@ -5873,10 +5919,12 @@ function authorWorkItem(w, idx){
     } }));
     acts.push(el("a", { class: "btn line small", href: libkeyUrl(w.doi), target: "_blank", rel: "noopener", style: "text-decoration:none", text: "LibKey" }));
   }
+  // A direct link to the paper itself (its DOI page), wherever it is
+  if (w.doi) acts.push(el("a", { class: "btn line small", href: "https://doi.org/" + cleanDoi(w.doi), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "DOI link" }));
   acts.push(el("button", { class: "btn line small", text: "Abstract", onclick: async ev => {
     if (abs.childNodes.length){ abs.replaceChildren(); return; }
     ev.target.disabled = true;
-    try { const full = await oaGet("/works/" + w.id.split("/").pop(), { select: "abstract_inverted_index" }); setKids(abs, el("p", { class: "impl-body", style: "font-size:.92rem", text: oaAbstract(full && full.abstract_inverted_index) || "No abstract available." })); }
+    try { const full = await oaGet(w.id ? "/works/" + w.id.split("/").pop() : "/works/doi:" + cleanDoi(w.doi), { select: "abstract_inverted_index" }); setKids(abs, el("p", { class: "impl-body", style: "font-size:.92rem", text: oaAbstract(full && full.abstract_inverted_index) || "No abstract available." })); }
     catch (e) { setKids(abs, el("p", { class: "hint", text: e.message })); }
     ev.target.disabled = false;
   } }));
