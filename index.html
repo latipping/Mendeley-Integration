@@ -146,6 +146,11 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .icon-btn.solid{background:var(--accent);color:var(--accent-ink);border-radius:50%;width:40px;height:40px}
 .icon-btn.close-x svg{transform:rotate(45deg)}
 .icon-btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+/* Research question list: one compact row of drop-downs and the shuffle button, then a one-line status */
+.rq-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rq-tools .pick-btn{padding:7px 10px 7px 10px;font-size:.84rem}
+.rq-status{margin:8px 0 4px}
+.linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
 .brand h1{font-size:1.9rem}
@@ -1219,7 +1224,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 97;
+const APP_VERSION = 98;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -5882,23 +5887,28 @@ async function openRqList(rqId, level, role, sort, reshuffle){
   else if (byRank) rows.sort((a, b) => (score(b) || 0) - (score(a) || 0) || order[a.r.relevance] - order[b.r.relevance]);
   const unranked = rank ? all.filter(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && !rank.scores[x.d.id]; }).length : 0;
   const rankStatus = el("p", { class: "hint", "aria-live": "polite" });
-  const rankBtn = el("button", { class: rank ? "btn line small" : "btn small", text: rank ? "Re-rank" : "Rank by relevance (AI)", onclick: async () => {
+  const rankBtn = el("button", { class: rank ? "linkish" : "btn small", text: rank ? "Re-rank" : "Rank by relevance (AI)", onclick: async () => {
     rankBtn.disabled = true; wakeOn();
     const done = aiWaitStart();
     try { await rankRq(P, rqId, t => { rankStatus.textContent = t; }); if (sheetMode === "rq"){ NAV.replaying = true; openRqList(rqId, level, role, "rank"); } }
     catch (e) { rankStatus.textContent = e.message; rankBtn.disabled = false; }
     finally { wakeOff(); done(); }
   } });
-  const rankBox = () => el("div", { class: "section" },
-    rank ? el("p", { class: "hint", text: "Ranked " + rqDate(rank.made) + ", " + rank.n + " papers. Consistency: " + crWords(rank.cr) + "." +
-      (unranked ? " " + unranked + " not yet ranked." : "") +
-      (rank.ver !== (rqCurrent(P) || {}).uid ? " Questions changed since." : "") }) : null,
-    el("div", { class: "filters", style: "flex-wrap:wrap;align-items:center" },
-      rank ? chip("Sort by score", byRank && !shuffled, () => openRqList(rqId, level, role, "rank")) : null,
-      rank || shuffled ? chip("Sort by rating", !byRank && !shuffled, () => openRqList(rqId, level, role, "rating")) : null,
-      rankBtn,
-      // Shuffle: random order of every paper in the list, ranked or not; tap again to reshuffle
-      (b => { b.setAttribute("aria-pressed", String(shuffled)); return b; })(iconBtn("shuffle", shuffled ? "Shuffle again" : "Random order", () => { NAV.replaying = true; openRqList(rqId, level, role, "shuffle", true); }))),
+  // Compact toolbar: level, role and order as app-styled drop-downs, then shuffle (tap again to reshuffle).
+  // Shuffle covers every paper in the list, ranked or not.
+  const curSort = shuffled ? "shuffle" : byRank ? "rank" : "rating";
+  const sortItems = [rank ? ["rank", "By score"] : null, ["rating", "By rating"], ["shuffle", "Random"]].filter(Boolean);
+  const toolbar = () => el("div", { class: "rq-tools" },
+    pickMenu("Relevance", [["high", "High"], ["both", "High + medium"]], level === "high" ? "high" : "both", v => openRqList(rqId, v, role, sort, true)),
+    roles.length > 1 ? pickMenu("Role", [["", "Any role"]].concat(roles.map(rl => [rl, rl[0].toUpperCase() + rl.slice(1)])), role || "", v => openRqList(rqId, level, v || null, sort, true)) : null,
+    pickMenu("Order", sortItems, curSort, v => openRqList(rqId, level, role, v, v === "shuffle")),
+    (b => { b.setAttribute("aria-pressed", String(shuffled)); return b; })(iconBtn("shuffle", shuffled ? "Shuffle again" : "Random order", () => { NAV.replaying = true; openRqList(rqId, level, role, "shuffle", true); })));
+  // One short status line: count, ranking date, unranked count, then Re-rank
+  const rankBox = () => el("div", {},
+    el("p", { class: "hint rq-status" },
+      rows.length + " paper" + (rows.length === 1 ? "" : "s") +
+      (rank ? ". Ranked " + new Date(rank.made).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + (unranked ? ", " + unranked + " not yet" : "") +
+        (rank.ver !== (rqCurrent(P) || {}).uid ? ", questions changed since" : "") + ". " : ". "), rankBtn),
     rankStatus);
   const roles = Array.from(new Set(all.map(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && r.role; }).filter(Boolean)));
   const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
@@ -5909,15 +5919,10 @@ async function openRqList(rqId, level, role, sort, reshuffle){
   };
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "All RQs", onclick: openRqOverview }));
   quizBody(
-    el("p", { class: "hint", text: P.name }),
-    el("p", { class: "impl-id", text: q.id }),
-    el("p", { class: "impl-q", style: "font-size:.95rem", text: q.text }),
-    el("div", { class: "filters", style: "flex-wrap:wrap" },
-      chip("High", level === "high", () => openRqList(rqId, "high", role, sort, true)),
-      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role, sort, true)),
-      ...(roles.length > 1 ? [chip("Any role", !role, () => openRqList(rqId, level, null, sort))].concat(roles.map(rl => chip(rl[0].toUpperCase() + rl.slice(1), role === rl, () => openRqList(rqId, level, rl, sort)))) : [])),
+    el("p", { class: "hint", style: "margin:0" }, el("b", { text: q.id }), " · " + P.name),
+    el("p", { class: "impl-q", style: "font-size:.92rem;margin:4px 0 10px", text: q.text }),
+    toolbar(),
     rankBox(),
-    el("p", { class: "hint", text: rows.length + " paper" + (rows.length === 1 ? "" : "s") + "." }),
     ...rows.map(x => el("div", { class: "impl-rq" },
       // Score out of 100 with a bar, when ranked
       score(x) ? el("div", { class: "rank-row", "aria-label": "Relevance score " + score(x) + " out of 100" },
