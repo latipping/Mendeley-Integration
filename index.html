@@ -145,6 +145,7 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .icon-btn:active{background:var(--accent-soft)}
 .icon-btn.solid{background:var(--accent);color:var(--accent-ink);border-radius:50%;width:40px;height:40px}
 .icon-btn.close-x svg{transform:rotate(45deg)}
+.icon-btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
 .brand h1{font-size:1.9rem}
@@ -1096,6 +1097,7 @@ const ICONS = {
   graph: '<circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.4 7.1l7.2-.6M7.3 9.2l3.5 6.6M16.9 8.3l-3.7 7.4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
+  shuffle: '<path d="M3 7h3.5c2 0 3.3 1 4.4 2.6l2.2 3.3C14.2 14.6 15.5 17 17.5 17H21M3 17h3.5c1.4 0 2.4-.6 3.3-1.6M14.2 8.6c.9-1 1.9-1.6 3.3-1.6H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/>',
   ask: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M9 10.5h6M9 13.5h4"/>',
   read: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/>',
@@ -1217,7 +1219,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 96;
+const APP_VERSION = 97;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -5844,10 +5846,13 @@ async function rankRq(P, rqId, onStatus){
 }
 /** Words for a consistency ratio: below 0.1 is Saaty's usual threshold for acceptable judgements. */
 function crWords(cr){ return cr <= 0.1 ? "good" : cr <= 0.2 ? "fair" : "patchy"; }
+// Current random order for a question's list, kept so returning to the list (Back) shows the same shuffle
+let RQ_SHUFFLE = { key: "", ids: [] };
 /** Papers rated relevant to one question, filterable by level and role.
-    sort is "rank" (AI relevance score, the default once a ranking exists) or "rating" (high/medium, then newest). */
-async function openRqList(rqId, level, role, sort){
-  navEnter(openRqList, arguments, rqId);
+    sort is "rank" (AI relevance score, the default once a ranking exists), "rating" (high/medium, then newest)
+    or "shuffle" (random order, including papers not yet ranked; reshuffle is true when the shuffle button was tapped). */
+async function openRqList(rqId, level, role, sort, reshuffle){
+  navEnter(openRqList, [rqId, level, role, sort], rqId); // reshuffle left out, so Back shows the same order
   sheetMode = "rq";
   const P = rqActive(); if (!P) return;
   const q = rqQuestion(P, rqId, rqCurrent(P)); if (!q) return;
@@ -5861,7 +5866,20 @@ async function openRqList(rqId, level, role, sort){
   const rank = await DB.get("rank:" + P.id + ":" + rqId).catch(() => null);
   const score = x => rank && rank.scores[x.d.id];
   const byRank = !!rank && sort !== "rating";
-  if (byRank) rows.sort((a, b) => (score(b) || 0) - (score(a) || 0) || order[a.r.relevance] - order[b.r.relevance]);
+  const shuffled = sort === "shuffle";
+  if (shuffled){
+    // Fisher–Yates on a fresh tap; otherwise reuse the saved order, adding any new papers at random places
+    const key = P.id + ":" + rqId;
+    if (reshuffle || RQ_SHUFFLE.key !== key){
+      const ids = rows.map(x => x.d.id);
+      for (let i = ids.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+      RQ_SHUFFLE = { key: key, ids: ids };
+    }
+    rows.forEach(x => { if (!RQ_SHUFFLE.ids.includes(x.d.id)) RQ_SHUFFLE.ids.splice(Math.floor(Math.random() * (RQ_SHUFFLE.ids.length + 1)), 0, x.d.id); });
+    const pos = new Map(RQ_SHUFFLE.ids.map((id, i) => [id, i]));
+    rows.sort((a, b) => pos.get(a.d.id) - pos.get(b.d.id));
+  }
+  else if (byRank) rows.sort((a, b) => (score(b) || 0) - (score(a) || 0) || order[a.r.relevance] - order[b.r.relevance]);
   const unranked = rank ? all.filter(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && !rank.scores[x.d.id]; }).length : 0;
   const rankStatus = el("p", { class: "hint", "aria-live": "polite" });
   const rankBtn = el("button", { class: rank ? "btn line small" : "btn small", text: rank ? "Re-rank" : "Rank by relevance (AI)", onclick: async () => {
@@ -5876,9 +5894,11 @@ async function openRqList(rqId, level, role, sort){
       (unranked ? " " + unranked + " not yet ranked." : "") +
       (rank.ver !== (rqCurrent(P) || {}).uid ? " Questions changed since." : "") }) : null,
     el("div", { class: "filters", style: "flex-wrap:wrap;align-items:center" },
-      rank ? chip("Sort by score", byRank, () => openRqList(rqId, level, role, "rank")) : null,
-      rank ? chip("Sort by rating", !byRank, () => openRqList(rqId, level, role, "rating")) : null,
-      rankBtn),
+      rank ? chip("Sort by score", byRank && !shuffled, () => openRqList(rqId, level, role, "rank")) : null,
+      rank || shuffled ? chip("Sort by rating", !byRank && !shuffled, () => openRqList(rqId, level, role, "rating")) : null,
+      rankBtn,
+      // Shuffle: random order of every paper in the list, ranked or not; tap again to reshuffle
+      (b => { b.setAttribute("aria-pressed", String(shuffled)); return b; })(iconBtn("shuffle", shuffled ? "Shuffle again" : "Random order", () => { NAV.replaying = true; openRqList(rqId, level, role, "shuffle", true); }))),
     rankStatus);
   const roles = Array.from(new Set(all.map(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && r.role; }).filter(Boolean)));
   const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
@@ -5893,8 +5913,8 @@ async function openRqList(rqId, level, role, sort){
     el("p", { class: "impl-id", text: q.id }),
     el("p", { class: "impl-q", style: "font-size:.95rem", text: q.text }),
     el("div", { class: "filters", style: "flex-wrap:wrap" },
-      chip("High", level === "high", () => openRqList(rqId, "high", role, sort)),
-      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role, sort)),
+      chip("High", level === "high", () => openRqList(rqId, "high", role, sort, true)),
+      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role, sort, true)),
       ...(roles.length > 1 ? [chip("Any role", !role, () => openRqList(rqId, level, null, sort))].concat(roles.map(rl => chip(rl[0].toUpperCase() + rl.slice(1), role === rl, () => openRqList(rqId, level, rl, sort)))) : [])),
     rankBox(),
     el("p", { class: "hint", text: rows.length + " paper" + (rows.length === 1 ? "" : "s") + "." }),
