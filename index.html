@@ -1212,7 +1212,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 89;
+const APP_VERSION = 90;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1545,7 +1545,7 @@ function fillSheet(){
         card("summary", "Summarise", "Plain-English summary and key points", () => openSummary(d.id)),
         card("quiz", "Quiz me", "Questions to check your understanding", () => openQuiz(d.id)),
         card("listen", "Podcast", "A prompt for NotebookLM or a chat AI to make a lecture", () => openPodcast(d.id)),
-        card("graph", "Infographic", "A memorable picture of the key concepts", () => openInfographic(d.id)),
+        card("graph", "Infographic", "A prompt for Claude or ChatGPT to picture the key concepts", () => openInfographic(d.id)),
         !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? card("globe", "Translate", "Title and abstract into English", () => { PTAB.tab = "overview"; fillSheet(); }) : null),
       el("p", { class: "hint", text: d.file_attached ? "The AI reads the full PDF." : "There’s no PDF, so the AI works from the abstract. Attach the PDF for fuller answers." })
     ] : [
@@ -7702,9 +7702,16 @@ async function infoGallery(d, editable, onChange){
   })) : null;
   return el("div", {}, thumbs, linkRows);
 }
-/** The infographic prompt: the paper's key concepts, with the AI choosing a memorable visual approach. Portrait. */
-function infographicPrompt(d){
+/** The infographic prompt for a chat AI (Claude, ChatGPT and the like): the paper's key concepts, with the AI choosing a
+    memorable visual approach. Portrait. body, when given, is the paper's text to include. */
+function infographicPrompt(d, body){
   const cite = (d.title || "Untitled") + (d.authors && d.authors.length ? " by " + fullAuthors(d.authors) : "") + (d.year ? " (" + d.year + ")" : "");
+  return infographicBrief(cite) + "\n\n" +
+    "If you can create images, make it as a single portrait image. If not, build it as one self-contained SVG (portrait, about 1080 by 1920) that I can download and save. Give me only the infographic, with no extra explanation." +
+    (body ? "\n\nHere is the paper's text:\n\n" + body : "\n\nI've attached the paper (or will paste it next). If you can't see it, ask me for it first.");
+}
+/** The core brief, shared by the chat prompt and NotebookLM's shorter prompt box. */
+function infographicBrief(cite){
   return "Create a portrait infographic that helps a doctoral researcher understand and remember the key concepts of " + cite + ". " +
     "Choose the visual approach that best suits these particular ideas, such as a metaphor, journey, landscape, machine, building, layers or contrast, rather than a generic mind map, " +
     "and build it around one distinctive central image so this paper is memorable and easy to tell apart from others. " +
@@ -7724,7 +7731,7 @@ async function openInfographic(docId){
     if (sheetMode !== "info") return;
     // Adding: an image file from Files or Photos (saved on this device), or a share link (synced)
     const labelIn = el("input", { type: "text", value: "Key concepts", "aria-label": "Name" });
-    const fileIn = el("input", { type: "file", accept: "image/*", hidden: true });
+    const fileIn = el("input", { type: "file", accept: "image/*,.svg", hidden: true });
     fileIn.addEventListener("change", async () => {
       const f = fileIn.files && fileIn.files[0]; fileIn.value = ""; if (!f) return;
       if (f.size > 25 * 1024 * 1024){ toast("That image is over 25 MB."); return; }
@@ -7739,28 +7746,48 @@ async function openInfographic(docId){
       if (!/^https:\/\/\S+$/i.test(u)){ toast("Paste a full link starting with https://"); urlIn.focus(); return; }
       setInfoLink(d.id, u, labelIn.value.trim() || "Infographic"); toast("Link saved. It will appear on your other devices."); draw();
     };
-    const ta = el("textarea", { readonly: true, style: "min-height:130px;font-size:.85rem;line-height:1.45", "aria-label": "Prompt" }); ta.value = infographicPrompt(d);
+    const ta = el("textarea", { readonly: true, style: "min-height:130px;font-size:.85rem;line-height:1.45", "aria-label": "Prompt" });
+    // The paper's text goes into the prompt by default, so it can simply be pasted (untick to attach the PDF instead)
+    const withText = el("input", { type: "checkbox" }); withText.checked = lsGet("mfe-info-text", true) !== false;
+    const fill = async () => {
+      if (!withText.checked){ ta.value = infographicPrompt(d, ""); return; }
+      ta.value = "Preparing the paper’s text…";
+      const src = d.file_attached ? await exportSource(d, false, () => {}).catch(() => null) : null;
+      const body = src && src.m ? quizSourceText(src.m).slice(0, 120000) : (d.abstract ? "Abstract: " + d.abstract : "");
+      ta.value = infographicPrompt(d, body) + (body ? "" : "\n\n(This paper has no readable text or abstract, so attach the PDF.)");
+    };
+    withText.addEventListener("change", () => { lsSet("mfe-info-text", withText.checked); fill(); });
+    fill();
+    const nlm = el("textarea", { readonly: true, style: "min-height:90px;font-size:.85rem;line-height:1.45", "aria-label": "NotebookLM prompt" });
+    nlm.value = infographicBrief((d.title || "Untitled") + (d.authors && d.authors.length ? " by " + fullAuthors(d.authors) : "") + (d.year ? " (" + d.year + ")" : ""));
     const pdf = d.file_attached ? el("button", { class: "btn line", text: "Open the PDF", onclick: () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); } }) : null;
     setKids(box,
       el("div", { class: "section" }, el("h3", { text: "Your infographics" }),
-        gal || el("p", { class: "hint", text: "None yet. Make one with the prompt below, download it, then add it here." })),
+        gal || el("p", { class: "hint", text: "None yet. Make one with the prompt below, save it, then add it here." })),
       el("div", { class: "section" }, el("h3", { text: "Add one" }),
         el("label", { class: "field" }, el("span", { text: "Name" }), labelIn),
         el("div", { class: "actions" }, el("button", { class: "btn", text: "Add image", onclick: () => fileIn.click() }), fileIn),
         el("p", { class: "hint", text: "The image is kept on this device. To see it on your other devices too, also save its share link:" }),
         el("label", { class: "field" }, el("span", { text: "Share link" }), urlIn),
         el("div", { class: "actions" }, el("button", { class: "btn line", text: "Save link", onclick: saveLink }), pasteBtn)),
-      el("div", { class: "section" }, el("h3", { text: "Prompt" }), ta,
+      el("div", { class: "section" }, el("h3", { text: "Prompt for Claude or ChatGPT" }),
+        el("label", { style: "display:flex;gap:10px;align-items:center;padding:4px 0" }, withText, el("span", { text: "Include the paper’s text in the prompt" })),
+        ta,
         el("div", { class: "actions" },
           el("button", { class: "btn", text: "Copy prompt", onclick: async () => toast(await copyTextSafe(ta.value) ? "Prompt copied." : "Couldn’t copy. Select the text and copy it instead.") }),
           navigator.share ? el("button", { class: "btn line", text: "Share…", onclick: async () => { try { await navigator.share({ title: "Infographic prompt", text: ta.value }); } catch (e) {} } }) : null,
           pdf),
         el("ol", { class: "hint", style: "padding-left:1.2rem;line-height:1.6" },
-          el("li", { text: "In NotebookLM, add the paper’s PDF to a notebook." }),
-          el("li", { text: "In the Studio panel, tap the pencil next to Infographic. Choose Portrait and Standard detail, leave the style on automatic, and paste the prompt." }),
-          el("li", { text: "When it’s ready, use its ⋯ menu to Download (as a PNG) and, if you like, Share to copy its link." }),
-          el("li", { text: "Back here, tap Add image and pick the download, and save the link for your other devices." })),
-        el("p", { class: "hint", text: "The prompt also works in other AI image makers: attach the PDF and paste it." })));
+          el("li", { text: "Paste the prompt into a new chat in Claude or ChatGPT. If you unticked the text box above, attach the PDF too." }),
+          el("li", { text: "Save the result: press and hold an image and choose Save to Photos or Save to Files, or download the SVG file if it makes one." }),
+          el("li", { text: "Back here, tap Add image and pick it. To reach it from your other devices, also save the chat’s share link." }))),
+      // NotebookLM kept for now, folded away
+      el("details", { class: "section" }, el("summary", { class: "hint", text: "Using NotebookLM instead" }),
+        el("ol", { class: "hint", style: "padding-left:1.2rem;line-height:1.6" },
+          el("li", { text: "Add the paper’s PDF to a notebook, then tap the pencil next to Infographic in the Studio panel." }),
+          el("li", { text: "Choose Portrait and Standard detail, and paste this shorter prompt:" })),
+        nlm,
+        el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Copy NotebookLM prompt", onclick: async () => toast(await copyTextSafe(nlm.value) ? "Copied." : "Couldn’t copy.") }))));
   };
   quizBody(el("h2", { text: "Infographic" }), el("p", { class: "meta", text: d.title || "" }), box);
   draw();
