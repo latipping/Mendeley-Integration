@@ -177,12 +177,26 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .seg-btn{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 4px;font-weight:600;font-size:.92rem;color:var(--muted)}
 .seg-btn[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.14);outline:1px solid var(--line)}
 .primary-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px;border-radius:14px;font-size:1.05rem;margin-top:8px}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 4px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 2px 10px;font-size:.78rem;font-weight:600;color:var(--ink);min-width:0}
 .tile svg.i{color:var(--accent)}
 .tile[aria-pressed="true"]{background:var(--accent-soft)}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:0 14px}
 .list:empty{display:none}
+.rs-wrap{position:relative;display:inline-flex}
+.rs-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 10px 5px 7px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.rs-btn svg.i{width:16px;height:16px}
+.rs-btn.rs-toread{border-color:var(--accent);color:var(--accent)}
+.rs-btn.rs-read{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.rs-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:150px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:4px}
+.rs-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:10px 12px;border-radius:10px;font-size:.95rem;color:var(--ink);text-align:left}
+.rs-item svg.i{width:18px;height:18px;color:var(--accent)}
+.rs-item[aria-checked="true"]{background:var(--accent-soft);font-weight:800}
+.rs-mark{font-size:.72rem;font-weight:700;border-radius:999px;padding:1px 7px;border:1px solid var(--accent);color:var(--accent)}
+.rs-mark.rs-read{background:var(--accent);color:var(--accent-ink)}
+.star-btn{font-size:1.35rem;color:var(--ink)}
+.star-btn[aria-pressed="true"]{color:var(--warn,#B7791F)}
+.update-bar{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:50;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--ink);color:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600;font-size:.92rem}
 .rank-row{display:flex;align-items:center;gap:10px;margin:0 0 6px}
 .rank-num{font-weight:800;font-size:1.05rem;min-width:2.2em;color:var(--accent)}
 .rank-bar{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden;border:1px solid var(--line)}
@@ -812,7 +826,6 @@ async function openPdf(id, win){
     if (!tokenValid()) throw new ApiError("auth", "Signed out");
     const url = API + "/files/" + f.id + "?access_token=" + encodeURIComponent(S.tok.token);
     if (win) win.location.href = url; else location.href = url;
-    const d = S.lib.get(id); if (d && !d.read) edit(id, { read: true });
   } catch (e) {
     if (win) win.close();
     toast(e.code === "auth" ? "Sign in again to open PDFs." : e.message, 5000); render();
@@ -898,7 +911,7 @@ function buildLibraryShell(app){
   const v = S.view;
   const search = el("input", { class: "search", id: "search", type: "search", placeholder: "Search titles, authors, abstracts, tags", "aria-label": "Search library", autocomplete: "off" });
   let st; search.addEventListener("input", () => { clearTimeout(st); st = setTimeout(() => { v.q = search.value; v.shown = 150; drawList(); }, 120); });
-  const chips = [["all", "All"], ["unread", "Unread"], ["starred", "Starred"], ["pdf", "With PDF"], ["recent", "Added this month"]].map(([k, t]) =>
+  const chips = [["all", "All"], ["unread", "Unread"], ["toread", "To read"], ["read", "Read"], ["starred", "Starred"], ["pdf", "With PDF"], ["recent", "Added this month"]].map(([k, t]) =>
     el("button", { class: "chip", "data-f": k, "aria-pressed": String(v.f === k), text: t, onclick: e => {
       v.f = k; v.shown = 150; saveView(); document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c === e.currentTarget))); drawList();
     }}));
@@ -971,7 +984,7 @@ function visible(){
   const inFolder = v.folder ? new Set(S.members[v.folder] || []) : null;
   const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString();
   const arr = Array.from(S.lib.values()).filter(d => {
-    if (v.f === "unread" && d.read) return false;
+    if ((v.f === "unread" || v.f === "toread" || v.f === "read") && readStatus(d.id) !== v.f) return false;
     if (v.f === "starred" && !d.starred) return false;
     if (v.f === "pdf" && !d.file_attached) return false;
     if (v.f === "recent" && !(d.created > monthAgo)) return false;
@@ -1000,9 +1013,10 @@ function drawList(){
   list.replaceChildren(...shown.map(d => {
     const marks = el("div", { class: "marks" },
       d.starred ? el("span", { class: "star", text: "★" }) : null,
+      (st => st === "unread" ? null : el("span", { class: "rs-mark rs-" + st, text: st === "read" ? "Read" : "To read" }))(readStatus(d.id)),
       d.file_attached ? el("span", { class: "pdf", text: "PDF" }) : null,
       pend.has(d.id) ? el("span", { class: "pending", text: "Syncing change" }) : null);
-    return el("li", { class: "row" + (d.read ? "" : " unread"), tabindex: "0", role: "button", "aria-label": d.title || "Untitled",
+    return el("li", { class: "row", tabindex: "0", role: "button", "aria-label": d.title || "Untitled",
       onclick: () => openSheet(d.id), onkeydown: e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); openSheet(d.id); } } },
       d.year ? el("div", { class: "year", text: String(d.year) }) : el("div", { class: "year nd", text: "n.d." }),
       el("div", {},
@@ -1057,7 +1071,8 @@ const ICONS = {
   login: '<path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
-  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>'
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>'
 };
 /** Returns an inline SVG icon from ICONS, drawn in the current text colour. */
 function ic(name, cls){
@@ -1146,12 +1161,36 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 71;
+const APP_VERSION = 74;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
+/* ----- Long AI jobs (quizzes, summaries, analyses, answers) -----
+   SCREEN_N counts screen changes. A job remembers the count when it starts and only draws its
+   result if nothing has changed since, so a slow earlier request can't replace a newer screen.
+   runJob() also stops the same job (for example, a quiz for one paper) running twice at once:
+   asking again while one is in progress just waits for that one and shows its progress. */
+let SCREEN_N = 0;
+const JOBS = new Map();
+/** Marks the start of a new piece of work on the current screen and returns its token. */
+function screenToken(){ return ++SCREEN_N; }
+/** True while the screen that started a job with this token is still showing. */
+function onScreen(tk){ return tk === SCREEN_N; }
+/** Runs fn(say) once per key at a time; later callers share the same promise and progress messages. */
+function runJob(key, fn, onStatus){
+  let j = JOBS.get(key);
+  if (!j){
+    j = { last: "", subs: new Set() };
+    const say = t => { j.last = t; j.subs.forEach(f => { try { f(t); } catch (e) {} }); };
+    j.p = Promise.resolve().then(() => fn(say)).finally(() => JOBS.delete(key));
+    JOBS.set(key, j);
+  }
+  if (onStatus){ j.subs.add(onStatus); if (j.last) onStatus(j.last); }
+  return j.p;
+}
 /** Records a screen in the Back history. Call at the start of every screen function with its own arguments; transient screens (settings) aren't returned to. */
 function navEnter(fn, args, label, transient){
+  SCREEN_N++;
   const wasOpen = $("#sheet").classList.contains("open");
   if (NAV.replaying){ NAV.replaying = false; }
   else if (!wasOpen){ NAV.stack = []; }
@@ -1280,7 +1319,7 @@ function openRandom(){
   randomPick = true;
   openSheet(d.id);
   const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
-  const scope = [S.view.f !== "all" ? ({ unread: "unread", starred: "starred", pdf: "with a PDF", recent: "added this month" }[S.view.f] || "") : "", f ? "in “" + f.name + "”" : "", S.view.tag ? "tagged “" + S.view.tag + "”" : "", S.view.q ? "matching your search" : ""].filter(Boolean).join(", ");
+  const scope = [S.view.f !== "all" ? ({ unread: "unread", toread: "marked to read", read: "read", starred: "starred", pdf: "with a PDF", recent: "added this month" }[S.view.f] || "") : "", f ? "in “" + f.name + "”" : "", S.view.tag ? "tagged “" + S.view.tag + "”" : "", S.view.q ? "matching your search" : ""].filter(Boolean).join(", ");
   toast("Random pick from " + list.length + " paper" + (list.length === 1 ? "" : "s") + (scope ? " " + scope : "") + ".");
 }
 
@@ -1331,8 +1370,7 @@ function fillSheet(){
       el("div", { class: "tiles" },
         tile("listen", "Listen", () => openListenSheet(d.id)),
         tile("cite", "Citations", () => openCitations(d.id)),
-        tile("link", "Connections", () => openGraph("around", d.id)),
-        tile(d.read ? "dot" : "check", d.read ? "Mark unread" : "Mark read", () => edit(d.id, { read: !d.read }))),
+        tile("link", "Connections", () => openGraph("around", d.id))),
       libkeyBanner(d),
       d.abstract ? el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: d.abstract })) : foundAbstractSection(d),
       !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? (() => { const box = el("div", {}); return el("div", {}, el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Translate title and abstract", onclick: () => translateDetails(d, box) })), box); })() : null,
@@ -1377,11 +1415,12 @@ function fillSheet(){
     el("div", { role: "tabpanel", "aria-label": tabs.find(t => t[0] === PTAB.tab)[1] }, ...content.filter(Boolean))
   ].filter(Boolean));
 }
-/** Top bar buttons on a paper's page: random paper and star. */
+/** Top bar buttons on a paper's page: reading status, random paper and star. */
 function refreshSheetBar(d){
   $("#sheetRight").replaceChildren(
+    readStatusButton(d),
     iconBtn("dice", "Random paper", openRandom),
-    el("button", { class: "btn quiet", "aria-pressed": String(!!d.starred), text: d.starred ? "★ Starred" : "☆ Star", onclick: () => edit(d.id, { starred: !d.starred }) }));
+    el("button", { class: "icon-btn star-btn", "aria-pressed": String(!!d.starred), "aria-label": d.starred ? "Starred. Remove star" : "Star", title: "Star", text: d.starred ? "★" : "☆", onclick: () => edit(d.id, { starred: !d.starred }) }));
 }
 /** Tags editor for a paper. */
 function tagSection(d){
@@ -2029,7 +2068,6 @@ async function openReader(docId){
   R.model = model;
   if (R.file && !model.ocr){ const part = await DB.get("ocrp:" + R.file.id).catch(() => null); if (part && Object.keys(part.pages || {}).length){ R.model = modelFromOcr(part.pages); R.partialOcr = { done: Object.keys(part.pages).length, total: part.total || Object.keys(part.pages).length }; } }
   renderText();
-  if (!d.read) edit(docId, { read: true });
   loadAnns(docId);
 }
 /** Downloads, caches and extracts a paper's text model. gen guards against a newer request finishing first. */
@@ -3782,12 +3820,13 @@ async function newQuiz(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Making your quiz" }), el("p", { text: d.title || "" }), status,
     el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
+  const tk = screenToken();
   try {
-    const quiz = await makeQuiz(d, t => status.textContent = t);
-    if (sheetMode !== "quiz") return;
+    const quiz = await runJob("quiz:" + d.id, say => makeQuiz(d, say), t => status.textContent = t);
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     runQuiz(d, quiz, null);
   } catch (e) {
-    if (sheetMode !== "quiz") return;
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     quizBody(el("h2", { text: "Couldn’t make the quiz" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" },
         el("button", { class: "btn", text: "Try again", onclick: () => newQuiz(d) }),
@@ -3877,10 +3916,11 @@ function rqHashOf(context, questions, guidance){
   return String(h >>> 0);
 }
 /** All research projects stored on this device. */
-function rqStore(){ const s = lsGet(RQ_KEY, null); return s && Array.isArray(s.projects) ? s : { projects: [] }; }
+function rqStore(){ const s = lsGet(RQ_KEY, null); const o = s && Array.isArray(s.projects) ? s : { projects: [] }; if (!o.status || typeof o.status !== "object") o.status = {}; return o; }
 /** Compact signature of the store, to tell whether two copies differ. */
 function rqSig(s){
-  return JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
+  const st = s.status || {};
+  return JSON.stringify(Object.keys(st).sort().map(k => k + st[k][0] + st[k][1])) + JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
     (p.versions || []).slice().sort((a, b) => a.uid < b.uid ? -1 : 1).map(v => v.uid)]));
 }
 /** Saves the store and schedules syncing it to Mendeley. */
@@ -3916,7 +3956,10 @@ function rqMerge(a, b){
   const projects = Array.from(map.values());
   const mains = projects.filter(p => p.main && !p.archived).sort((x, y) => (y.metaAt || 0) - (x.metaAt || 0));
   projects.forEach(p => { p.main = mains.length ? p === mains[0] : false; });
-  return { projects: projects };
+  // Reading statuses: for each paper the most recent change wins
+  const status = {};
+  [a, b].forEach(s => Object.entries((s && s.status) || {}).forEach(([id, v]) => { if (Array.isArray(v) && (!status[id] || v[1] > status[id][1])) status[id] = v.slice(0, 2); }));
+  return { projects: projects, status: status };
 }
 /** A question by id from version v, or the latest version that has it. */
 function rqQuestion(p, id, v){
@@ -3926,6 +3969,38 @@ function rqQuestion(p, id, v){
   return null;
 }
 
+/* ----- Reading status: Unread, To read or Read -----
+   The app's own reading status, separate from Mendeley's "read" flag (which Mendeley sets just by opening
+   a paper). Every paper starts as Unread. Statuses sync between devices in the hidden Mendeley entry
+   (as status[paperId] = [code, time], code u, t or r) and Mendeley's flag is kept in step: Read ticks it. */
+const READ_STATES = [["unread", "Unread", "dot"], ["toread", "To read", "bookmark"], ["read", "Read", "check"]];
+/** A paper's reading status: unread, toread or read. */
+function readStatus(id){ const v = rqStore().status[id]; return !v ? "unread" : v[0] === "r" ? "read" : v[0] === "t" ? "toread" : "unread"; }
+/** Sets a paper's reading status, queues it to sync, and keeps Mendeley's read flag in step. */
+function setReadStatus(id, st){
+  const s = rqStore(); s.status[id] = [st === "read" ? "r" : st === "toread" ? "t" : "u", Date.now()];
+  rqSave(s);
+  const d = S.lib.get(id);
+  if (d && !!d.read !== (st === "read")) edit(id, { read: st === "read" }); else { render(); if (sheetMode === "doc" && sheetId === id) fillSheet(); }
+}
+/** Small button showing a paper's reading status; tapping opens a menu of the three statuses. */
+function readStatusButton(d){
+  const cur = readStatus(d.id), info = READ_STATES.find(x => x[0] === cur);
+  const wrap = el("span", { class: "rs-wrap" });
+  const btn = el("button", { class: "rs-btn rs-" + cur, "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Reading status: " + info[1] + ". Change" }, ic(info[2]), el("span", { text: info[1] }));
+  const close = () => { const m = wrap.querySelector(".rs-menu"); if (m) m.remove(); btn.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", outside, true); };
+  const outside = e => { if (!wrap.contains(e.target)) close(); };
+  btn.addEventListener("click", () => {
+    if (wrap.querySelector(".rs-menu")){ close(); return; }
+    const menu = el("div", { class: "rs-menu", role: "menu" }, ...READ_STATES.map(([k, label, icon]) =>
+      el("button", { role: "menuitemradio", "aria-checked": String(k === cur), class: "rs-item", onclick: () => { close(); if (k !== cur) setReadStatus(d.id, k); } }, ic(icon), el("span", { text: label }))));
+    menu.addEventListener("keydown", e => { if (e.key === "Escape"){ close(); btn.focus(); } });
+    wrap.append(menu); btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    const first = menu.querySelector('[aria-checked="true"]'); if (first) first.focus();
+  });
+  wrap.append(btn); return wrap;
+}
 /* ----- Saved analyses: one per paper per project, keyed impl:<doc>@<project>. Older ones (impl:<doc>) are matched by fingerprint. ----- */
 /** Storage key for a paper's analysis in a project. */
 function implKey(docId, projId){ return "impl:" + docId + "@" + projId; }
@@ -3989,13 +4064,13 @@ function rqHideSettingsDocs(){
 }
 /** Encodes the store as note text for the settings entry (base64, so Mendeley can't alter it). */
 function rqEncode(s){
-  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects }))));
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects, status: s.status || {} }))));
   return RQ_NOTE_HEAD + " [[PAPERS:" + b64 + "]]";
 }
 /** Reads the store back from note text, or null. */
 function rqDecode(text){
   const m = /\[\[PAPERS:([A-Za-z0-9+\/=\s]+)\]\]/.exec(String(text || "")); if (!m) return null;
-  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects } : null; } catch (e) { return null; }
+  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects, status: j.status || {} } : null; } catch (e) { return null; }
 }
 /** Two-way sync of research projects with the hidden Mendeley entry: merges what's there, then writes back if this device has more. Creates the entry if needed. */
 async function rqSyncRemote(){
@@ -4013,8 +4088,8 @@ async function rqSyncRemote(){
       } catch (e) { if (e.status === 404) { docId = null; note = null; remote = null; } else throw e; }
     }
     const merged = remote ? rqMerge(local, remote) : local;
-    if (rqSig(merged) !== rqSig(local)){ lsSet(RQ_KEY, merged); rqAdoptLegacy(); }
-    if (merged.projects.length && (!remote || rqSig(merged) !== rqSig(remote))){
+    if (rqSig(merged) !== rqSig(local)){ lsSet(RQ_KEY, merged); rqAdoptLegacy(); if (!$("#sheet").classList.contains("open")) render(); else if (sheetMode === "doc") fillSheet(); }
+    if ((merged.projects.length || Object.keys(merged.status || {}).length) && (!remote || rqSig(merged) !== rqSig(remote))){
       if (!docId){
         const d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify({ type: "generic", title: RQ_DOC_TITLE, tags: [RQ_DOC_TAG],
           abstract: "The Papers app keeps your research projects and question versions in this entry's note, so they sync between your devices. It's hidden inside Papers. Please don't delete it." }) });
@@ -4500,16 +4575,17 @@ async function openImplications(docId, projId){
 }
 /** Makes a new analysis, showing progress. */
 async function newImplications(d, projId){
+  const tk = screenToken();
   const p = rqProject(projId) || rqActive();
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Analysing the paper" }), el("p", { text: d.title || "" }), el("p", { class: "hint", text: "For " + p.name + "." }), status,
     el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   try {
-    const r = await makeImplications(d, t => status.textContent = t, p.id);
-    if (sheetMode !== "quiz") return;
+    const r = await runJob("impl:" + d.id + "@" + p.id, say => makeImplications(d, say, p.id), t => status.textContent = t);
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     showImplications(d, r, p);
   } catch (e) {
-    if (sheetMode !== "quiz") return;
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     quizBody(el("h2", { text: "Couldn’t analyse the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" },
         el("button", { class: "btn", text: "Try again", onclick: () => newImplications(d, p.id) }),
@@ -4638,7 +4714,7 @@ async function updateIndex(onStatus){
     onStatus("Checking which papers need indexing…");
     const todo = [];
     const inAnyFolder = new Set(); Object.values(S.members || {}).forEach(ids => ids.forEach(id => inAnyFolder.add(id)));
-    for (const d of S.lib.values()){ const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h, pri: (d.starred ? 4 : 0) + (annsBy.has(d.id) ? 3 : 0) + (inAnyFolder.has(d.id) ? 2 : 0) + (d.read ? 1 : 0), mod: d.last_modified || "" }); }
+    for (const d of S.lib.values()){ const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h, pri: (d.starred ? 4 : 0) + (annsBy.has(d.id) ? 3 : 0) + (inAnyFolder.has(d.id) ? 2 : 0) + (readStatus(d.id) !== "unread" ? 1 : 0), mod: d.last_modified || "" }); }
     todo.sort((a, b) => b.pri - a.pri || b.mod.localeCompare(a.mod));
     for (let i = 0; i < todo.length; i += 100){
       if (IDX.stop) break;
@@ -4952,9 +5028,10 @@ async function runAsk(question, prev){
   sheetMode = "ask";
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: question }), status, el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
-  try { const r = await askLibrary(question, prev, t => status.textContent = t); if (sheetMode === "ask") showAnswer(r); }
+  const tk = screenToken();
+  try { const r = await runJob("ask:" + (prev ? prev.question + "\n" : "") + question, say => askLibrary(question, prev, say), t => status.textContent = t); if (onScreen(tk) && sheetMode === "ask") showAnswer(r); }
   catch (e) {
-    if (sheetMode !== "ask") return;
+    if (!onScreen(tk) || sheetMode !== "ask") return;
     if (e.daily){ quizBody(el("h2", { text: "The AI’s usage limit has been reached" }), el("p", { text: "Your free Gemini key has used its embedding allowance for today, so questions can’t be searched until it resets. Try again tomorrow, or add billing to your key in Google AI Studio to remove the limit." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Back", onclick: () => openAsk() }))); return; }
     if (e.message === "NO_INDEX"){ quizBody(el("h2", { text: "Your library needs indexing first" }), el("p", { text: "This is a one-off step that takes a few minutes." }), el("div", { class: "actions" }, el("button", { class: "btn", text: "Index my library", onclick: () => openAsk(true) }))); return; }
     quizBody(el("h2", { text: "Couldn’t answer that" }), el("p", { class: "banner", text: e.message }),
@@ -5237,7 +5314,7 @@ function openBackup(){
         setKids(unlock, el("div", { style: "display:grid;gap:8px;margin:6px 0" }, pin),
           el("div", { class: "actions" }, el("button", { class: "btn", text: "Unlock and restore", onclick: go }),
             el("button", { class: "btn line", text: "Restore without the keys", onclick: () => doRestore(f, null, true) })));
-        setTimeout(() => pin.focus(), 50);
+        setTimeout(() => { unlock.scrollIntoView({ block: "center", behavior: "smooth" }); pin.focus(); }, 50);
       }
     }
   };
@@ -6576,9 +6653,10 @@ async function openSummary(docId){
 async function newSummary(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Summarising" }), el("p", { text: d.title || "" }), status, el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
-  try { const r = await makeSummary(d, t => status.textContent = t); if (sheetMode === "summary") showSummary(d, r); }
+  const tk = screenToken();
+  try { const r = await runJob("sum:" + d.id, say => makeSummary(d, say), t => status.textContent = t); if (onScreen(tk) && sheetMode === "summary") showSummary(d, r); }
   catch (e) {
-    if (sheetMode !== "summary") return;
+    if (!onScreen(tk) || sheetMode !== "summary") return;
     quizBody(el("h2", { text: "Couldn’t summarise the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => newSummary(d) }), el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openSummary(d.id)) })));
   }
@@ -6630,7 +6708,7 @@ function tidyDuplicates(){
 const TIDY_SEL = new Set();
 /** How worth keeping a duplicate copy is (PDF, read, starred, tags, fuller details). */
 function dupKeepScore(x){
-  return (x.file_attached ? 8 : 0) + (x.read ? 4 : 0) + (x.starred ? 4 : 0) + ((x.tags || []).length ? 2 : 0) +
+  return (x.file_attached ? 8 : 0) + (readStatus(x.id) === "read" ? 4 : 0) + (x.starred ? 4 : 0) + ((x.tags || []).length ? 2 : 0) +
     (x.identifiers && x.identifiers.doi ? 2 : 0) + (x.abstract ? 1 : 0) + (x.year ? 1 : 0) + ((x.authors || []).length ? 1 : 0) + (x.source ? 1 : 0);
 }
 /** The extra copies in a duplicate group, keeping the best one. */
@@ -6687,7 +6765,7 @@ function openTidy(filter, shown){
         el("label", { style: "display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding-top:2px;font-size:.78rem" }, cb, el("span", { class: "hint", text: "Delete" })),
         el("div", { style: "flex:1;min-width:0" },
           el("button", { class: "src-title", onclick: () => openSheet(id) }, x.title || "(no title)"),
-          el("p", { class: "hint", style: "margin:2px 0", text: [authorLine(x.authors), x.year, x.source, x.file_attached ? "has PDF" : "no PDF", x.read ? "read" : "", x.starred ? "starred" : "", (x.tags || []).length ? "tags: " + x.tags.join(", ") : "", x.created ? "added " + String(x.created).slice(0, 10) : ""].filter(Boolean).join(". ") }))); });
+          el("p", { class: "hint", style: "margin:2px 0", text: [authorLine(x.authors), x.year, x.source, x.file_attached ? "has PDF" : "no PDF", readStatus(x.id) !== "unread" ? READ_STATES.find(r => r[0] === readStatus(x.id))[1].toLowerCase() : "", x.starred ? "starred" : "", (x.tags || []).length ? "tags: " + x.tags.join(", ") : "", x.created ? "added " + String(x.created).slice(0, 10) : ""].filter(Boolean).join(". ") }))); });
     return el("div", { class: "impl-rq" },
       el("div", { class: "impl-head", style: "justify-content:space-between" },
         el("p", { class: "hint", style: "margin:0", text: "These look like the same paper:" }),
@@ -7019,7 +7097,7 @@ async function buildExport(docs, incAnn, incText, onStatus){
     if (ids.isbn) meta.push("ISBN: " + ids.isbn);
     if (d.tags && d.tags.length) meta.push("Tags: " + d.tags.join(", "));
     if (folderNames.get(d.id)) meta.push("Folders: " + folderNames.get(d.id).join(", "));
-    meta.push("Status: " + (d.read ? "read" : "unread") + (d.starred ? ", starred" : ""));
+    meta.push("Status: " + READ_STATES.find(r => r[0] === readStatus(d.id))[1].toLowerCase() + (d.starred ? ", starred" : ""));
     meta.forEach(x => out.push("- " + x)); out.push("");
     if (d.abstract) out.push("### Abstract", "", d.abstract.trim(), "");
     let model = null, cachedAnns = null;
@@ -7140,6 +7218,7 @@ async function start(){
     S.folders = (await DB.get("folders")) || []; S.members = (await DB.get("members")) || {};
   } catch (e) {}
   render();
+  setTimeout(checkForUpdate, 4000);
   if (!clientId()) return;
   if (!tokenValid() && S.meta.everSignedIn && navigator.onLine){
     let tried = false; try { tried = sessionStorage.getItem("mfe-auto") === "1"; sessionStorage.setItem("mfe-auto", "1"); } catch (e) { tried = true; }
@@ -7153,6 +7232,26 @@ async function start(){
   }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && tokenValid() && Date.now() - (S.meta.lastSyncAt || 0) > 60000) sync(); });
+/* ----- Update check -----
+   Phones and the Boox can keep running an old cached copy of the app for a long time after a new one
+   is uploaded. This fetches the published page, bypassing the cache, and if it has a higher
+   APP_VERSION shows a bar offering to update. Updating refreshes the cached copy, then reloads. */
+let UPDATE_CHECKED = 0;
+/** Checks for a newer published version (at most every 20 minutes) and offers to update. */
+async function checkForUpdate(){
+  if (Date.now() - UPDATE_CHECKED < 20 * 60000 || !navigator.onLine || location.hash.startsWith("#listen=")) return;
+  UPDATE_CHECKED = Date.now();
+  try {
+    const res = await fetch(location.pathname, { cache: "reload" });
+    const m = res.ok && /const APP_VERSION = (\d+);/.exec(await res.text());
+    if (!m || +m[1] <= APP_VERSION || $("#updateBar")) return;
+    const bar = el("div", { id: "updateBar", class: "update-bar", role: "status" },
+      el("span", { text: "A new version of Papers (" + m[1] + ") is ready." }),
+      el("button", { class: "btn small", text: "Update", onclick: () => location.reload() }));
+    document.body.append(bar);
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
 window.addEventListener("online", () => { if (tokenValid()) sync(); });
 setInterval(() => { if (document.visibilityState === "visible" && tokenValid()) sync(); }, 3 * 60000);
 setInterval(() => { if (built && !S.syncing) setStatus(statusText()); if (S.tok && !tokenValid() && built) { render(); } }, 30000);
