@@ -1217,7 +1217,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 95;
+const APP_VERSION = 96;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1985,7 +1985,7 @@ function openLookup(docId){
   $("#sheetBody").replaceChildren(
     el("h2", { text: "Update from DOI or ISBN" }),
     el("p", { class: "hint", text: "Fetches the full details and shows them to you before anything changes in Mendeley." }),
-    capsBox,
+    capsBox || "", // replaceChildren would print a bare null as text
     el("div", { class: "section" }, el("h3", { text: "Don’t know it?" }),
       el("p", { class: "hint", text: "The app can search for “" + ((d.title || "").length > 70 ? d.title.slice(0, 68) + "…" : (d.title || "")) + "” and show you the likely matches." }),
       el("div", { class: "actions" }, sbtn, d.file_attached ? pbtn : null, d.file_attached ? gbtn : null), cands),
