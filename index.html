@@ -1172,7 +1172,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 80;
+const APP_VERSION = 81;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1484,6 +1484,7 @@ function fillSheet(){
         card("research", "My research", P ? "How it bears on " + P.name + "’s questions" : "Judge it against your research questions", () => openImplications(d.id)),
         card("summary", "Summarise", "Plain-English summary and key points", () => openSummary(d.id)),
         card("quiz", "Quiz me", "Questions to check your understanding", () => openQuiz(d.id)),
+        card("listen", "Podcast", "A prompt for NotebookLM or a chat AI to make a lecture", () => openPodcast(d.id)),
         !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? card("globe", "Translate", "Title and abstract into English", () => { PTAB.tab = "overview"; fillSheet(); }) : null),
       el("p", { class: "hint", text: d.file_attached ? "The AI reads the full PDF." : "There’s no PDF, so the AI works from the abstract. Attach the PDF for fuller answers." })
     ] : [
@@ -7210,6 +7211,120 @@ async function handleShare(link){
   setKids(box, el("p", { class: "hint", text: "Found DOI " + doi + ". Looking it up…" }));
   try { confirm(await lookupIdentifier(doi)); }
   catch (e) { setKids(box, el("p", { class: "banner", text: "Found DOI " + doi + " in the link, but " + (e.code === "auth" ? "you need to sign in again." : e.message.charAt(0).toLowerCase() + e.message.slice(1)) })); const b = el("div", {}); box.append(b); const keep = box; searchBox(""); }
+}
+
+/* ================= Podcast prompts =================
+   Instead of paying for AI speech, this writes a ready-made prompt to paste into an AI of your choice.
+   Two routes:
+   - NotebookLM (free, makes real podcast audio): upload the paper's PDF there, paste the short focus
+     prompt into Audio Overview's customise box, and pick the suggested format and length.
+   - Any chat AI (ChatGPT, Gemini, Claude): a full prompt, optionally with the paper's text, that asks
+     for a spoken script. Paste the script back here to listen with Edge's natural voices. */
+// Episode lengths offered, in minutes, with NotebookLM's nearest length setting.
+const POD_LENGTHS = [[5, "Shorter"], [10, "Default"], [20, "Longer"]];
+/** The style, length and destination last chosen for podcasts. */
+function podPrefs(){ return Object.assign({ style: "lecture", mins: 10, dest: "notebooklm", text: true }, lsGet("mfe-pod", {})); }
+/** Builds the prompt for a paper. o: style (lecture or research), mins, dest (notebooklm or chat), text (include paper text), proj, body (paper text). */
+function podcastPrompt(d, o){
+  const ver = o.proj && rqCurrent(o.proj);
+  const cite = (d.title || "Untitled") + (d.authors && d.authors.length ? " by " + fullAuthors(d.authors) : "") + (d.year ? " (" + d.year + ")" : "");
+  const rqs = ver ? (ver.questions || []).map(q => q.id + ": " + q.text) : [];
+  const words = o.mins * 150;
+  if (o.dest === "notebooklm"){
+    // NotebookLM's customise box wants a short focus prompt, not the paper itself
+    return (o.style === "lecture"
+      ? "Present this as a clear, well-structured lecture for a doctoral researcher, as if one expert is teaching it: start with the problem and why it matters, then the key concepts, the method and why it was chosen, the main findings, how the authors interpret them, the limitations, and what the paper contributes. Explain ideas in plain language with examples, signpost each part, and end with a short recap of the key takeaways. Don't read out citations, page numbers or small statistics."
+      : "Discuss this paper specifically in relation to my research. " + (ver && ver.context ? "My research: " + ver.context + " " : "") + "My research questions are: " + rqs.join(" ") +
+        " For each question, explain what the paper offers, where it supports, extends or challenges my thinking, its key evidence, and its limits for my purposes. Point out tensions with my framing, ideas worth borrowing, and what I should read next. Keep it focused on implications, not a general summary.") +
+      " British English.";
+  }
+  const lines = [
+    "Please write a script for a spoken podcast episode of about " + o.mins + " minutes (around " + words + " words) about this academic paper: " + cite + ".",
+    "",
+    o.style === "lecture"
+      ? "Format: a single expert presenter giving a clear, engaging lecture to a doctoral researcher. Structure: the problem and why it matters; the key concepts and distinctions; the method and why it was chosen; the main findings; how the authors interpret them; the assumptions and limitations; and what the paper contributes. Signpost each part, explain ideas in plain language with examples, and end with a recap of the key takeaways."
+      : "Format: a single expert presenter talking directly to me about what this paper means for my research." + (ver && ver.context ? "\nMy research: " + ver.context : "") +
+        "\nMy research questions:\n" + rqs.join("\n") +
+        "\nFor each question, explain what the paper offers, where it supports, extends or challenges my thinking, the key evidence, and its limits for my purposes. Then draw out tensions with my framing, ideas worth borrowing, and what to read next. Focus on implications rather than a general summary.",
+    "",
+    "Write it to be heard, not read: natural spoken sentences, no headings, bullet points, tables, stage directions or sound effects, and no [brackets]. Don't read out citations, page numbers, URLs or small statistics; round numbers when they matter. Stick to what the paper says, and say clearly when you're adding your own interpretation. Use British English.",
+    "Give me only the script text, ready to be read aloud."
+  ];
+  if (o.text && o.body) lines.push("", "Here is the paper's text:", "", o.body);
+  else lines.push("", "I've attached the paper (or will paste it next). If you can't see it, ask me for it before writing.");
+  return lines.join("\n");
+}
+/** Podcast screen for a paper: choose style, length and destination, then copy the prompt. */
+async function openPodcast(docId){
+  navEnter(openPodcast, arguments, "Podcast");
+  const d = S.lib.get(docId); if (!d) return;
+  sheetId = null; sheetMode = "podcast";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const o = podPrefs();
+  const save = () => lsSet("mfe-pod", { style: o.style, mins: o.mins, dest: o.dest, text: o.text });
+  // The paper's text, for chat AIs (loaded once; abstract if there's no readable PDF)
+  let body = null;
+  const getBody = async () => {
+    if (body !== null) return body;
+    const src = d.file_attached ? await exportSource(d, false, () => {}).catch(() => null) : null;
+    body = src && src.m ? quizSourceText(src.m).slice(0, 120000) : (d.abstract ? "Abstract: " + d.abstract : "");
+    return body;
+  };
+  const box = el("div", {});
+  const chips = (label, list, cur, set) => el("div", { class: "section" }, el("h3", { text: label }),
+    el("div", { class: "filters", style: "flex-wrap:wrap", role: "radiogroup", "aria-label": label },
+      ...list.map(([k, t]) => el("button", { class: "chip", role: "radio", "aria-checked": String(cur === k), "aria-pressed": String(cur === k), text: t, onclick: () => { set(k); save(); draw(); } }))));
+  const draw = async () => {
+    const projs = rqProjects();
+    const P = (o.proj && rqProject(o.proj)) || rqActive();
+    if (o.style === "research" && !(P && rqCurrent(P))){ o.style = "lecture"; }
+    const parts = [
+      chips("Style", [["lecture", "Lecture"], ["research", "My research"]], o.style, k => { o.style = k; }),
+      o.style === "research" && projs.length > 1 ? rqProjectChips(P, x => { o.proj = x.id; draw(); }) : null,
+      chips("Length", POD_LENGTHS.map(([m]) => [m, "About " + m + " min"]), o.mins, k => { o.mins = k; }),
+      chips("Where you’ll make it", [["notebooklm", "NotebookLM (audio)"], ["chat", "ChatGPT, Gemini or Claude"]], o.dest, k => { o.dest = k; })
+    ];
+    const ta = el("textarea", { readonly: true, style: "min-height:160px;font-size:.85rem;line-height:1.45", "aria-label": "Prompt" });
+    const copy = el("button", { class: "btn", text: "Copy prompt", onclick: async () => toast(await copyTextSafe(ta.value) ? "Prompt copied." : "Couldn’t copy. Select the text and copy it instead.") });
+    const share = navigator.share ? el("button", { class: "btn line", text: "Share…", onclick: async () => { try { await navigator.share({ title: "Podcast prompt", text: ta.value }); } catch (e) {} } }) : null;
+    const pdf = d.file_attached ? el("button", { class: "btn line", text: "Open the PDF", onclick: () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); } }) : null;
+    let steps, extra = null;
+    if (o.dest === "notebooklm"){
+      const len = POD_LENGTHS.find(l => l[0] === o.mins)[1];
+      steps = ["Open the PDF here and save or share it to NotebookLM (or upload it in a new notebook at notebooklm.google.com).",
+        "In the Studio panel, tap Audio Overview’s pencil (customise) button.",
+        "Choose the Deep Dive format and the " + len + " length.",
+        "Paste the prompt into the box and generate. NotebookLM lets you play it at different speeds and download it."];
+      ta.value = podcastPrompt(d, Object.assign({}, o, { proj: P }));
+    } else {
+      const withText = el("input", { type: "checkbox" }); withText.checked = o.text;
+      withText.addEventListener("change", () => { o.text = withText.checked; save(); draw(); });
+      extra = el("label", { style: "display:flex;gap:10px;align-items:center;padding:4px 0" }, withText, el("span", { text: "Include the paper’s text in the prompt" }));
+      steps = [o.text ? "Copy the prompt and paste it into a new chat. It already contains the paper’s text." : "Attach the paper’s PDF to a new chat, then paste the prompt.",
+        "When the script is ready, copy it and paste it below to listen with natural voices."];
+      ta.value = o.text ? "Preparing the paper’s text…" : podcastPrompt(d, Object.assign({}, o, { proj: P }));
+      if (o.text) getBody().then(b => { ta.value = podcastPrompt(d, Object.assign({}, o, { proj: P, body: b })); if (!b) ta.value += "\n\n(This paper has no readable text or abstract, so attach the PDF.)"; });
+    }
+    // Listening to a script from a chat AI: makes an Edge listening link from the pasted text
+    const scriptIn = el("textarea", { style: "min-height:110px;line-height:1.5", placeholder: "Paste the AI’s script here", "aria-label": "Script" });
+    const listenBox = el("div", {});
+    const listen = o.dest === "chat" ? el("div", { class: "section" }, el("h3", { text: "Listen to the script" }), scriptIn,
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Make a listening link", onclick: async () => {
+        const txt = scriptIn.value.trim(); if (!txt){ toast("Paste the script first."); return; }
+        const paras = txt.split(/\n\s*\n|\n/).map(x => x.replace(/^[#*\-\s]+/, "").trim()).filter(Boolean).map(x => ["p", x]);
+        const code = await packListen({ t: (d.title || "Paper") + ": " + (o.style === "lecture" ? "lecture" : "my research"), a: fullAuthors(d.authors), y: d.year || "", s: "", l: "", p: paras });
+        setKids(listenBox, listenHelp(location.origin + location.pathname + "#listen=" + code, d.title || "Podcast"));
+      } })), listenBox) : null;
+    setKids(box, ...parts,
+      el("div", { class: "section" }, el("h3", { text: "Your prompt" }), extra, ta,
+        el("div", { class: "actions" }, copy, share, pdf)),
+      el("div", { class: "section" }, el("h3", { text: "What to do" }), el("ol", { class: "hint", style: "padding-left:1.2rem;line-height:1.6" }, ...steps.map(t => el("li", { text: t })))),
+      listen);
+  };
+  quizBody(el("h2", { text: "Podcast" }), el("p", { class: "meta", text: d.title || "" }),
+    el("p", { class: "hint", text: "Makes a prompt to paste into NotebookLM or a chat AI, so no app credit is used." }), box);
+  draw();
 }
 
 /* ================= Export for Claude ================= */
