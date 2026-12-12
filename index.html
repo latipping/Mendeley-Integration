@@ -183,6 +183,14 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .tile[aria-pressed="true"]{background:var(--accent-soft)}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:0 14px}
 .list:empty{display:none}
+.med{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:35;display:flex;align-items:center;gap:14px;padding:10px 6px 10px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.18);max-width:520px;margin:0 auto}
+body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
+.med-circle{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);border:2px solid var(--accent);animation:medBreathe 8s ease-in-out infinite}
+@keyframes medBreathe{0%,100%{transform:scale(.55)}50%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.med-circle{animation:none}}
+.med-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.med-words{font-weight:800;font-size:1rem}
+.med-text small{color:var(--muted);font-size:.78rem}
 .rs-wrap{position:relative;display:inline-flex}
 .rs-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 10px 5px 7px;font-size:.8rem;font-weight:700;white-space:nowrap}
 .rs-btn svg.i{width:16px;height:16px}
@@ -1072,7 +1080,8 @@ const ICONS = {
   chev: '<path d="M9 6l6 6-6 6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
-  bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>'
+  bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  lotus: '<path d="M12 20c-4 0-8-2-9-6 3 0 6 1 9 4 3-3 6-4 9-4-1 4-5 6-9 6zM12 18c-2-2-3-5-3-8 0-2 1-4 3-6 2 2 3 4 3 6 0 3-1 6-3 8z"/>'
 };
 /** Returns an inline SVG icon from ICONS, drawn in the current text colour. */
 function ic(name, cls){
@@ -1145,6 +1154,7 @@ function openMenu(){
     menuRow("key", "OpenAlex key", "For citations and author pages", go(() => openOpenAlexSettings())),
     menuRow("send", "Sending helper", n ? n + " change" + (n === 1 ? "" : "s") + " waiting to reach Mendeley" : "How changes reach Mendeley", go(openPending)),
     menuRow("archive", "Backup and restore", "Keys, analyses, quizzes and index", go(openBackup)),
+    menuRow("lotus", "Meditation reminder", medOn() ? "On: breathe while the AI works" : "Off", go(openMeditationSettings)),
     el("h4", { text: "Account" }),
     tokenValid() ? menuRow("logout", "Sign out", "Of Mendeley on this device", go(() => { if (S.outbox.length && !confirmSignOut()) return; signOut(); }), "danger")
       : menuRow("login", "Sign in", "With Mendeley", go(signIn)),
@@ -1161,10 +1171,94 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 76;
+const APP_VERSION = 77;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
+/* ----- Meditation while the AI works -----
+   When an AI request takes more than a couple of seconds, a small "Breathe" card appears above the
+   tab bar with a slow breathing circle. Clearing it (✕) means you're not meditating this time.
+   If it's still showing when the work finishes, a temple bell sounds, made with the Web Audio API
+   (no sound file needed). The audio is unlocked at the tap that starts the request, as iPhone requires.
+   Can be switched off in the menu (Meditation reminder). */
+const MED = { count: 0, started: 0, cleared: false, timer: null, ctx: null, el: null, tick: null };
+/** True when the meditation reminder is switched on (the default). */
+function medOn(){ return lsGet("mfe-meditate", true) !== false; }
+/** The audio context for the bell, created or resumed (call during a tap so iPhone allows sound). */
+function bellCtx(){
+  try { if (!MED.ctx) MED.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (MED.ctx.state === "suspended") MED.ctx.resume(); } catch (e) { MED.ctx = null; }
+  return MED.ctx;
+}
+/** Plays a temple-bell "dong": a struck bowl's inharmonic partials, each slightly detuned so it shimmers, fading over about 8 seconds. */
+function playDong(){
+  const c = bellCtx(); if (!c) return;
+  const t0 = c.currentTime + 0.05, out = c.createGain(), comp = c.createDynamicsCompressor();
+  out.gain.value = 0.55; out.connect(comp); comp.connect(c.destination);
+  const f0 = 164.8; // E3, a low, calm pitch
+  // [ratio to the fundamental, loudness, seconds to fade]
+  [[1, 1, 8], [2.01, 0.42, 6], [2.76, 0.55, 5], [4.1, 0.2, 3.5], [5.4, 0.22, 3], [8.93, 0.1, 1.8], [13.3, 0.05, 1]].forEach(([r, a, dec]) => {
+    [0, 1].forEach(k => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.value = f0 * r * (k ? 1.0035 : 1);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(a * 0.32, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dec);
+      o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dec + 0.1);
+    });
+  });
+  // The strike: a very short burst of filtered noise, like a soft mallet
+  const len = Math.floor(c.sampleRate * 0.06), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const n = c.createBufferSource(), bp = c.createBiquadFilter(), ng = c.createGain();
+  n.buffer = buf; bp.type = "bandpass"; bp.frequency.value = f0 * 4; bp.Q.value = 1.2; ng.gain.value = 0.22;
+  n.connect(bp); bp.connect(ng); ng.connect(out); n.start(t0);
+}
+/** Shows the Breathe card. */
+function showMed(){
+  if (MED.el || MED.cleared || !MED.count) return;
+  const words = el("span", { class: "med-words", text: "Breathe in" });
+  MED.el = el("div", { class: "med", role: "status", "aria-live": "polite" },
+    el("span", { class: "med-circle", "aria-hidden": "true" }),
+    el("span", { class: "med-text" }, words, el("small", { text: "A bell will sound when the AI has finished." })),
+    el("button", { class: "icon-btn close-x", "aria-label": "Clear the meditation reminder", onclick: () => { MED.cleared = true; hideMed(); } }, ic("plus")));
+  document.body.append(MED.el);
+  // Words follow the circle: 4 seconds in, 4 seconds out
+  let inhale = true; MED.tick = setInterval(() => { inhale = !inhale; words.textContent = inhale ? "Breathe in" : "Breathe out"; }, 4000);
+}
+/** Hides the Breathe card. */
+function hideMed(){ clearInterval(MED.tick); if (MED.el){ MED.el.remove(); MED.el = null; } }
+/** Call when an AI request starts (during the tap). Returns a function to call when it ends. */
+function aiWaitStart(){
+  if (!medOn()) return () => {};
+  bellCtx();
+  MED.count++;
+  if (MED.count === 1){ MED.cleared = false; MED.started = Date.now(); clearTimeout(MED.timer); MED.timer = setTimeout(showMed, 2500); }
+  let ended = false;
+  return () => {
+    if (ended) return; ended = true;
+    MED.count = Math.max(0, MED.count - 1);
+    if (MED.count) return;
+    clearTimeout(MED.timer);
+    const meditating = !!MED.el && !MED.cleared;
+    hideMed();
+    if (meditating && Date.now() - MED.started > 6000) playDong();
+  };
+}
+// Unlock the bell's audio at the first tap anywhere, so it can play later even if a request starts after a pause
+document.addEventListener("pointerdown", function unlockBell(){ if (medOn()) bellCtx(); document.removeEventListener("pointerdown", unlockBell, true); }, true);
+/** Settings screen for the meditation reminder, with a sound test. */
+function openMeditationSettings(){
+  navEnter(openMeditationSettings, arguments, "Meditation", true);
+  sheetId = null; sheetMode = "med";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const on = el("input", { type: "checkbox" }); on.checked = medOn();
+  on.addEventListener("change", () => { lsSet("mfe-meditate", on.checked); toast(on.checked ? "Meditation reminder on." : "Meditation reminder off."); });
+  quizBody(
+    el("h2", { text: "Meditation reminder" }),
+    el("p", { text: "While the AI works on a quiz, summary, analysis, answer or ranking, a small Breathe card appears with a slow breathing circle. When the work is done, a bell sounds." }),
+    el("p", { class: "hint", text: "Clear the card with ✕ if you’re not meditating, and the bell won’t sound. On iPhone, the ring/silent switch must be on ring to hear it, and the app needs to stay open." }),
+    el("label", { style: "display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:600" }, on, el("span", { text: "Show the meditation reminder" })),
+    el("div", { class: "actions" }, el("button", { class: "btn line", text: "Play the bell", onclick: () => playDong() })));
+}
 /* ----- Long AI jobs (quizzes, summaries, analyses, answers) -----
    SCREEN_N counts screen changes. A job remembers the count when it starts and only draws its
    result if nothing has changed since, so a slow earlier request can't replace a newer screen.
@@ -1182,7 +1276,8 @@ function runJob(key, fn, onStatus){
   if (!j){
     j = { last: "", subs: new Set() };
     const say = t => { j.last = t; j.subs.forEach(f => { try { f(t); } catch (e) {} }); };
-    j.p = Promise.resolve().then(() => fn(say)).finally(() => JOBS.delete(key));
+    const done = aiWaitStart();
+    j.p = Promise.resolve().then(() => fn(say)).finally(() => { JOBS.delete(key); done(); });
     JOBS.set(key, j);
   }
   if (onStatus){ j.subs.add(onStatus); if (j.last) onStatus(j.last); }
@@ -5391,7 +5486,7 @@ async function openRqOverview(){
   go.addEventListener("click", async () => {
     if (BATCH.running){ BATCH.stop = true; go.textContent = "Stopping after this paper…"; return; }
     if (!aiKeyReady()){ openGeminiSettings(() => openRqOverview()); return; }
-    BATCH.running = true; BATCH.stop = false; go.textContent = "Stop"; wakeOn();
+    BATCH.running = true; BATCH.stop = false; go.textContent = "Stop"; wakeOn(); const medDone = aiWaitStart();
     let n = 0, failed = 0, daily = false;
     try {
       for (const d of todo){
@@ -5406,7 +5501,7 @@ async function openRqOverview(){
           }
         }
       }
-    } finally { BATCH.running = false; wakeOff(); }
+    } finally { BATCH.running = false; wakeOff(); medDone(); }
     if (sheetMode === "rq"){
       await openRqOverview();
       const msg = "Analysed " + (n - failed) + " paper" + (n - failed === 1 ? "" : "s") + (failed ? ", " + failed + " couldn’t be done" : "") + "." + (daily ? " The AI’s usage limit was reached, so the rest will have to wait until tomorrow. Everything so far is saved." : "");
@@ -5570,9 +5665,10 @@ async function openRqList(rqId, level, role, sort){
   const rankStatus = el("p", { class: "hint", "aria-live": "polite" });
   const rankBtn = el("button", { class: rank ? "btn line small" : "btn small", text: rank ? "Re-rank" : "Rank by relevance (AI)", onclick: async () => {
     rankBtn.disabled = true; wakeOn();
+    const done = aiWaitStart();
     try { await rankRq(P, rqId, t => { rankStatus.textContent = t; }); if (sheetMode === "rq"){ NAV.replaying = true; openRqList(rqId, level, role, "rank"); } }
     catch (e) { rankStatus.textContent = e.message; rankBtn.disabled = false; }
-    finally { wakeOff(); }
+    finally { wakeOff(); done(); }
   } });
   const rankBox = () => el("div", { class: "section" },
     rank ? el("p", { class: "hint", text: "Ranked " + rqDate(rank.made) + ", " + rank.n + " papers. Consistency: " + crWords(rank.cr) + "." +
