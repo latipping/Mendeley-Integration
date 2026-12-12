@@ -1146,7 +1146,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 70;
+const APP_VERSION = 71;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -5442,7 +5442,7 @@ async function rankRq(P, rqId, onStatus){
   return result;
 }
 /** Words for a consistency ratio: below 0.1 is Saaty's usual threshold for acceptable judgements. */
-function crWords(cr){ return cr <= 0.1 ? "good" : cr <= 0.2 ? "fair" : "patchy, so treat close scores as ties"; }
+function crWords(cr){ return cr <= 0.1 ? "good" : cr <= 0.2 ? "fair" : "patchy"; }
 /** Papers rated relevant to one question, filterable by level and role.
     sort is "rank" (AI relevance score, the default once a ranking exists) or "rating" (high/medium, then newest). */
 async function openRqList(rqId, level, role, sort){
@@ -5470,10 +5470,9 @@ async function openRqList(rqId, level, role, sort){
     finally { wakeOff(); }
   } });
   const rankBox = () => el("div", { class: "section" },
-    rank ? el("p", { class: "hint", text: "Ranked " + rqDate(rank.made) + " from " + rank.n + " papers, by comparing them in pairs. Consistency of the judgements: " + crWords(rank.cr) + "." +
-      (unranked ? " " + unranked + " paper" + (unranked === 1 ? " has" : "s have") + " been analysed since and " + (unranked === 1 ? "isn’t" : "aren’t") + " ranked yet." : "") +
-      (rank.ver !== (rqCurrent(P) || {}).uid ? " The questions have changed since, so it’s worth re-ranking." : "") })
-      : el("p", { class: "hint", text: "Give each paper a relevance score out of 100 for this question. The AI compares the papers in pairs (the Analytic Hierarchy Process) using their saved analyses, so it’s quick and doesn’t re-read the PDFs." }),
+    rank ? el("p", { class: "hint", text: "Ranked " + rqDate(rank.made) + ", " + rank.n + " papers. Consistency: " + crWords(rank.cr) + "." +
+      (unranked ? " " + unranked + " not yet ranked." : "") +
+      (rank.ver !== (rqCurrent(P) || {}).uid ? " Questions changed since." : "") }) : null,
     el("div", { class: "filters", style: "flex-wrap:wrap;align-items:center" },
       rank ? chip("Sort by score", byRank, () => openRqList(rqId, level, role, "rank")) : null,
       rank ? chip("Sort by rating", !byRank, () => openRqList(rqId, level, role, "rating")) : null,
