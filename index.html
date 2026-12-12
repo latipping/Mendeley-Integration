@@ -183,6 +183,10 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .tile[aria-pressed="true"]{background:var(--accent-soft)}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:0 14px}
 .list:empty{display:none}
+.rank-row{display:flex;align-items:center;gap:10px;margin:0 0 6px}
+.rank-num{font-weight:800;font-size:1.05rem;min-width:2.2em;color:var(--accent)}
+.rank-bar{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden;border:1px solid var(--line)}
+.rank-bar span{display:block;height:100%;background:var(--accent);border-radius:99px}
 
 /* ---- AI screens: quizzes, analyses ---- */
 .quiz-q{font-family:var(--sans);font-size:1.2rem;line-height:1.45;font-weight:600}
@@ -1142,7 +1146,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 69;
+const APP_VERSION = 70;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -5009,7 +5013,7 @@ async function openAsk(startIndexing){
 }
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
-const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:"];
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:", "rank:"];
 // Single device-store keys included in backups.
 const BK_SINGLE = ["embmeta", "askhist"];
 // localStorage keys included in backups.
@@ -5327,8 +5331,121 @@ async function openRqOverview(){
       el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with the current version of these questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards your AI usage limit." }),
       el("div", { class: "actions" }, go), status));
 }
-/** Papers rated relevant to one question, filterable by level and role. */
-async function openRqList(rqId, level, role){
+/* ================= Relevance ranking for one research question (AHP) =================
+   Gives each paper analysed for a question a relative relevance score out of 100, using the
+   Analytic Hierarchy Process: the AI compares papers in pairs on Saaty's 1 to 9 scale, and the
+   scores are the principal eigenvector of the comparison matrix. Up to 10 papers are compared
+   in one go (45 pairs). Larger sets are split into groups that share 3 "anchor" papers, and
+   each group's scores are scaled to agree on the anchors, so all papers end up on one scale.
+   The AI works from the saved My research analyses (what each paper means for the question
+   and its evidence), so no PDFs are re-read. */
+// AI response format: one judgement per numbered pair.
+const RANK_SCHEMA = {
+  type: "OBJECT",
+  properties: { comparisons: { type: "ARRAY", items: { type: "OBJECT", properties: {
+    pair: { type: "INTEGER" }, more: { type: "STRING", enum: ["first", "second", "equal"] }, strength: { type: "INTEGER" } }, required: ["pair", "more", "strength"] } } },
+  required: ["comparisons"]
+};
+// Saaty's random consistency index for matrices of size n (index = n).
+const AHP_RI = [0, 0, 0, 0.58, 0.90, 1.12, 1.24, 1.32, 1.41, 1.45, 1.49, 1.51, 1.48, 1.56, 1.57, 1.59];
+// Most papers ranked for one question, to keep the number of AI calls sensible.
+const RANK_MAX = 60;
+/** Priorities (principal eigenvector, summing to 1) and consistency ratio of a pairwise comparison matrix. */
+function ahpPriorities(M){
+  const n = M.length; let w = new Array(n).fill(1 / n);
+  for (let it = 0; it < 200; it++){
+    const v = M.map(row => row.reduce((s, x, j) => s + x * w[j], 0));
+    const sum = v.reduce((a, b) => a + b, 0); const nw = v.map(x => x / sum);
+    const diff = nw.reduce((s, x, i) => s + Math.abs(x - w[i]), 0); w = nw; if (diff < 1e-10) break;
+  }
+  const Mw = M.map(row => row.reduce((s, x, j) => s + x * w[j], 0));
+  const lambda = Mw.reduce((s, x, i) => s + x / w[i], 0) / n;
+  const cr = n > 2 && AHP_RI[n] ? ((lambda - n) / (n - 1)) / AHP_RI[n] : 0;
+  return { w: w, cr: Math.max(0, cr) };
+}
+/** Splits papers (best-rated first) into comparison groups of up to 10 that share 3 anchors. */
+function ahpGroups(ids){
+  if (ids.length <= 10) return { anchors: [], groups: [ids] };
+  const anchors = [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]];
+  const rest = ids.filter(id => !anchors.includes(id)), groups = [];
+  for (let i = 0; i < rest.length; i += 7) groups.push(anchors.concat(rest.slice(i, i + 7)));
+  return { anchors: anchors, groups: groups };
+}
+/** Asks the AI to compare every pair in a group for one question. Returns the comparison matrix. */
+async function ahpCompare(ver, q, items){
+  const n = items.length, pairs = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j]);
+  const prompt = [
+    "You are helping a researcher rank papers by how relevant they are to one of their research questions, using pairwise comparison (the Analytic Hierarchy Process).",
+    ver.context ? "Research context: " + ver.context : "",
+    "Research question " + q.id + ": " + q.text,
+    "",
+    "Each paper below comes with an earlier assessment of what it means for this question.",
+    ...items.map((x, i) => "[" + (i + 1) + "] " + (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")\nEarlier rating: " + x.r.relevance + (x.r.role ? ", " + x.r.role : "") +
+      "\nWhat it means for this question: " + (x.r.implications || "").replace(/\s+/g, " ").slice(0, 900) +
+      ((x.r.evidence || []).length ? "\nEvidence: " + x.r.evidence.slice(0, 3).map(e => "“" + String(e.quote || "").replace(/\s+/g, " ").slice(0, 240) + "”").join(" ") : "")),
+    "",
+    "For each numbered pair, judge which paper would contribute more to answering this research question, and by how much, on Saaty's scale:",
+    "1 equal, 3 moderately more, 5 strongly more, 7 very strongly more, 9 extremely more (2, 4, 6, 8 in between).",
+    "Judge relevance to this question only, not general quality or fame. Be consistent across pairs: if A beats B and B beats C, A should beat C.",
+    "Answer every pair. Use 'equal' with strength 1 when neither is more relevant.",
+    "",
+    ...pairs.map((p, k) => "Pair " + (k + 1) + ": first [" + (p[0] + 1) + "], second [" + (p[1] + 1) + "]")
+  ].filter(x => x !== "").join("\n");
+  const model = aiModel();
+  const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: RANK_SCHEMA, temperature: 0.2 } })
+  }, 150000);
+  const cand = body && body.candidates && body.candidates[0];
+  const text = cand ? ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("") : "";
+  let a; try { a = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("The AI’s comparisons couldn’t be read. Try again."); }
+  // Fill the reciprocal matrix; any pair the AI skipped counts as equal
+  const M = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => 1));
+  (a.comparisons || []).forEach(c => {
+    const p = pairs[(c.pair | 0) - 1]; if (!p) return;
+    const s = Math.min(9, Math.max(1, c.strength | 0 || 1));
+    const v = c.more === "first" ? s : c.more === "second" ? 1 / s : 1;
+    M[p[0]][p[1]] = v; M[p[1]][p[0]] = 1 / v;
+  });
+  return M;
+}
+/** Ranks all papers analysed for one question (any relevance above none) and saves the scores. */
+async function rankRq(P, rqId, onStatus){
+  const ver = rqCurrent(P), q = rqQuestion(P, rqId, ver);
+  const order = { high: 0, medium: 1, low: 2 };
+  const items = (await allAnalyses(P.id)).map(x => ({ d: x.d, r: x.r.rqs.find(y => y.id === rqId) }))
+    .filter(x => x.r && x.r.relevance in order)
+    .sort((a, b) => order[a.r.relevance] - order[b.r.relevance] || (b.d.year || 0) - (a.d.year || 0))
+    .slice(0, RANK_MAX);
+  if (items.length < 2) throw new Error("At least two papers need analysing for this question before they can be ranked.");
+  const byId = new Map(items.map(x => [x.d.id, x]));
+  const { anchors, groups } = ahpGroups(items.map(x => x.d.id));
+  const global = new Map(), crs = [];
+  for (let g = 0; g < groups.length; g++){
+    onStatus("Comparing papers in pairs: group " + (g + 1) + " of " + groups.length + "…");
+    const ids = groups[g];
+    let M, tries = 0;
+    for (;;){ try { M = await ahpCompare(ver, q, ids.map(id => byId.get(id))); break; } catch (e) { if (++tries >= 2) throw e; } }
+    const { w, cr } = ahpPriorities(M); crs.push(cr);
+    if (g === 0) ids.forEach((id, i) => global.set(id, w[i]));
+    else {
+      // Scale this group so its anchors' total matches their total in the first group
+      const k = anchors.reduce((s, id) => s + global.get(id), 0) / anchors.reduce((s, id) => s + w[ids.indexOf(id)], 0);
+      ids.forEach((id, i) => { if (!anchors.includes(id)) global.set(id, w[i] * k); });
+    }
+  }
+  const top = Math.max(...global.values()), scores = {};
+  global.forEach((v, id) => { scores[id] = Math.max(1, Math.round(100 * v / top)); });
+  const result = { made: Date.now(), model: aiModel(), ver: ver.uid, n: items.length, scores: scores, cr: Math.max(...crs), groups: groups.length };
+  await DB.set("rank:" + P.id + ":" + rqId, result).catch(() => {});
+  return result;
+}
+/** Words for a consistency ratio: below 0.1 is Saaty's usual threshold for acceptable judgements. */
+function crWords(cr){ return cr <= 0.1 ? "good" : cr <= 0.2 ? "fair" : "patchy, so treat close scores as ties"; }
+/** Papers rated relevant to one question, filterable by level and role.
+    sort is "rank" (AI relevance score, the default once a ranking exists) or "rating" (high/medium, then newest). */
+async function openRqList(rqId, level, role, sort){
   navEnter(openRqList, arguments, rqId);
   sheetMode = "rq";
   const P = rqActive(); if (!P) return;
@@ -5339,11 +5456,34 @@ async function openRqList(rqId, level, role){
     .filter(x => x.r && (level === "high" ? x.r.relevance === "high" : x.r.relevance === "high" || x.r.relevance === "medium"))
     .filter(x => !role || x.r.role === role)
     .sort((a, b) => order[a.r.relevance] - order[b.r.relevance] || (b.d.year || 0) - (a.d.year || 0));
+  // Saved AI ranking for this question, if any: scores out of 100, highest first
+  const rank = await DB.get("rank:" + P.id + ":" + rqId).catch(() => null);
+  const score = x => rank && rank.scores[x.d.id];
+  const byRank = !!rank && sort !== "rating";
+  if (byRank) rows.sort((a, b) => (score(b) || 0) - (score(a) || 0) || order[a.r.relevance] - order[b.r.relevance]);
+  const unranked = rank ? all.filter(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && !rank.scores[x.d.id]; }).length : 0;
+  const rankStatus = el("p", { class: "hint", "aria-live": "polite" });
+  const rankBtn = el("button", { class: rank ? "btn line small" : "btn small", text: rank ? "Re-rank" : "Rank by relevance (AI)", onclick: async () => {
+    rankBtn.disabled = true; wakeOn();
+    try { await rankRq(P, rqId, t => { rankStatus.textContent = t; }); if (sheetMode === "rq"){ NAV.replaying = true; openRqList(rqId, level, role, "rank"); } }
+    catch (e) { rankStatus.textContent = e.message; rankBtn.disabled = false; }
+    finally { wakeOff(); }
+  } });
+  const rankBox = () => el("div", { class: "section" },
+    rank ? el("p", { class: "hint", text: "Ranked " + rqDate(rank.made) + " from " + rank.n + " papers, by comparing them in pairs. Consistency of the judgements: " + crWords(rank.cr) + "." +
+      (unranked ? " " + unranked + " paper" + (unranked === 1 ? " has" : "s have") + " been analysed since and " + (unranked === 1 ? "isn’t" : "aren’t") + " ranked yet." : "") +
+      (rank.ver !== (rqCurrent(P) || {}).uid ? " The questions have changed since, so it’s worth re-ranking." : "") })
+      : el("p", { class: "hint", text: "Give each paper a relevance score out of 100 for this question. The AI compares the papers in pairs (the Analytic Hierarchy Process) using their saved analyses, so it’s quick and doesn’t re-read the PDFs." }),
+    el("div", { class: "filters", style: "flex-wrap:wrap;align-items:center" },
+      rank ? chip("Sort by score", byRank, () => openRqList(rqId, level, role, "rank")) : null,
+      rank ? chip("Sort by rating", !byRank, () => openRqList(rqId, level, role, "rating")) : null,
+      rankBtn),
+    rankStatus);
   const roles = Array.from(new Set(all.map(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && r.role; }).filter(Boolean)));
   const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
   const copy = async () => {
     const txt = q.id + ": " + q.text + "\n" + (level === "high" ? "High relevance" : "High and medium relevance") + (role ? ", " + role : "") + " (" + rows.length + " papers)\n\n" +
-      rows.map(x => "- " + shortCite(x.d) + ". " + (x.d.title || "") + " [" + x.r.relevance + (x.r.role ? ", " + x.r.role : "") + "]\n  " + x.r.implications + (x.r.evidence.length ? "\n  Pages: " + x.r.evidence.filter(e => e.page).map(e => e.page).join(", ") : "")).join("\n\n");
+      rows.map(x => "- " + (score(x) ? "Score " + score(x) + ". " : "") + shortCite(x.d) + ". " + (x.d.title || "") + " [" + x.r.relevance + (x.r.role ? ", " + x.r.role : "") + "]\n  " + x.r.implications + (x.r.evidence.length ? "\n  Pages: " + x.r.evidence.filter(e => e.page).map(e => e.page).join(", ") : "")).join("\n\n");
     toast(await copyTextSafe(txt) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
   };
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "All RQs", onclick: openRqOverview }));
@@ -5352,11 +5492,16 @@ async function openRqList(rqId, level, role){
     el("p", { class: "impl-id", text: q.id }),
     el("p", { class: "impl-q", style: "font-size:.95rem", text: q.text }),
     el("div", { class: "filters", style: "flex-wrap:wrap" },
-      chip("High", level === "high", () => openRqList(rqId, "high", role)),
-      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role)),
-      ...(roles.length > 1 ? [chip("Any role", !role, () => openRqList(rqId, level, null))].concat(roles.map(rl => chip(rl[0].toUpperCase() + rl.slice(1), role === rl, () => openRqList(rqId, level, rl)))) : [])),
+      chip("High", level === "high", () => openRqList(rqId, "high", role, sort)),
+      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role, sort)),
+      ...(roles.length > 1 ? [chip("Any role", !role, () => openRqList(rqId, level, null, sort))].concat(roles.map(rl => chip(rl[0].toUpperCase() + rl.slice(1), role === rl, () => openRqList(rqId, level, rl, sort)))) : [])),
+    rankBox(),
     el("p", { class: "hint", text: rows.length + " paper" + (rows.length === 1 ? "" : "s") + "." }),
     ...rows.map(x => el("div", { class: "impl-rq" },
+      // Score out of 100 with a bar, when ranked
+      score(x) ? el("div", { class: "rank-row", "aria-label": "Relevance score " + score(x) + " out of 100" },
+        el("span", { class: "rank-num", text: String(score(x)) }),
+        el("span", { class: "rank-bar", "aria-hidden": "true" }, el("span", { style: "width:" + score(x) + "%" }))) : null,
       el("button", { class: "src-title", onclick: () => { randomPick = false; openSheet(x.d.id); } }, (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
       el("div", { class: "impl-head", style: "margin-top:6px" },
         el("span", { class: "impl-tag lvl-" + x.r.relevance, text: LEVEL_LABEL[x.r.relevance] + (x.r.role ? ", " + x.r.role : "") }),
