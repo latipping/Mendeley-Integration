@@ -208,10 +208,8 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .actions input[type=text]{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:16px;background:var(--surface);color:var(--ink)}
 .med{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:35;display:flex;align-items:center;gap:14px;padding:10px 6px 10px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.18);max-width:520px;margin:0 auto}
 body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
-.med-circle{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);border:2px solid var(--accent);animation:medBreathe 19s infinite}
-/* 4-7-8 breathing: grow over 4s, hold 7s, shrink over 8s */
-@keyframes medBreathe{0%{transform:scale(.55);animation-timing-function:ease-in-out}21.05%{transform:scale(1);animation-timing-function:linear}57.89%{transform:scale(1);animation-timing-function:ease-in-out}100%{transform:scale(.55)}}
-@media (prefers-reduced-motion: reduce){.med-circle{animation:none}}
+/* The circle's breathing animation is made in script (showMed), to match the chosen pattern */
+.med-circle{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);border:2px solid var(--accent);transform:scale(.55)}
 .med-text{flex:1;min-width:0;display:flex;flex-direction:column}
 .med-words{font-weight:800;font-size:1rem}
 .med-text small{color:var(--muted);font-size:.78rem}
@@ -1224,17 +1222,25 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 99;
+const APP_VERSION = 100;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
 /* ----- Meditation while the AI works -----
    When an AI request takes more than a couple of seconds, a small "Breathe" card appears above the
-   tab bar with a circle guiding 4-7-8 breathing (in 4 seconds, hold 7, out 8). Clearing it (✕) means you're not meditating this time.
+   tab bar with a circle guiding breathing: 4-7-8 (in 4 seconds, hold 7, out 8) or box breathing (4 or 5 seconds each), chosen in settings. Clearing it (✕) means you're not meditating this time.
    If it's still showing when the work finishes, a temple bell sounds, made with the Web Audio API
    (no sound file needed). The audio is unlocked at the tap that starts the request, as iPhone requires.
    Can be switched off in the menu (Meditation reminder). */
 const MED = { count: 0, started: 0, cleared: false, timer: null, ctx: null, el: null, tick: null };
+// Breathing patterns: [id, menu label, phases]. Each phase is [words, seconds, circle size at the end of the phase].
+const BREATH_PATTERNS = [
+  ["478", "4-7-8 breathing", [["Breathe in", 4, 1], ["Hold", 7, 1], ["Breathe out", 8, .55]]],
+  ["box4", "Box breathing, 4 seconds", [["Breathe in", 4, 1], ["Hold", 4, 1], ["Breathe out", 4, .55], ["Hold", 4, .55]]],
+  ["box5", "Box breathing, 5 seconds", [["Breathe in", 5, 1], ["Hold", 5, 1], ["Breathe out", 5, .55], ["Hold", 5, .55]]]
+];
+/** The chosen breathing pattern (4-7-8 unless changed in Meditation settings). */
+function breathPattern(){ const id = lsGet("mfe-meditate-breath", "478"); return BREATH_PATTERNS.find(b => b[0] === id) || BREATH_PATTERNS[0]; }
 /** True when the meditation reminder is switched on (the default). */
 function medOn(){ return lsGet("mfe-meditate", true) !== false; }
 /** The audio context for the bell, created or resumed (call during a tap so iPhone allows sound). */
@@ -1281,18 +1287,25 @@ function medBuzz(){
 /** Shows the Breathe card. */
 function showMed(){
   if (MED.el || MED.cleared || !MED.count) return;
-  const words = el("span", { class: "med-words", text: "Breathe in · 4" });
+  const phases = breathPattern()[2], cycle = phases.reduce((a, p) => a + p[1], 0);
+  const words = el("span", { class: "med-words", text: phases[0][0] + " · " + phases[0][1] });
+  const circle = el("span", { class: "med-circle", "aria-hidden": "true" });
   MED.el = el("div", { class: "med", role: "status", "aria-live": "polite" },
-    el("span", { class: "med-circle", "aria-hidden": "true" }),
+    circle,
     el("span", { class: "med-text" }, words, el("small", { text: "A bell will sound when the AI has finished." })),
     el("button", { class: "icon-btn close-x", "aria-label": "Clear the meditation reminder", onclick: () => { MED.cleared = true; hideMed(); } }, ic("plus")));
   document.body.append(MED.el);
-  // 4-7-8 breathing: in for 4 seconds, hold for 7, out for 8 (a 19 second cycle, matching the circle's animation).
-  // The words count down the seconds left in each phase.
+  // The circle grows while breathing in, stays still while holding and shrinks while breathing out, one keyframe per phase
+  if (circle.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    let at = 0; const frames = [{ transform: "scale(.55)", offset: 0, easing: "ease-in-out" }];
+    phases.forEach(([, secs, size]) => { at += secs; frames.push({ transform: "scale(" + size + ")", offset: at / cycle, easing: "ease-in-out" }); });
+    circle.animate(frames, { duration: cycle * 1000, iterations: Infinity });
+  }
+  // The words count down the seconds left in each phase
   const t0 = Date.now();
   MED.tick = setInterval(() => {
-    const t = Math.floor((Date.now() - t0) / 1000) % 19;
-    words.textContent = t < 4 ? "Breathe in · " + (4 - t) : t < 11 ? "Hold · " + (11 - t) : "Breathe out · " + (19 - t);
+    let t = Math.floor((Date.now() - t0) / 1000) % cycle;
+    for (const [w, secs] of phases){ if (t < secs){ words.textContent = w + " · " + (secs - t); break; } t -= secs; }
   }, 250);
 }
 /** Hides the Breathe card. */
@@ -1326,9 +1339,13 @@ function openMeditationSettings(){
   on.addEventListener("change", () => { lsSet("mfe-meditate", on.checked); toast(on.checked ? "Meditation reminder on." : "Meditation reminder off."); });
   quizBody(
     el("h2", { text: "Meditation reminder" }),
-    el("p", { text: "While the AI works on a quiz, summary, analysis, answer or ranking, a small Breathe card guides 4-7-8 breathing: breathe in for 4 seconds, hold for 7, and breathe out for 8, following the circle and the countdown. When the work is done, a bell sounds." }),
+    el("p", { text: "While the AI works on a quiz, summary, analysis, answer or ranking, a small Breathe card guides your breathing with a circle and a countdown. When the work is done, a bell sounds." }),
     el("p", { class: "hint", text: "Clear the card with ✕ if you’re not meditating, and the bell won’t sound. On iPhone, the ring/silent switch must be on ring to hear it, and the app needs to stay open." }),
     el("label", { style: "display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:600" }, on, el("span", { text: "Show the meditation reminder" })),
+    // Breathing pattern: 4-7-8, or box breathing with 4 or 5 second sides
+    el("div", { style: "display:flex;gap:10px;align-items:center;padding:6px 0" }, el("span", { style: "font-weight:600", text: "Breathing" }),
+      pickMenu("Breathing", BREATH_PATTERNS.map(b => [b[0], b[1]]), breathPattern()[0], v => { lsSet("mfe-meditate-breath", v); toast(breathPattern()[1] + "."); })),
+    el("p", { class: "hint", text: "4-7-8: in 4, hold 7, out 8. Box: in, hold, out, hold, each for 4 or 5 seconds." }),
     (() => { const bz = el("input", { type: "checkbox" }); bz.checked = lsGet("mfe-meditate-buzz", true) !== false;
       bz.addEventListener("change", () => lsSet("mfe-meditate-buzz", bz.checked));
       return el("label", { style: "display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:600" }, bz, el("span", { text: "Vibrate with the bell" })); })(),
