@@ -177,8 +177,13 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .seg-btn{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 4px;font-weight:600;font-size:.92rem;color:var(--muted)}
 .seg-btn[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.14);outline:1px solid var(--line)}
 .primary-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px;border-radius:14px;font-size:1.05rem;margin-top:8px}
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
-.tile{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 2px 10px;font-size:.78rem;font-weight:600;color:var(--ink);min-width:0}
+/* Overview action row: Read (filled) plus Listen, Citations and Connections as one compact row of four */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 4px}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:7px 2px 6px;font-size:.72rem;font-weight:600;color:var(--ink);min-width:0;line-height:1.2}
+.tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile svg.i{width:20px;height:20px}
+.tile.go{background:var(--accent);border-color:var(--accent);color:#fff}
+.tile.go svg.i{color:#fff}
 .tile svg.i{color:var(--accent)}
 .tile[aria-pressed="true"]{background:var(--accent-soft)}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:0 14px}
@@ -1212,7 +1217,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 90;
+const APP_VERSION = 93;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1518,15 +1523,16 @@ function fillSheet(){
       PTAB.tab = k; fillSheet();
       const sh = $("#sheet"), sg = $("#sheetBody .seg"); if (sg && sh.scrollTop > sg.offsetTop - 60) sh.scrollTop = Math.max(0, sg.offsetTop - 60);
     } }, t)));
-  const tile = (icon, label, fn, pressed) => el("button", { class: "tile", onclick: fn, "aria-pressed": pressed === undefined ? null : String(pressed) }, ic(icon), el("span", { text: label }));
+  const tile = (icon, label, fn, pressed, cls) => el("button", { class: "tile" + (cls ? " " + cls : ""), onclick: fn, "aria-pressed": pressed === undefined ? null : String(pressed) }, ic(icon), el("span", { text: label }));
   const card = (icon, title, sub, fn) => menuRow(icon, title, sub, fn);
   let content = [];
   if (PTAB.tab === "overview"){
+    // The main action (Read, or a way to get the PDF) sits first in the compact row, filled in the accent colour
     const primary = d.file_attached ? ["read", "Read", () => openReader(d.id)]
-      : doi ? ["libkey", "Get PDF via LibKey", () => libkeyGo(d.id, doi)] : ["clip", "Attach PDF", () => $("#pdfIn").click()];
+      : doi ? ["libkey", "Get PDF", () => libkeyGo(d.id, doi)] : ["clip", "Attach PDF", () => $("#pdfIn").click()];
     content = [
-      el("button", { class: "btn primary-btn", onclick: primary[2] }, ic(primary[0]), el("span", { text: primary[1] })),
       el("div", { class: "tiles" },
+        tile(primary[0], primary[1], primary[2], undefined, "go"),
         tile("listen", "Listen", () => openListenSheet(d.id)),
         tile("cite", "Citations", () => openCitations(d.id)),
         tile("link", "Connections", () => openGraph("around", d.id))),
