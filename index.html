@@ -272,8 +272,6 @@ body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
 .kg-label{font-size:10px;fill:var(--ink);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .kg-node.topic .kg-label{font-size:11px;font-weight:600}
 .kg-count{font-size:11px;font-weight:700;fill:var(--ink);text-anchor:middle;pointer-events:none}
-.kg .kg-label.minor{display:none}
-.kg.zoomed .kg-label.minor{display:block}
 .kg-info{margin-top:10px}
 .kg-head{font-family:var(--serif);font-weight:600;font-size:1.02rem;margin:0 0 4px}
 .kg-legend{font-size:.8rem}
@@ -281,7 +279,6 @@ body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
 .kg.focus .kg-node:not(.nb){opacity:.14}
 .kg.focus .kg-link:not(.nb){opacity:.05}
 .kg.focus .kg-link.nb{stroke-opacity:.95;stroke-width:2}
-.kg.focus .kg-node.nb .kg-label.minor{display:block}
 /* Missing key papers */
 .kg-node.ghost path{fill:var(--surface);stroke:var(--muted);stroke-width:1.6;stroke-dasharray:3 2}
 .kg-node.ghost .kg-label{font-style:italic;fill:var(--muted)}
@@ -1203,7 +1200,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 84;
+const APP_VERSION = 85;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -5987,6 +5984,9 @@ async function graphTopics(onStatus){
 function nodeSize(n){ return n.type === "topic" ? 14 + Math.sqrt(n.n) * 4 : n.type === "paper" ? (n.centre ? 11 : 7) : n.type === "rq" ? 11 : n.type === "ghost" ? 6 + Math.min(5, n.n) : 6 + Math.min(6, Math.sqrt(n.n || 1) * 1.5); }
 /** Draws an interactive force-directed graph with d3 (pinch to zoom, drag to move, tap for focus).
     opts.cls(n) adds a colouring class to each node. Returns { focus(id), clear() } so search can jump to a node.
+    Zooming spreads the nodes apart but keeps dots, lines, arrows and text the same size on screen
+    ("semantic zoom"), so zooming in makes things clearer instead of bigger. Labels that would overlap are
+    hidden, keeping the most important ones (focused, centre, research questions, topics, then bigger nodes).
     Tapping a node focuses it: its neighbours and their links stay bold and labelled, everything else fades. */
 function drawGraph(box, data, onTap, opts){
   opts = opts || {};
@@ -6005,25 +6005,53 @@ function drawGraph(box, data, onTap, opts){
   // Lay out once and stay still (calmer, and kinder to e-ink screens)
   for (let i = 0; i < 320; i++) sim2.tick();
   const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", [-W / 2, -H / 2, W, H]).attr("class", "kg");
-  svg.append("defs").append("marker").attr("id", "kg-arrow").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5).attr("markerWidth", 8).attr("markerHeight", 8).attr("markerUnits", "userSpaceOnUse").attr("orient", "auto")
+  svg.append("defs").append("marker").attr("id", "kg-arrow").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("markerUnits", "userSpaceOnUse").attr("orient", "auto")
     .append("path").attr("d", "M0,0L10,5L0,10z").attr("class", "kg-arrowhead");
   const g = svg.append("g");
   const arrow = l => l.kind === "cite" || l.kind === "ghost";
-  const endX = l => { if (!arrow(l)) return l.target.x; const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y, len = Math.hypot(dx, dy) || 1; return l.target.x - dx / len * (nodeSize(l.target) + 3); };
-  const endY = l => { if (!arrow(l)) return l.target.y; const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y, len = Math.hypot(dx, dy) || 1; return l.target.y - dy / len * (nodeSize(l.target) + 3); };
   const lk = g.append("g").selectAll("line").data(links).join("line").attr("class", l => "kg-link " + l.kind + (l.strong ? " strong" : ""))
-    .attr("x1", l => l.source.x).attr("y1", l => l.source.y).attr("x2", endX).attr("y2", endY)
     .attr("marker-end", l => arrow(l) ? "url(#kg-arrow)" : null);
   const shape = n => ({ paper: d3.symbolCircle, tag: d3.symbolSquare, author: d3.symbolDiamond, folder: d3.symbolSquare, rq: d3.symbolTriangle, topic: d3.symbolCircle, ghost: d3.symbolCircle }[n.type]);
   const ng = g.append("g").selectAll("g").data(nodes).join("g")
     .attr("class", n => "kg-node " + n.type + (n.centre ? " centre" : "") + (opts.cls ? " " + (opts.cls(n) || "") : ""))
-    .attr("transform", n => "translate(" + n.x + "," + n.y + ")")
     .on("click", (ev, n) => { ev.stopPropagation(); focus(n.id, false); onTap(n); });
   ng.append("path").attr("d", n => d3.symbol().type(shape(n)).size(Math.PI * nodeSize(n) * nodeSize(n))());
   ng.filter(n => n.type === "topic").append("text").attr("class", "kg-count").attr("dy", "0.35em").text(n => n.n);
-  // Small paper and ghost labels only show when zoomed in or focused, to avoid a pile-up of text
-  ng.append("text").attr("class", n => "kg-label" + ((n.type === "paper" && !n.centre) || n.type === "ghost" ? " minor" : "")).attr("y", n => nodeSize(n) + 11).text(n => n.label.length > 34 ? n.label.slice(0, 32) + "…" : n.label);
-  const zoom = d3.zoom().extent([[-W / 2, -H / 2], [W / 2, H / 2]]).scaleExtent([0.3, 6]).on("zoom", ev => { g.attr("transform", ev.transform); svg.classed("zoomed", ev.transform.k > 1.4); });
+  const labelText = n => n.label.length > 34 ? n.label.slice(0, 32) + "…" : n.label;
+  const lb = ng.append("text").attr("class", "kg-label").attr("y", n => nodeSize(n) + 11).text(labelText);
+  // Positions are drawn in screen space from the zoom transform t, so sizes never change
+  let T = d3.zoomIdentity, focusId = null;
+  const sx = n => T.applyX(n.x), sy = n => T.applyY(n.y);
+  function place(){
+    ng.attr("transform", n => "translate(" + sx(n) + "," + sy(n) + ")");
+    lk.each(function(l){
+      const x1 = sx(l.source), y1 = sy(l.source); let x2 = sx(l.target), y2 = sy(l.target);
+      if (arrow(l)){ const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, r = nodeSize(l.target) + 3; x2 -= dx / len * r; y2 -= dy / len * r; }
+      this.setAttribute("x1", x1); this.setAttribute("y1", y1); this.setAttribute("x2", x2); this.setAttribute("y2", y2);
+    });
+  }
+  // Shows as many labels as fit without overlapping, most important first
+  const rank = n => (n.id === focusId ? 1000 : 0) + (focusId && nb.get(focusId).has(n.id) ? 500 : 0) + (n.centre ? 400 : 0) + (n.type === "topic" ? 300 : n.type === "rq" ? 250 : n.type === "tag" || n.type === "folder" ? 120 : n.type === "author" ? 100 : 0) + nodeSize(n) * 3 + (nb.get(n.id).size);
+  function declutter(){
+    const order = nodes.slice().sort((a, b) => rank(b) - rank(a)), boxes = [], show = new Set();
+    // The dots themselves are obstacles too, so a label never sits on top of another node
+    const dots = nodes.filter(n => !focusId || nb.get(focusId).has(n.id)).map(n => ({ id: n.id, x: sx(n) - nodeSize(n), y: sy(n) - nodeSize(n), w: nodeSize(n) * 2, h: nodeSize(n) * 2 }));
+    const hit = (x, y, w, h, b) => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y;
+    order.forEach(n => {
+      if (focusId && !nb.get(focusId).has(n.id)) return;
+      const w = Math.min(34, n.label.length) * (n.type === "topic" ? 6.6 : 6.1) + 8, h = 14;
+      const x = sx(n) - w / 2, y = sy(n) + nodeSize(n) + 1;
+      if (x > W / 2 || x + w < -W / 2 || y > H / 2 || y + h < -H / 2) return;
+      // Important labels (focus, centre, topics, questions, tags, authors) only avoid other labels; paper labels also avoid dots
+      const important = n.type !== "paper" && n.type !== "ghost" || n.centre || n.id === focusId;
+      if (boxes.some(b => hit(x, y, w, h, b)) || (!important && dots.some(b => b.id !== n.id && hit(x, y, w, h, b)))) return;
+      boxes.push({ x: x, y: y, w: w, h: h }); show.add(n.id);
+    });
+    lb.attr("display", n => show.has(n.id) ? null : "none");
+  }
+  let dct = null;
+  const zoom = d3.zoom().extent([[-W / 2, -H / 2], [W / 2, H / 2]]).scaleExtent([0.3, 12])
+    .on("zoom", ev => { T = ev.transform; place(); clearTimeout(dct); dct = setTimeout(declutter, 60); });
   svg.call(zoom).on("dblclick.zoom", null);
   const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
   const bw = Math.max(...xs) - Math.min(...xs) + 120, bh = Math.max(...ys) - Math.min(...ys) + 80;
@@ -6033,13 +6061,16 @@ function drawGraph(box, data, onTap, opts){
   /** Fades everything not connected to a node; move=true also zooms to it (used by search). */
   function focus(id, move){
     const near = nb.get(id); if (!near) return;
+    focusId = id;
     svg.classed("focus", true);
     ng.classed("sel", n => n.id === id).classed("nb", n => near.has(n.id));
     lk.classed("nb", l => l.source.id === id || l.target.id === id);
-    if (move){ const n = nodes.find(x => x.id === id); const kk = Math.max(1.8, d3.zoomTransform(svg.node()).k); svg.call(zoom.transform, d3.zoomIdentity.scale(kk).translate(-n.x, -n.y)); }
+    if (move){ const n = nodes.find(x => x.id === id); const kk = Math.max(2, T.k); svg.call(zoom.transform, d3.zoomIdentity.scale(kk).translate(-n.x, -n.y)); }
+    declutter();
   }
-  function clear(){ svg.classed("focus", false); ng.classed("sel", false).classed("nb", false); lk.classed("nb", false); }
+  function clear(){ focusId = null; svg.classed("focus", false); ng.classed("sel", false).classed("nb", false); lk.classed("nb", false); declutter(); }
   svg.on("click", () => { clear(); onTap(null); });
+  declutter();
   return { focus: focus, clear: clear, nodes: nodes };
 }
 /* ----- Missing key papers ("ghost" nodes) -----
