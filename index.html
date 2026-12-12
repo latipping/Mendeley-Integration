@@ -185,8 +185,9 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .list:empty{display:none}
 .med{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:35;display:flex;align-items:center;gap:14px;padding:10px 6px 10px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.18);max-width:520px;margin:0 auto}
 body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
-.med-circle{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);border:2px solid var(--accent);animation:medBreathe 8s ease-in-out infinite}
-@keyframes medBreathe{0%,100%{transform:scale(.55)}50%{transform:scale(1)}}
+.med-circle{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);border:2px solid var(--accent);animation:medBreathe 19s infinite}
+/* 4-7-8 breathing: grow over 4s, hold 7s, shrink over 8s */
+@keyframes medBreathe{0%{transform:scale(.55);animation-timing-function:ease-in-out}21.05%{transform:scale(1);animation-timing-function:linear}57.89%{transform:scale(1);animation-timing-function:ease-in-out}100%{transform:scale(.55)}}
 @media (prefers-reduced-motion: reduce){.med-circle{animation:none}}
 .med-text{flex:1;min-width:0;display:flex;flex-direction:column}
 .med-words{font-weight:800;font-size:1rem}
@@ -1171,13 +1172,13 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 77;
+const APP_VERSION = 80;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
 /* ----- Meditation while the AI works -----
    When an AI request takes more than a couple of seconds, a small "Breathe" card appears above the
-   tab bar with a slow breathing circle. Clearing it (✕) means you're not meditating this time.
+   tab bar with a circle guiding 4-7-8 breathing (in 4 seconds, hold 7, out 8). Clearing it (✕) means you're not meditating this time.
    If it's still showing when the work finishes, a temple bell sounds, made with the Web Audio API
    (no sound file needed). The audio is unlocked at the tap that starts the request, as iPhone requires.
    Can be switched off in the menu (Meditation reminder). */
@@ -1214,14 +1215,19 @@ function playDong(){
 /** Shows the Breathe card. */
 function showMed(){
   if (MED.el || MED.cleared || !MED.count) return;
-  const words = el("span", { class: "med-words", text: "Breathe in" });
+  const words = el("span", { class: "med-words", text: "Breathe in · 4" });
   MED.el = el("div", { class: "med", role: "status", "aria-live": "polite" },
     el("span", { class: "med-circle", "aria-hidden": "true" }),
     el("span", { class: "med-text" }, words, el("small", { text: "A bell will sound when the AI has finished." })),
     el("button", { class: "icon-btn close-x", "aria-label": "Clear the meditation reminder", onclick: () => { MED.cleared = true; hideMed(); } }, ic("plus")));
   document.body.append(MED.el);
-  // Words follow the circle: 4 seconds in, 4 seconds out
-  let inhale = true; MED.tick = setInterval(() => { inhale = !inhale; words.textContent = inhale ? "Breathe in" : "Breathe out"; }, 4000);
+  // 4-7-8 breathing: in for 4 seconds, hold for 7, out for 8 (a 19 second cycle, matching the circle's animation).
+  // The words count down the seconds left in each phase.
+  const t0 = Date.now();
+  MED.tick = setInterval(() => {
+    const t = Math.floor((Date.now() - t0) / 1000) % 19;
+    words.textContent = t < 4 ? "Breathe in · " + (4 - t) : t < 11 ? "Hold · " + (11 - t) : "Breathe out · " + (19 - t);
+  }, 250);
 }
 /** Hides the Breathe card. */
 function hideMed(){ clearInterval(MED.tick); if (MED.el){ MED.el.remove(); MED.el = null; } }
@@ -1254,7 +1260,7 @@ function openMeditationSettings(){
   on.addEventListener("change", () => { lsSet("mfe-meditate", on.checked); toast(on.checked ? "Meditation reminder on." : "Meditation reminder off."); });
   quizBody(
     el("h2", { text: "Meditation reminder" }),
-    el("p", { text: "While the AI works on a quiz, summary, analysis, answer or ranking, a small Breathe card appears with a slow breathing circle. When the work is done, a bell sounds." }),
+    el("p", { text: "While the AI works on a quiz, summary, analysis, answer or ranking, a small Breathe card guides 4-7-8 breathing: breathe in for 4 seconds, hold for 7, and breathe out for 8, following the circle and the countdown. When the work is done, a bell sounds." }),
     el("p", { class: "hint", text: "Clear the card with ✕ if you’re not meditating, and the bell won’t sound. On iPhone, the ring/silent switch must be on ring to hear it, and the app needs to stay open." }),
     el("label", { style: "display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:600" }, on, el("span", { text: "Show the meditation reminder" })),
     el("div", { class: "actions" }, el("button", { class: "btn line", text: "Play the bell", onclick: () => playDong() })));
@@ -3757,6 +3763,37 @@ const QUIZ_LEVELS = [
 ];
 /** The quiz level last chosen (Mixed to start with). */
 function quizLevel(){ const k = lsGet("mfe-quiz-level", "mixed"); return QUIZ_LEVELS.find(l => l[0] === k) || QUIZ_LEVELS[1]; }
+/** True when a question's correct option stands out by length: clearly the longest, or clearly the shortest.
+    Being slightly longest or shortest is fine (and should happen by chance), so only big gaps count. */
+function lengthGives(q){
+  const L = q.options.map(o => o.trim().length), c = L[q.answer_index];
+  const others = L.filter((_, i) => i !== q.answer_index), mean = others.reduce((a, b) => a + b, 0) / 3;
+  return (c > Math.max(...others) && c > mean * 1.25) || (c < Math.min(...others) && c < mean * 0.75);
+}
+/** Asks the AI to rewrite the options of some questions so all four are similar in length and detail, keeping the same correct answer. Edits pool in place. */
+async function balanceOptions(pool, idxs, model){
+  const SCHEMA = { type: "OBJECT", properties: { fixes: { type: "ARRAY", items: { type: "OBJECT", properties: {
+    n: { type: "INTEGER" }, options: { type: "ARRAY", items: { type: "STRING" } } }, required: ["n", "options"] } } }, required: ["fixes"] };
+  const prompt = [
+    "These quiz questions have a problem: the correct option stands out by its length (much longer or much shorter than the wrong ones), so it can be guessed without knowing the answer.",
+    "Rewrite each question's four options so they are all about the same length (within a few words) and equally specific, careful and well-worded. Don't overcorrect: the correct option shouldn't end up consistently shorter either. Its length should give no clue.",
+    "You may trim or extend any option. Keep exactly the same meaning for the correct option, keep it correct, keep the wrong options wrong, and keep the options in the same order.",
+    "",
+    ...idxs.map((i, k) => "Question " + (k + 1) + ": " + pool[i].question + "\n" + pool[i].options.map((o, j) => (j === pool[i].answer_index ? "(correct) " : "(wrong) ") + o).join("\n"))
+  ].join("\n");
+  const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.3 } })
+  }, 120000);
+  const cand = body && body.candidates && body.candidates[0];
+  const text = cand ? ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("") : "";
+  const data = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  (data.fixes || []).forEach(f => {
+    const i = idxs[(f.n | 0) - 1];
+    if (i === undefined || !Array.isArray(f.options) || f.options.length !== 4 || !f.options.every(o => typeof o === "string" && o.trim())) return;
+    pool[i] = Object.assign({}, pool[i], { options: f.options.map(o => o.trim()) });
+  });
+}
 /** Asks the AI to write a quiz about a paper at a difficulty level and saves it. */
 async function makeQuiz(d, onStatus, level){
   const L = QUIZ_LEVELS.find(l => l[0] === level) || quizLevel();
@@ -3773,6 +3810,7 @@ async function makeQuiz(d, onStatus, level){
     "Prefer questions that need the reader to explain, compare, apply or evaluate, such as why the authors take a position, what follows from a finding, or which situation a concept would apply to.",
     "Difficulty: about " + L[2] + " easy, " + L[3] + " medium and " + L[4] + " hard. Easy questions check the core ideas, not small facts. Hard questions test reasoning about the paper." + (L[5] ? " " + L[5] : ""),
     "Each question must have exactly 4 options with only one correct answer. Make the wrong options plausible to someone who skimmed, but clearly wrong to someone who read carefully. Do not use 'all of the above' or 'none of the above'. Vary which position holds the correct answer.",
+    "The answer must never be guessable from its form. All four options must be about the same length (within a few words of each other), with the same grammatical shape and the same level of detail and qualification. Length must carry no clue either way: across the quiz the correct option should be the longest about a quarter of the time and the shortest about a quarter of the time, just like any other option. Wrong options should be just as specific and well-worded as the right one.",
     "Every question must be answerable from the paper alone.",
     "Write in clear, plain British English with short sentences.",
     "For each question give answer_index (0 to 3), a one or two sentence explanation of why the answer is right, and the page number where the answer can be found, taken from the [Page N] markers (use 0 if unsure).",
@@ -3797,7 +3835,16 @@ async function makeQuiz(d, onStatus, level){
   try { data = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error(cand.finishReason && cand.finishReason !== "STOP" ? "The AI stopped early (" + cand.finishReason + "). Try again." : "The AI’s answer couldn’t be read. Try again."); }
   // Safety net: drop any trivia questions that slip through (authors, affiliations, journal, year, counts)
   const TRIVIA = /\b(which (universit|institution\b)|authors?\W.{0,25}(work|are|were|based|come)\W.{0,15}(universit|institution)|affiliat|which (journal|publisher|country) (was|is|did|published)|published (in|by) which|funded|funding|what year was|in which year (was|did)|how many (papers|articles|studies|participants|respondents|interviews|documents|records|sources)|sample size|which (database|software|tool)s? (did|was|were))/i;
-  const qs = (data.questions || []).filter(q => !TRIVIA.test(q && q.question || "")).filter(q => q && q.question && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string" && o.trim()) && Number.isInteger(q.answer_index) && q.answer_index >= 0 && q.answer_index < 4)
+  let pool = (data.questions || []).filter(q => !TRIVIA.test(q && q.question || "")).filter(q => q && q.question && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string" && o.trim()) && Number.isInteger(q.answer_index) && q.answer_index >= 0 && q.answer_index < 4);
+  // Length check: where the right answer stands out as clearly longer or shorter, ask the AI to even up that question's options
+  const offenders = pool.map((q, i) => lengthGives(q) ? i : -1).filter(i => i >= 0);
+  if (offenders.length){
+    onStatus("Evening up the answer lengths so the right one doesn’t stand out…");
+    try { await balanceOptions(pool, offenders, model); } catch (e) {}
+    // Any that still give the answer away go to the back, so the 20 kept are the fairest
+    pool = pool.filter(q => !lengthGives(q)).concat(pool.filter(q => lengthGives(q)));
+  }
+  const qs = pool
     .slice(0, 20).map(q => ({ question: q.question.trim(), options: q.options.map(o => o.trim()), answer: q.answer_index, explanation: (q.explanation || "").trim(), page: q.page > 0 ? q.page : 0, difficulty: q.difficulty || "" }));
   if (qs.length < 10) throw new Error("The AI only produced " + qs.length + " usable questions. Try again.");
   const quiz = { questions: qs, made: Date.now(), model: model, fromAbstract: !full, best: null, last: null, level: L[0] };
