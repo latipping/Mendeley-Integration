@@ -1217,7 +1217,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 93;
+const APP_VERSION = 95;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1835,6 +1835,31 @@ async function lookupIdentifier(raw){
   }
   throw new Error("No record found for that " + (id.kind === "doi" ? "DOI" : "ISBN") + ".");
 }
+/** True when text is written entirely in capitals (and has enough letters to tell). */
+function isAllCaps(t){ const x = (t || "").replace(/[^A-Za-z]/g, ""); return x.length >= 4 && x === x.toUpperCase(); }
+// Short words kept lower case in a title, unless first or after a colon, dash or question mark
+const TC_SMALL = new Set("a an and as at but by for from in into nor of on onto or over per than the to up upon via vs versus with within without".split(" "));
+// Abbreviations kept in capitals (or their usual form) when converting from all capitals. Ambiguous words such as IT, IS, US and OR are left out.
+const TC_KEEP = new Map(["UK", "USA", "EU", "UN", "NHS", "NATO", "AI", "ICT", "KM", "ERP", "CEO", "CIO", "CTO", "SME", "SMES", "HRM", "HR", "R&D", "IOT", "COVID", "3D", "2D", "C2", "C4ISR", "ISR", "OODA", "MOD", "DOD", "PHD", "MBA", "TOGAF", "ISO", "BPM", "SOA", "ITIL", "GDPR", "IEEE", "ACM", "NASA", "II", "III", "IV", "VI", "VII", "VIII", "IX", "XI", "XII"].map(w => [w, { SMES: "SMEs", IOT: "IoT", MOD: "MoD", DOD: "DoD", PHD: "PhD" }[w] || w]));
+/** Converts a title written in all capitals to title case, keeping small words lower case and common abbreviations in capitals. */
+function titleCase(t){
+  let start = true;
+  return (t || "").toLowerCase().replace(/[^\s]+/g, word => {
+    const out = word.split("-").map((part, i) => {
+      const m = /^([^a-z0-9&]*)([a-z0-9&'’.]*)(.*)$/.exec(part); const core = m[2];
+      if (!core) return part;
+      const up = core.replace(/[.’']+$/, "").toUpperCase();
+      let w;
+      if (TC_KEEP.has(up)) w = TC_KEEP.get(up) + core.slice(up.length);
+      else if (/^\d/.test(core)) w = core; // 21st, 1990s
+      else if (!start && i === 0 && TC_SMALL.has(core)) w = core;
+      else w = core.charAt(0).toUpperCase() + core.slice(1);
+      return m[1] + w + m[3];
+    }).join("-");
+    start = /[:?!–—]$/.test(word) || word === "-" || word === "–" || word === "—";
+    return out;
+  }).replace(/([a-z])([a-z'’]*)([^A-Za-z]*)$/, (m, a, b, c) => TC_SMALL.has(a + b) ? a.toUpperCase() + b + c : m); // last word always capitalised
+}
 /** Screen for updating a paper's details from a DOI or ISBN, including finding one from the title or PDF. */
 function openLookup(docId){
   navEnter(openLookup, arguments, "Update details");
@@ -1939,9 +1964,28 @@ function openLookup(docId){
   };
   const sbtn = el("button", { class: pre ? "btn line" : "btn", text: "Find it from the title", onclick: search });
   if (!pre) btn.className = "btn line";
+  // Title (or journal) in all capitals: convert it to title case here, editable before applying, without needing a catalogue match
+  let capsBox = null;
+  if (isAllCaps(d.title) || isAllCaps(d.source)){
+    const tIn = isAllCaps(d.title) ? el("textarea", { rows: 3, "aria-label": "Title", style: "min-height:0" }) : null;
+    const sIn = isAllCaps(d.source) ? el("input", { type: "text", "aria-label": "Journal or source" }) : null;
+    if (tIn) tIn.value = titleCase(d.title); if (sIn) sIn.value = titleCase(d.source);
+    capsBox = el("div", { class: "section" }, el("h3", { text: "Fix capitals" }),
+      el("p", { class: "hint", text: "Check abbreviations before saving." }),
+      tIn ? el("label", { class: "field" }, el("span", { text: "Title" }), tIn) : null,
+      sIn ? el("label", { class: "field" }, el("span", { text: "Journal or source" }), sIn) : null,
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Save", onclick: () => {
+        const data = {};
+        if (tIn && tIn.value.trim() && tIn.value.trim() !== d.title) data.title = tIn.value.trim();
+        if (sIn && sIn.value.trim() && sIn.value.trim() !== d.source) data.source = sIn.value.trim();
+        if (!Object.keys(data).length){ toast("Nothing to change."); return; }
+        edit(d.id, data); navBack(); toast("Capitals fixed.");
+      } })));
+  }
   $("#sheetBody").replaceChildren(
     el("h2", { text: "Update from DOI or ISBN" }),
     el("p", { class: "hint", text: "Fetches the full details and shows them to you before anything changes in Mendeley." }),
+    capsBox,
     el("div", { class: "section" }, el("h3", { text: "Don’t know it?" }),
       el("p", { class: "hint", text: "The app can search for “" + ((d.title || "").length > 70 ? d.title.slice(0, 68) + "…" : (d.title || "")) + "” and show you the likely matches." }),
       el("div", { class: "actions" }, sbtn, d.file_attached ? pbtn : null, d.file_attached ? gbtn : null), cands),
@@ -1953,6 +1997,9 @@ function openLookup(docId){
 }
 /** Shows the differences between found details and the paper, with Apply to Mendeley. */
 function showLookupResult(d, f, box){
+  // Catalogues sometimes hold old titles in capitals as well, so convert those rather than copying the capitals back
+  if (isAllCaps(f.title)) f.title = titleCase(f.title);
+  if (isAllCaps(f.source)) f.source = titleCase(f.source);
   const rows = [];
   const add = (label, oldV, newV) => { if (newV === undefined || newV === null || newV === "") return; if (String(oldV || "") === String(newV)) return; rows.push([label, String(oldV || "–"), String(newV)]); };
   add("Title", d.title, f.title);
@@ -3153,7 +3200,7 @@ async function translateDetails(d, box){
   try {
     const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Translate this academic paper's title and abstract into clear British English, faithfully and in full. Keep technical terms precise, adding the original in brackets where there is no settled English equivalent. Give the source language's English name.\n\nTitle: " + (d.title || "") + "\n\nAbstract: " + (d.abstract || "") }] }],
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Translate this academic paper's title and abstract into clear British English, faithfully and in full. Keep technical terms precise, adding the original in brackets where there is no settled English equivalent. Give the source language's English name. Write the title in title case (major words capitalised, short words such as of, the, and, in lower case unless first or last), even if it is printed in capitals; keep abbreviations such as AI or NHS in capitals.\n\nTitle: " + (d.title || "") + "\n\nAbstract: " + (d.abstract || "") }] }],
         generationConfig: { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { title: { type: "STRING" }, abstract: { type: "STRING" }, lang: { type: "STRING" } }, required: ["title"] }, temperature: 0.2 } })
     }, 60000);
     const cand = body && body.candidates && body.candidates[0];
@@ -6888,12 +6935,14 @@ async function geminiReadsTitle(m){
   const text = pageText(m, 1, " ").replace(/\s+/g, " ").slice(0, 2500);
   const body = await gemFetch("/models/" + encodeURIComponent(aiModel()) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Here is the start of the first page of an academic paper, extracted from its PDF. Identify this paper's own title, its authors and its year of publication. Ignore journal names, running headers, other papers mentioned and references. If you are unsure of something, leave it empty rather than guessing.\n\n" + text }] }],
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Here is the start of the first page of an academic paper, extracted from its PDF. Identify this paper's own title, its authors and its year of publication. Ignore journal names, running headers, other papers mentioned and references. Write the title in title case (major words capitalised, short words such as of, the, and, in lower case unless first or last), even if it is printed in capitals; keep abbreviations such as AI or NHS in capitals. If you are unsure of something, leave it empty rather than guessing.\n\n" + text }] }],
       generationConfig: { responseMimeType: "application/json", responseSchema: { type: "OBJECT", properties: { title: { type: "STRING" }, authors: { type: "ARRAY", items: { type: "STRING" } }, year: { type: "INTEGER" } }, required: ["title"] }, temperature: 0 } })
   }, 60000);
   const cand = body && body.candidates && body.candidates[0];
   const t = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
-  return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  const g = JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  if (g && isAllCaps(g.title)) g.title = titleCase(g.title); // safety net if the AI still returns capitals
+  return g;
 }
 
 /* ================= LibKey (your library’s access to full text) ================= */
@@ -6947,6 +6996,7 @@ async function geminiReadsDetails(d, onStatus){
     "Rules:",
     "- Use only information printed in the text. Never fill anything in from memory. If a detail is not clearly present, leave it empty.",
     "- The title is this work's own title, not a journal name, running header, series title or a cited work.",
+    "- Write the title in title case (major words capitalised, short words such as of, the, and, in lower case unless first or last), even if it is printed in capitals; keep abbreviations such as AI or NHS in capitals. Do the same for source.",
     "- source is the journal name for an article, the book title for a chapter, or the conference name for proceedings. Leave it empty for a whole book, report or thesis.",
     "- For a chapter in an edited book, list the chapter's authors in authors and the book's editors in editors.",
     "- doi and isbn only if printed exactly in the text.",
@@ -6966,6 +7016,8 @@ async function geminiReadsDetails(d, onStatus){
   const out = { source_db: "AI, reading the PDF" };
   const keep = v => typeof v === "string" ? v.trim() : v;
   ["title", "source", "volume", "issue", "pages", "publisher", "city", "institution", "edition", "abstract"].forEach(k => { const v = keep(g[k]); if (v) out[k] = v; });
+  // Safety net: convert a title or source still in capitals
+  if (isAllCaps(out.title)) out.title = titleCase(out.title); if (isAllCaps(out.source)) out.source = titleCase(out.source);
   if (g.type && MENDELEY_TYPES.includes(g.type)) out.type = g.type;
   if (g.year && g.year > 1500 && g.year <= new Date().getFullYear() + 1) out.year = g.year;
   const people = a => (a || []).map(x => ({ first_name: keep(x.first_name) || "", last_name: keep(x.last_name) || "" })).filter(x => x.last_name);
