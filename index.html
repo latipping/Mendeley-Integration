@@ -1224,7 +1224,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 98;
+const APP_VERSION = 99;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -4298,10 +4298,18 @@ function pickMenu(ariaLabel, items, cur, onPick, icon){
         ico ? ic(ico) : el("span", { class: "pick-dot", "aria-hidden": "true" }), el("span", { text: label }))));
     menu.addEventListener("keydown", e => { if (e.key === "Escape"){ close(); btn.focus(); } });
     wrap.append(menu); btn.setAttribute("aria-expanded", "true");
+    keepMenuOnScreen(menu);
     document.addEventListener("pointerdown", outside, true);
     const f = menu.querySelector('[aria-checked="true"]'); if (f) f.focus();
   });
   wrap.append(btn); return wrap;
+}
+/** Menus open aligned to their button's right edge; if that pushes one off the left of the screen, align it to the left edge instead. */
+function keepMenuOnScreen(menu){
+  const r = menu.getBoundingClientRect();
+  if (r.left < 8){ menu.style.right = "auto"; menu.style.left = "0"; }
+  const r2 = menu.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+  if (r2.right > vw - 8) menu.style.maxWidth = Math.max(140, vw - 16 - Math.max(8, r2.left)) + "px";
 }
 /** Small button showing a paper's reading status; tapping opens a menu of the three statuses. */
 function readStatusButton(d){
