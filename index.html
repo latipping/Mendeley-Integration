@@ -1161,7 +1161,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 74;
+const APP_VERSION = 76;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -3652,8 +3652,19 @@ function quizSourceText(m){
 }
 /** Shuffles an array in place. */
 function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-/** Asks the AI to write a quiz about a paper and saves it. */
-async function makeQuiz(d, onStatus){
+/* Quiz difficulty levels: [key, label, easy, medium, hard, extra guidance]. Out of 24 questions written
+   (the app keeps the best 20). The chosen level is remembered for next time. */
+const QUIZ_LEVELS = [
+  ["gentle", "Gentle", 12, 9, 3, "Keep most questions to the paper's main ideas and conclusions."],
+  ["mixed", "Mixed", 7, 11, 6, ""],
+  ["challenging", "Challenging", 3, 9, 12, "Most questions should need careful reading: why the authors argue as they do, what their findings imply, and where their reasoning has limits."],
+  ["expert", "Expert", 0, 6, 18, "Write questions a demanding examiner would ask: connect ideas across different parts of the paper, weigh the strength of its evidence, spot unstated assumptions, and apply its concepts to new situations. Wrong options should be subtle and tempting."]
+];
+/** The quiz level last chosen (Mixed to start with). */
+function quizLevel(){ const k = lsGet("mfe-quiz-level", "mixed"); return QUIZ_LEVELS.find(l => l[0] === k) || QUIZ_LEVELS[1]; }
+/** Asks the AI to write a quiz about a paper at a difficulty level and saves it. */
+async function makeQuiz(d, onStatus, level){
+  const L = QUIZ_LEVELS.find(l => l[0] === level) || quizLevel();
   onStatus("Reading the paper…");
   const src = await exportSource(d, false, onStatus);
   const m = src && src.m;
@@ -3661,9 +3672,11 @@ async function makeQuiz(d, onStatus){
   if (!full && !d.abstract) throw new Error("There’s no text to make questions from. The paper needs a readable PDF or at least an abstract.");
   const prompt = [
     "You are helping a researcher check their understanding of an academic paper they are reading.",
-    "Write exactly 20 multiple-choice questions about the paper below.",
-    "Cover: the research question and why it matters; key concepts and definitions; the methods and data; the main findings, including important numbers; how the authors interpret them; limitations; and how the paper positions itself against the work it cites.",
-    "Mix the difficulty: about 6 easy, 9 medium and 5 hard. Hard questions should test reasoning about the paper, not trivia.",
+    "Write exactly 24 multiple-choice questions about the paper below.",
+    "Every question must test understanding of the paper's ideas: its research question and why it matters; its key concepts, distinctions and definitions; why it uses its method and what that method can and can't show; what it finds and why that matters; how the authors interpret and justify their claims; its assumptions and limitations; and how it agrees with, challenges or extends the work it cites.",
+    "Never ask about trivia or incidental detail. In particular, never ask about: the authors, their universities, affiliations, countries or funding; the journal, publisher or publication year; exact counts, sample sizes, dates or other figures (for example whether a review covered 1,000 or 3,000 papers), unless the figure itself is central to the argument and the question is about what it means; the names of databases, software or tools used; section headings or the order of the paper.",
+    "Prefer questions that need the reader to explain, compare, apply or evaluate, such as why the authors take a position, what follows from a finding, or which situation a concept would apply to.",
+    "Difficulty: about " + L[2] + " easy, " + L[3] + " medium and " + L[4] + " hard. Easy questions check the core ideas, not small facts. Hard questions test reasoning about the paper." + (L[5] ? " " + L[5] : ""),
     "Each question must have exactly 4 options with only one correct answer. Make the wrong options plausible to someone who skimmed, but clearly wrong to someone who read carefully. Do not use 'all of the above' or 'none of the above'. Vary which position holds the correct answer.",
     "Every question must be answerable from the paper alone.",
     "Write in clear, plain British English with short sentences.",
@@ -3687,10 +3700,12 @@ async function makeQuiz(d, onStatus){
   const text = ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
   let data;
   try { data = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error(cand.finishReason && cand.finishReason !== "STOP" ? "The AI stopped early (" + cand.finishReason + "). Try again." : "The AI’s answer couldn’t be read. Try again."); }
-  const qs = (data.questions || []).filter(q => q && q.question && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string" && o.trim()) && Number.isInteger(q.answer_index) && q.answer_index >= 0 && q.answer_index < 4)
+  // Safety net: drop any trivia questions that slip through (authors, affiliations, journal, year, counts)
+  const TRIVIA = /\b(which (universit|institution\b)|authors?\W.{0,25}(work|are|were|based|come)\W.{0,15}(universit|institution)|affiliat|which (journal|publisher|country) (was|is|did|published)|published (in|by) which|funded|funding|what year was|in which year (was|did)|how many (papers|articles|studies|participants|respondents|interviews|documents|records|sources)|sample size|which (database|software|tool)s? (did|was|were))/i;
+  const qs = (data.questions || []).filter(q => !TRIVIA.test(q && q.question || "")).filter(q => q && q.question && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string" && o.trim()) && Number.isInteger(q.answer_index) && q.answer_index >= 0 && q.answer_index < 4)
     .slice(0, 20).map(q => ({ question: q.question.trim(), options: q.options.map(o => o.trim()), answer: q.answer_index, explanation: (q.explanation || "").trim(), page: q.page > 0 ? q.page : 0, difficulty: q.difficulty || "" }));
   if (qs.length < 10) throw new Error("The AI only produced " + qs.length + " usable questions. Try again.");
-  const quiz = { questions: qs, made: Date.now(), model: model, fromAbstract: !full, best: null, last: null };
+  const quiz = { questions: qs, made: Date.now(), model: model, fromAbstract: !full, best: null, last: null, level: L[0] };
   await DB.set("quiz:" + d.id, quiz).catch(() => {});
   return quiz;
 }
@@ -3794,7 +3809,15 @@ function openGeminiSettings(after){
       }})));
   $("#sheet").classList.add("open");
 }
-/** Opens a paper's saved quiz, or makes one. */
+/** Difficulty chips for making a quiz; remembers the choice. */
+function quizLevelPicker(){
+  const cur = quizLevel()[0];
+  const row = el("div", { class: "filters", style: "flex-wrap:wrap", role: "radiogroup", "aria-label": "Difficulty" });
+  const draw = k => setKids(row, ...QUIZ_LEVELS.map(l => el("button", { class: "chip", role: "radio", "aria-checked": String(l[0] === k), "aria-pressed": String(l[0] === k), text: l[1], onclick: () => { lsSet("mfe-quiz-level", l[0]); draw(l[0]); } })));
+  draw(cur);
+  return el("div", { class: "section" }, el("h3", { text: "Difficulty" }), row);
+}
+/** Opens a paper's saved quiz, or offers to make one at a chosen difficulty. */
 async function openQuiz(docId){
   navEnter(openQuiz, arguments, "Quiz");
   const d = S.lib.get(docId); if (!d) return;
@@ -3806,14 +3829,18 @@ async function openQuiz(docId){
   if (saved && saved.questions && saved.questions.length){
     quizBody(
       el("h2", { text: "Quiz: " + (d.title || "this paper") }),
-      el("p", { text: "You have a saved quiz of " + saved.questions.length + " questions, made " + new Date(saved.made).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + "." + (saved.best !== null ? " Best score " + saved.best + " of " + saved.questions.length + "." : "") }),
+      el("p", { text: "You have a saved " + (saved.level ? (QUIZ_LEVELS.find(l => l[0] === saved.level) || [0, ""])[1].toLowerCase() + " " : "") + "quiz of " + saved.questions.length + " questions, made " + new Date(saved.made).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + "." + (saved.best !== null ? " Best score " + saved.best + " of " + saved.questions.length + "." : "") }),
       saved.fromAbstract ? el("p", { class: "hint", text: "It was made from the abstract only, as the PDF couldn’t be read." }) : null,
-      el("div", { class: "actions" },
-        el("button", { class: "btn", text: "Take it", onclick: () => runQuiz(d, saved, null) }),
-        el("button", { class: "btn line", text: "Make a new quiz", onclick: () => newQuiz(d) })));
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Take it", onclick: () => runQuiz(d, saved, null) })),
+      quizLevelPicker(),
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Make a new quiz", onclick: () => newQuiz(d) })));
     return;
   }
-  newQuiz(d);
+  quizBody(
+    el("h2", { text: "Quiz: " + (d.title || "this paper") }),
+    el("p", { text: "20 multiple-choice questions on the paper’s ideas." }),
+    quizLevelPicker(),
+    el("div", { class: "actions" }, el("button", { class: "btn", text: "Make the quiz", onclick: () => newQuiz(d) })));
 }
 /** Makes a fresh quiz, showing progress. */
 async function newQuiz(d){
@@ -3822,7 +3849,8 @@ async function newQuiz(d){
     el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   const tk = screenToken();
   try {
-    const quiz = await runJob("quiz:" + d.id, say => makeQuiz(d, say), t => status.textContent = t);
+    const lvl = quizLevel()[0];
+    const quiz = await runJob("quiz:" + d.id, say => makeQuiz(d, say, lvl), t => status.textContent = t);
     if (!onScreen(tk) || sheetMode !== "quiz") return;
     runQuiz(d, quiz, null);
   } catch (e) {
