@@ -177,12 +177,64 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .seg-btn{flex:1;border:0;background:transparent;border-radius:10px;padding:9px 4px;font-weight:600;font-size:.92rem;color:var(--muted)}
 .seg-btn[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:800;box-shadow:0 1px 3px rgba(0,0,0,.14);outline:1px solid var(--line)}
 .primary-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:14px;border-radius:14px;font-size:1.05rem;margin-top:8px}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 4px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
 .tile{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 2px 10px;font-size:.78rem;font-weight:600;color:var(--ink);min-width:0}
 .tile svg.i{color:var(--accent)}
 .tile[aria-pressed="true"]{background:var(--accent-soft)}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:0 14px}
 .list:empty{display:none}
+/* Anything marked hidden stays hidden, even inside flex rows */
+[hidden]{display:none !important}
+.info-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin:8px 0}
+.info-thumb{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:6px;text-align:left;font-size:.8rem;font-weight:600;color:var(--ink)}
+.info-thumb img{width:100%;aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:9px;background:var(--bg)}
+.iv{position:fixed;inset:0;z-index:60;background:var(--surface);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+.iv-bar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line);min-height:54px}
+.iv-title{font-weight:700;font-size:.95rem;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.iv-scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:auto;background:var(--bg)}
+.iv-foot{padding:10px 14px calc(env(safe-area-inset-bottom,0px) + 10px);border-top:1px solid var(--line);text-align:center}
+/* Text boxes placed in a row of buttons (rename boxes and the like) */
+.actions input[type=text]{flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:16px;background:var(--surface);color:var(--ink)}
+.med{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:35;display:flex;align-items:center;gap:14px;padding:10px 6px 10px 14px;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 30px rgba(0,0,0,.18);max-width:520px;margin:0 auto}
+body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
+.med-circle{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent-soft);border:2px solid var(--accent);animation:medBreathe 19s infinite}
+/* 4-7-8 breathing: grow over 4s, hold 7s, shrink over 8s */
+@keyframes medBreathe{0%{transform:scale(.55);animation-timing-function:ease-in-out}21.05%{transform:scale(1);animation-timing-function:linear}57.89%{transform:scale(1);animation-timing-function:ease-in-out}100%{transform:scale(.55)}}
+@media (prefers-reduced-motion: reduce){.med-circle{animation:none}}
+.med-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.med-words{font-weight:800;font-size:1rem}
+.med-text small{color:var(--muted);font-size:.78rem}
+.rs-wrap{position:relative;display:inline-flex}
+.rs-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 10px 5px 7px;font-size:.8rem;font-weight:700;white-space:nowrap}
+.rs-btn svg.i{width:16px;height:16px}
+.rs-btn.rs-toread{border-color:var(--accent);color:var(--accent)}
+.rs-btn.rs-read{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.rs-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:5;min-width:150px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:4px}
+.rs-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:10px 12px;border-radius:10px;font-size:.95rem;color:var(--ink);text-align:left}
+.rs-item svg.i{width:18px;height:18px;color:var(--accent)}
+.rs-item[aria-checked="true"]{background:var(--accent-soft);font-weight:800}
+/* Graph toolbar: search box and colour menu share one height, with even spacing above the graph */
+.kg-tools{display:flex;gap:8px;align-items:stretch;margin:12px 0 14px}
+.kg-tools .search{height:46px;box-sizing:border-box;padding-top:0;padding-bottom:0}
+.kg-tools .pick-wrap{display:flex;flex:none;max-width:48%}
+.kg-tools .pick-btn{height:46px;box-sizing:border-box;border-radius:12px;padding:0 12px 0 10px}
+.kg-find:empty{display:none}
+.kg-find{margin:-6px 0 12px}
+.pick-btn{padding:9px 12px 9px 10px;font-size:.88rem;border-radius:12px;max-width:100%}
+.pick-btn .pick-text{overflow:hidden;text-overflow:ellipsis}
+.pick-btn svg.i{color:var(--accent)}
+.pick-btn svg.pick-chev{width:14px;height:14px;transform:rotate(90deg);color:var(--muted);margin-left:2px}
+.pick-wrap .rs-menu{min-width:200px}
+.pick-dot{width:18px;height:18px;flex:none}
+.rs-mark{font-size:.72rem;font-weight:700;border-radius:999px;padding:1px 7px;border:1px solid var(--accent);color:var(--accent)}
+.rs-mark.rs-read{background:var(--accent);color:var(--accent-ink)}
+.star-btn{font-size:1.35rem;color:var(--ink)}
+.star-btn[aria-pressed="true"]{color:var(--warn,#B7791F)}
+.update-bar{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:50;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 16px;border-radius:14px;background:var(--ink);color:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.25);font-weight:600;font-size:.92rem}
+.rank-row{display:flex;align-items:center;gap:10px;margin:0 0 6px}
+.rank-num{font-weight:800;font-size:1.05rem;min-width:2.2em;color:var(--accent)}
+.rank-bar{flex:1;height:8px;border-radius:99px;background:var(--line);overflow:hidden;border:1px solid var(--line)}
+.rank-bar span{display:block;height:100%;background:var(--accent);border-radius:99px}
 
 /* ---- AI screens: quizzes, analyses ---- */
 .quiz-q{font-family:var(--sans);font-size:1.2rem;line-height:1.45;font-weight:600}
@@ -212,7 +264,7 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .impl-body{margin:6px 0;line-height:1.55}
 .impl-ev{margin:6px 0 0;padding-left:1.2rem;font-size:.92rem}
 .impl-ev li{margin-bottom:4px}
-.kg-box{position:relative;width:100%;height:min(62vh,640px);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;touch-action:none}
+.kg-box{position:relative;width:100%;height:min(52vh,520px);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden;touch-action:none}
 .kg{display:block;font-family:var(--sans)}
 .kg-link{stroke:var(--muted);stroke-opacity:.45;stroke-width:1}
 .kg-link.sim{stroke:var(--accent);stroke-opacity:.5}
@@ -232,11 +284,26 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .kg-label{font-size:10px;fill:var(--ink);text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .kg-node.topic .kg-label{font-size:11px;font-weight:600}
 .kg-count{font-size:11px;font-weight:700;fill:var(--ink);text-anchor:middle;pointer-events:none}
-.kg .kg-label.minor{display:none}
-.kg.zoomed .kg-label.minor{display:block}
 .kg-info{margin-top:10px}
 .kg-head{font-family:var(--serif);font-weight:600;font-size:1.02rem;margin:0 0 4px}
 .kg-legend{font-size:.8rem}
+/* Focus mode: everything not connected to the tapped node fades */
+.kg.focus .kg-node:not(.nb){opacity:.14}
+.kg.focus .kg-link:not(.nb){opacity:.05}
+.kg.focus .kg-link.nb{stroke-opacity:.95;stroke-width:2}
+/* Missing key papers */
+.kg-node.ghost path{fill:var(--surface);stroke:var(--muted);stroke-width:1.6;stroke-dasharray:3 2}
+.kg-node.ghost .kg-label{font-style:italic;fill:var(--muted)}
+.kg-link.ghost{stroke:var(--muted);stroke-dasharray:2 3;stroke-opacity:.6}
+/* Colour schemes for papers: reading status and relevance */
+.kg-node.paper.st-read path{fill:var(--ink)}
+.kg-node.paper.st-toread path{fill:var(--accent)}
+.kg-node.paper.st-unread path{fill:var(--surface);stroke:var(--accent);stroke-width:2}
+.kg-node.paper.lv3 path{fill:var(--accent)}
+.kg-node.paper.lv2 path{fill:var(--accent);fill-opacity:.55}
+.kg-node.paper.lv1 path{fill:var(--accent);fill-opacity:.22;stroke:var(--accent);stroke-width:1.2}
+.kg-node.paper.lv0 path{fill:var(--surface);stroke:var(--accent);stroke-width:1.5}
+.kg-node.paper.lvx path{fill:var(--surface);stroke:var(--muted);stroke-width:1.3;stroke-dasharray:2 2}
 .sum-points li{margin-bottom:8px;line-height:1.5;font-size:1rem}
 .ask-p{font-size:1.02rem;line-height:1.6;margin:0 0 1em}
 .cite{border:0;background:var(--accent-soft);color:var(--ink);border-radius:6px;padding:1px 6px;font-size:.88em;font-weight:600;cursor:pointer}
@@ -808,7 +875,6 @@ async function openPdf(id, win){
     if (!tokenValid()) throw new ApiError("auth", "Signed out");
     const url = API + "/files/" + f.id + "?access_token=" + encodeURIComponent(S.tok.token);
     if (win) win.location.href = url; else location.href = url;
-    const d = S.lib.get(id); if (d && !d.read) edit(id, { read: true });
   } catch (e) {
     if (win) win.close();
     toast(e.code === "auth" ? "Sign in again to open PDFs." : e.message, 5000); render();
@@ -894,7 +960,7 @@ function buildLibraryShell(app){
   const v = S.view;
   const search = el("input", { class: "search", id: "search", type: "search", placeholder: "Search titles, authors, abstracts, tags", "aria-label": "Search library", autocomplete: "off" });
   let st; search.addEventListener("input", () => { clearTimeout(st); st = setTimeout(() => { v.q = search.value; v.shown = 150; drawList(); }, 120); });
-  const chips = [["all", "All"], ["unread", "Unread"], ["starred", "Starred"], ["pdf", "With PDF"], ["recent", "Added this month"]].map(([k, t]) =>
+  const chips = [["all", "All"], ["unread", "Unread"], ["toread", "To read"], ["read", "Read"], ["starred", "Starred"], ["pdf", "With PDF"], ["recent", "Added this month"]].map(([k, t]) =>
     el("button", { class: "chip", "data-f": k, "aria-pressed": String(v.f === k), text: t, onclick: e => {
       v.f = k; v.shown = 150; saveView(); document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c === e.currentTarget))); drawList();
     }}));
@@ -967,7 +1033,7 @@ function visible(){
   const inFolder = v.folder ? new Set(S.members[v.folder] || []) : null;
   const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString();
   const arr = Array.from(S.lib.values()).filter(d => {
-    if (v.f === "unread" && d.read) return false;
+    if ((v.f === "unread" || v.f === "toread" || v.f === "read") && readStatus(d.id) !== v.f) return false;
     if (v.f === "starred" && !d.starred) return false;
     if (v.f === "pdf" && !d.file_attached) return false;
     if (v.f === "recent" && !(d.created > monthAgo)) return false;
@@ -996,9 +1062,10 @@ function drawList(){
   list.replaceChildren(...shown.map(d => {
     const marks = el("div", { class: "marks" },
       d.starred ? el("span", { class: "star", text: "★" }) : null,
+      (st => st === "unread" ? null : el("span", { class: "rs-mark rs-" + st, text: st === "read" ? "Read" : "To read" }))(readStatus(d.id)),
       d.file_attached ? el("span", { class: "pdf", text: "PDF" }) : null,
       pend.has(d.id) ? el("span", { class: "pending", text: "Syncing change" }) : null);
-    return el("li", { class: "row" + (d.read ? "" : " unread"), tabindex: "0", role: "button", "aria-label": d.title || "Untitled",
+    return el("li", { class: "row", tabindex: "0", role: "button", "aria-label": d.title || "Untitled",
       onclick: () => openSheet(d.id), onkeydown: e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); openSheet(d.id); } } },
       d.year ? el("div", { class: "year", text: String(d.year) }) : el("div", { class: "year nd", text: "n.d." }),
       el("div", {},
@@ -1053,7 +1120,9 @@ const ICONS = {
   login: '<path d="M9 4H5v16h4M14 8l4 4-4 4M18 12H8"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
-  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>'
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3" fill="currentColor"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  lotus: '<path d="M12 20c-4 0-8-2-9-6 3 0 6 1 9 4 3-3 6-4 9-4-1 4-5 6-9 6zM12 18c-2-2-3-5-3-8 0-2 1-4 3-6 2 2 3 4 3 6 0 3-1 6-3 8z"/>'
 };
 /** Returns an inline SVG icon from ICONS, drawn in the current text colour. */
 function ic(name, cls){
@@ -1126,6 +1195,7 @@ function openMenu(){
     menuRow("key", "OpenAlex key", "For citations and author pages", go(() => openOpenAlexSettings())),
     menuRow("send", "Sending helper", n ? n + " change" + (n === 1 ? "" : "s") + " waiting to reach Mendeley" : "How changes reach Mendeley", go(openPending)),
     menuRow("archive", "Backup and restore", "Keys, analyses, quizzes and index", go(openBackup)),
+    menuRow("lotus", "Meditation reminder", medOn() ? "On: breathe while the AI works" : "Off", go(openMeditationSettings)),
     el("h4", { text: "Account" }),
     tokenValid() ? menuRow("logout", "Sign out", "Of Mendeley on this device", go(() => { if (S.outbox.length && !confirmSignOut()) return; signOut(); }), "danger")
       : menuRow("login", "Sign in", "With Mendeley", go(signIn)),
@@ -1142,12 +1212,144 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 62;
+const APP_VERSION = 89;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
+/* ----- Meditation while the AI works -----
+   When an AI request takes more than a couple of seconds, a small "Breathe" card appears above the
+   tab bar with a circle guiding 4-7-8 breathing (in 4 seconds, hold 7, out 8). Clearing it (✕) means you're not meditating this time.
+   If it's still showing when the work finishes, a temple bell sounds, made with the Web Audio API
+   (no sound file needed). The audio is unlocked at the tap that starts the request, as iPhone requires.
+   Can be switched off in the menu (Meditation reminder). */
+const MED = { count: 0, started: 0, cleared: false, timer: null, ctx: null, el: null, tick: null };
+/** True when the meditation reminder is switched on (the default). */
+function medOn(){ return lsGet("mfe-meditate", true) !== false; }
+/** The audio context for the bell, created or resumed (call during a tap so iPhone allows sound). */
+function bellCtx(){
+  try { if (!MED.ctx) MED.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (MED.ctx.state === "suspended") MED.ctx.resume(); } catch (e) { MED.ctx = null; }
+  return MED.ctx;
+}
+/** Plays a temple-bell "dong": a struck bowl's inharmonic partials, each slightly detuned so it shimmers, fading over about 8 seconds. */
+function playDong(){
+  const c = bellCtx(); if (!c) return;
+  const t0 = c.currentTime + 0.05, out = c.createGain(), comp = c.createDynamicsCompressor();
+  out.gain.value = 0.55; out.connect(comp); comp.connect(c.destination);
+  const f0 = 164.8; // E3, a low, calm pitch
+  // [ratio to the fundamental, loudness, seconds to fade]
+  [[1, 1, 8], [2.01, 0.42, 6], [2.76, 0.55, 5], [4.1, 0.2, 3.5], [5.4, 0.22, 3], [8.93, 0.1, 1.8], [13.3, 0.05, 1]].forEach(([r, a, dec]) => {
+    [0, 1].forEach(k => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.value = f0 * r * (k ? 1.0035 : 1);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(a * 0.32, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dec);
+      o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + dec + 0.1);
+    });
+  });
+  // The strike: a very short burst of filtered noise, like a soft mallet
+  const len = Math.floor(c.sampleRate * 0.06), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const n = c.createBufferSource(), bp = c.createBiquadFilter(), ng = c.createGain();
+  n.buffer = buf; bp.type = "bandpass"; bp.frequency.value = f0 * 4; bp.Q.value = 1.2; ng.gain.value = 0.22;
+  n.connect(bp); bp.connect(ng); ng.connect(out); n.start(t0);
+}
+/** Gentle vibration with the bell: two soft pulses.
+    Android devices with a vibration motor use the Vibration API. iPhone Safari has no vibration API; on iOS 18 and
+    later, toggling a hidden "switch" checkbox gives a small haptic tap, which is used as a best effort there. */
+function medBuzz(){
+  try { if (navigator.vibrate && navigator.vibrate([350, 180, 350])) return; } catch (e) {}
+  try {
+    const id = "medHaptic", lab = document.createElement("label"), cb = document.createElement("input");
+    cb.type = "checkbox"; cb.setAttribute("switch", ""); cb.id = id;
+    lab.htmlFor = id; lab.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; cb.style.cssText = lab.style.cssText;
+    document.body.append(cb, lab);
+    lab.click(); setTimeout(() => lab.click(), 400);
+    setTimeout(() => { cb.remove(); lab.remove(); }, 900);
+  } catch (e) {}
+}
+/** Shows the Breathe card. */
+function showMed(){
+  if (MED.el || MED.cleared || !MED.count) return;
+  const words = el("span", { class: "med-words", text: "Breathe in · 4" });
+  MED.el = el("div", { class: "med", role: "status", "aria-live": "polite" },
+    el("span", { class: "med-circle", "aria-hidden": "true" }),
+    el("span", { class: "med-text" }, words, el("small", { text: "A bell will sound when the AI has finished." })),
+    el("button", { class: "icon-btn close-x", "aria-label": "Clear the meditation reminder", onclick: () => { MED.cleared = true; hideMed(); } }, ic("plus")));
+  document.body.append(MED.el);
+  // 4-7-8 breathing: in for 4 seconds, hold for 7, out for 8 (a 19 second cycle, matching the circle's animation).
+  // The words count down the seconds left in each phase.
+  const t0 = Date.now();
+  MED.tick = setInterval(() => {
+    const t = Math.floor((Date.now() - t0) / 1000) % 19;
+    words.textContent = t < 4 ? "Breathe in · " + (4 - t) : t < 11 ? "Hold · " + (11 - t) : "Breathe out · " + (19 - t);
+  }, 250);
+}
+/** Hides the Breathe card. */
+function hideMed(){ clearInterval(MED.tick); if (MED.el){ MED.el.remove(); MED.el = null; } }
+/** Call when an AI request starts (during the tap). Returns a function to call when it ends. */
+function aiWaitStart(){
+  if (!medOn()) return () => {};
+  bellCtx();
+  MED.count++;
+  if (MED.count === 1){ MED.cleared = false; MED.started = Date.now(); clearTimeout(MED.timer); MED.timer = setTimeout(showMed, 2500); }
+  let ended = false;
+  return () => {
+    if (ended) return; ended = true;
+    MED.count = Math.max(0, MED.count - 1);
+    if (MED.count) return;
+    clearTimeout(MED.timer);
+    const meditating = !!MED.el && !MED.cleared;
+    hideMed();
+    if (meditating && Date.now() - MED.started > 6000){ playDong(); if (lsGet("mfe-meditate-buzz", true) !== false) medBuzz(); }
+  };
+}
+// Unlock the bell's audio at the first tap anywhere, so it can play later even if a request starts after a pause
+document.addEventListener("pointerdown", function unlockBell(){ if (medOn()) bellCtx(); document.removeEventListener("pointerdown", unlockBell, true); }, true);
+/** Settings screen for the meditation reminder, with a sound test. */
+function openMeditationSettings(){
+  navEnter(openMeditationSettings, arguments, "Meditation", true);
+  sheetId = null; sheetMode = "med";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const on = el("input", { type: "checkbox" }); on.checked = medOn();
+  on.addEventListener("change", () => { lsSet("mfe-meditate", on.checked); toast(on.checked ? "Meditation reminder on." : "Meditation reminder off."); });
+  quizBody(
+    el("h2", { text: "Meditation reminder" }),
+    el("p", { text: "While the AI works on a quiz, summary, analysis, answer or ranking, a small Breathe card guides 4-7-8 breathing: breathe in for 4 seconds, hold for 7, and breathe out for 8, following the circle and the countdown. When the work is done, a bell sounds." }),
+    el("p", { class: "hint", text: "Clear the card with ✕ if you’re not meditating, and the bell won’t sound. On iPhone, the ring/silent switch must be on ring to hear it, and the app needs to stay open." }),
+    el("label", { style: "display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:600" }, on, el("span", { text: "Show the meditation reminder" })),
+    (() => { const bz = el("input", { type: "checkbox" }); bz.checked = lsGet("mfe-meditate-buzz", true) !== false;
+      bz.addEventListener("change", () => lsSet("mfe-meditate-buzz", bz.checked));
+      return el("label", { style: "display:flex;gap:10px;align-items:center;padding:8px 0;font-weight:600" }, bz, el("span", { text: "Vibrate with the bell" })); })(),
+    el("p", { class: "hint", text: "Vibration works on Android phones. iPhone doesn’t let web apps vibrate properly, so on iOS 18 or later you’ll feel a light tap instead, and none on older versions. The Boox has no vibration motor." }),
+    el("div", { class: "actions" }, el("button", { class: "btn line", text: "Play the bell", onclick: () => { playDong(); if (lsGet("mfe-meditate-buzz", true) !== false) medBuzz(); } })));
+}
+/* ----- Long AI jobs (quizzes, summaries, analyses, answers) -----
+   SCREEN_N counts screen changes. A job remembers the count when it starts and only draws its
+   result if nothing has changed since, so a slow earlier request can't replace a newer screen.
+   runJob() also stops the same job (for example, a quiz for one paper) running twice at once:
+   asking again while one is in progress just waits for that one and shows its progress. */
+let SCREEN_N = 0;
+const JOBS = new Map();
+/** Marks the start of a new piece of work on the current screen and returns its token. */
+function screenToken(){ return ++SCREEN_N; }
+/** True while the screen that started a job with this token is still showing. */
+function onScreen(tk){ return tk === SCREEN_N; }
+/** Runs fn(say) once per key at a time; later callers share the same promise and progress messages. */
+function runJob(key, fn, onStatus){
+  let j = JOBS.get(key);
+  if (!j){
+    j = { last: "", subs: new Set() };
+    const say = t => { j.last = t; j.subs.forEach(f => { try { f(t); } catch (e) {} }); };
+    const done = aiWaitStart();
+    j.p = Promise.resolve().then(() => fn(say)).finally(() => { JOBS.delete(key); done(); });
+    JOBS.set(key, j);
+  }
+  if (onStatus){ j.subs.add(onStatus); if (j.last) onStatus(j.last); }
+  return j.p;
+}
 /** Records a screen in the Back history. Call at the start of every screen function with its own arguments; transient screens (settings) aren't returned to. */
 function navEnter(fn, args, label, transient){
+  SCREEN_N++;
   const wasOpen = $("#sheet").classList.contains("open");
   if (NAV.replaying){ NAV.replaying = false; }
   else if (!wasOpen){ NAV.stack = []; }
@@ -1276,7 +1478,7 @@ function openRandom(){
   randomPick = true;
   openSheet(d.id);
   const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
-  const scope = [S.view.f !== "all" ? ({ unread: "unread", starred: "starred", pdf: "with a PDF", recent: "added this month" }[S.view.f] || "") : "", f ? "in “" + f.name + "”" : "", S.view.tag ? "tagged “" + S.view.tag + "”" : "", S.view.q ? "matching your search" : ""].filter(Boolean).join(", ");
+  const scope = [S.view.f !== "all" ? ({ unread: "unread", toread: "marked to read", read: "read", starred: "starred", pdf: "with a PDF", recent: "added this month" }[S.view.f] || "") : "", f ? "in “" + f.name + "”" : "", S.view.tag ? "tagged “" + S.view.tag + "”" : "", S.view.q ? "matching your search" : ""].filter(Boolean).join(", ");
   toast("Random pick from " + list.length + " paper" + (list.length === 1 ? "" : "s") + (scope ? " " + scope : "") + ".");
 }
 
@@ -1327,9 +1529,10 @@ function fillSheet(){
       el("div", { class: "tiles" },
         tile("listen", "Listen", () => openListenSheet(d.id)),
         tile("cite", "Citations", () => openCitations(d.id)),
-        tile("link", "Connections", () => openGraph("around", d.id)),
-        tile(d.read ? "dot" : "check", d.read ? "Mark unread" : "Mark read", () => edit(d.id, { read: !d.read }))),
+        tile("link", "Connections", () => openGraph("around", d.id))),
       libkeyBanner(d),
+      podLinks(d.id).length ? el("div", { class: "section" }, el("h3", { text: "Podcasts" }), podLinksList(d, false)) : null,
+      (() => { const slot = el("div", {}); infoGallery(d, false, () => {}).then(g => { if (g) setKids(slot, el("div", { class: "section" }, el("h3", { text: "Infographics" }), g)); }); return slot; })(),
       d.abstract ? el("div", { class: "section" }, el("h3", { text: "Abstract" }), el("p", { class: "abstract", text: d.abstract })) : foundAbstractSection(d),
       !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? (() => { const box = el("div", {}); return el("div", {}, el("div", { class: "actions" }, el("button", { class: "btn line small", text: "Translate title and abstract", onclick: () => translateDetails(d, box) })), box); })() : null,
       doi ? el("div", { class: "section" }, el("h3", { text: "DOI" }), el("a", { class: "doi", href: "https://doi.org/" + encodeURI(doi), target: "_blank", rel: "noopener noreferrer", text: doi })) : null,
@@ -1341,6 +1544,8 @@ function fillSheet(){
         card("research", "My research", P ? "How it bears on " + P.name + "’s questions" : "Judge it against your research questions", () => openImplications(d.id)),
         card("summary", "Summarise", "Plain-English summary and key points", () => openSummary(d.id)),
         card("quiz", "Quiz me", "Questions to check your understanding", () => openQuiz(d.id)),
+        card("listen", "Podcast", "A prompt for NotebookLM or a chat AI to make a lecture", () => openPodcast(d.id)),
+        card("graph", "Infographic", "A memorable picture of the key concepts", () => openInfographic(d.id)),
         !looksEnglish((d.title || "") + " " + (d.abstract || "")) ? card("globe", "Translate", "Title and abstract into English", () => { PTAB.tab = "overview"; fillSheet(); }) : null),
       el("p", { class: "hint", text: d.file_attached ? "The AI reads the full PDF." : "There’s no PDF, so the AI works from the abstract. Attach the PDF for fuller answers." })
     ] : [
@@ -1373,11 +1578,12 @@ function fillSheet(){
     el("div", { role: "tabpanel", "aria-label": tabs.find(t => t[0] === PTAB.tab)[1] }, ...content.filter(Boolean))
   ].filter(Boolean));
 }
-/** Top bar buttons on a paper's page: random paper and star. */
+/** Top bar buttons on a paper's page: reading status, random paper and star. */
 function refreshSheetBar(d){
   $("#sheetRight").replaceChildren(
+    readStatusButton(d),
     iconBtn("dice", "Random paper", openRandom),
-    el("button", { class: "btn quiet", "aria-pressed": String(!!d.starred), text: d.starred ? "★ Starred" : "☆ Star", onclick: () => edit(d.id, { starred: !d.starred }) }));
+    el("button", { class: "icon-btn star-btn", "aria-pressed": String(!!d.starred), "aria-label": d.starred ? "Starred. Remove star" : "Star", title: "Star", text: d.starred ? "★" : "☆", onclick: () => edit(d.id, { starred: !d.starred }) }));
 }
 /** Tags editor for a paper. */
 function tagSection(d){
@@ -2025,7 +2231,6 @@ async function openReader(docId){
   R.model = model;
   if (R.file && !model.ocr){ const part = await DB.get("ocrp:" + R.file.id).catch(() => null); if (part && Object.keys(part.pages || {}).length){ R.model = modelFromOcr(part.pages); R.partialOcr = { done: Object.keys(part.pages).length, total: part.total || Object.keys(part.pages).length }; } }
   renderText();
-  if (!d.read) edit(docId, { read: true });
   loadAnns(docId);
 }
 /** Downloads, caches and extracts a paper's text model. gen guards against a newer request finishing first. */
@@ -3610,8 +3815,50 @@ function quizSourceText(m){
 }
 /** Shuffles an array in place. */
 function shuffle(a){ for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-/** Asks the AI to write a quiz about a paper and saves it. */
-async function makeQuiz(d, onStatus){
+/* Quiz difficulty levels: [key, label, easy, medium, hard, extra guidance]. Out of 24 questions written
+   (the app keeps the best 20). The chosen level is remembered for next time. */
+const QUIZ_LEVELS = [
+  ["gentle", "Gentle", 12, 9, 3, "Keep most questions to the paper's main ideas and conclusions."],
+  ["mixed", "Mixed", 7, 11, 6, ""],
+  ["challenging", "Challenging", 3, 9, 12, "Most questions should need careful reading: why the authors argue as they do, what their findings imply, and where their reasoning has limits."],
+  ["expert", "Expert", 0, 6, 18, "Write questions a demanding examiner would ask: connect ideas across different parts of the paper, weigh the strength of its evidence, spot unstated assumptions, and apply its concepts to new situations. Wrong options should be subtle and tempting."]
+];
+/** The quiz level last chosen (Mixed to start with). */
+function quizLevel(){ const k = lsGet("mfe-quiz-level", "mixed"); return QUIZ_LEVELS.find(l => l[0] === k) || QUIZ_LEVELS[1]; }
+/** True when a question's correct option stands out by length: clearly the longest, or clearly the shortest.
+    Being slightly longest or shortest is fine (and should happen by chance), so only big gaps count. */
+function lengthGives(q){
+  const L = q.options.map(o => o.trim().length), c = L[q.answer_index];
+  const others = L.filter((_, i) => i !== q.answer_index), mean = others.reduce((a, b) => a + b, 0) / 3;
+  return (c > Math.max(...others) && c > mean * 1.25) || (c < Math.min(...others) && c < mean * 0.75);
+}
+/** Asks the AI to rewrite the options of some questions so all four are similar in length and detail, keeping the same correct answer. Edits pool in place. */
+async function balanceOptions(pool, idxs, model){
+  const SCHEMA = { type: "OBJECT", properties: { fixes: { type: "ARRAY", items: { type: "OBJECT", properties: {
+    n: { type: "INTEGER" }, options: { type: "ARRAY", items: { type: "STRING" } } }, required: ["n", "options"] } } }, required: ["fixes"] };
+  const prompt = [
+    "These quiz questions have a problem: the correct option stands out by its length (much longer or much shorter than the wrong ones), so it can be guessed without knowing the answer.",
+    "Rewrite each question's four options so they are all about the same length (within a few words) and equally specific, careful and well-worded. Don't overcorrect: the correct option shouldn't end up consistently shorter either. Its length should give no clue.",
+    "You may trim or extend any option. Keep exactly the same meaning for the correct option, keep it correct, keep the wrong options wrong, and keep the options in the same order.",
+    "",
+    ...idxs.map((i, k) => "Question " + (k + 1) + ": " + pool[i].question + "\n" + pool[i].options.map((o, j) => (j === pool[i].answer_index ? "(correct) " : "(wrong) ") + o).join("\n"))
+  ].join("\n");
+  const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.3 } })
+  }, 120000);
+  const cand = body && body.candidates && body.candidates[0];
+  const text = cand ? ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("") : "";
+  const data = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  (data.fixes || []).forEach(f => {
+    const i = idxs[(f.n | 0) - 1];
+    if (i === undefined || !Array.isArray(f.options) || f.options.length !== 4 || !f.options.every(o => typeof o === "string" && o.trim())) return;
+    pool[i] = Object.assign({}, pool[i], { options: f.options.map(o => o.trim()) });
+  });
+}
+/** Asks the AI to write a quiz about a paper at a difficulty level and saves it. */
+async function makeQuiz(d, onStatus, level){
+  const L = QUIZ_LEVELS.find(l => l[0] === level) || quizLevel();
   onStatus("Reading the paper…");
   const src = await exportSource(d, false, onStatus);
   const m = src && src.m;
@@ -3619,10 +3866,13 @@ async function makeQuiz(d, onStatus){
   if (!full && !d.abstract) throw new Error("There’s no text to make questions from. The paper needs a readable PDF or at least an abstract.");
   const prompt = [
     "You are helping a researcher check their understanding of an academic paper they are reading.",
-    "Write exactly 20 multiple-choice questions about the paper below.",
-    "Cover: the research question and why it matters; key concepts and definitions; the methods and data; the main findings, including important numbers; how the authors interpret them; limitations; and how the paper positions itself against the work it cites.",
-    "Mix the difficulty: about 6 easy, 9 medium and 5 hard. Hard questions should test reasoning about the paper, not trivia.",
+    "Write exactly 24 multiple-choice questions about the paper below.",
+    "Every question must test understanding of the paper's ideas: its research question and why it matters; its key concepts, distinctions and definitions; why it uses its method and what that method can and can't show; what it finds and why that matters; how the authors interpret and justify their claims; its assumptions and limitations; and how it agrees with, challenges or extends the work it cites.",
+    "Never ask about trivia or incidental detail. In particular, never ask about: the authors, their universities, affiliations, countries or funding; the journal, publisher or publication year; exact counts, sample sizes, dates or other figures (for example whether a review covered 1,000 or 3,000 papers), unless the figure itself is central to the argument and the question is about what it means; the names of databases, software or tools used; section headings or the order of the paper.",
+    "Prefer questions that need the reader to explain, compare, apply or evaluate, such as why the authors take a position, what follows from a finding, or which situation a concept would apply to.",
+    "Difficulty: about " + L[2] + " easy, " + L[3] + " medium and " + L[4] + " hard. Easy questions check the core ideas, not small facts. Hard questions test reasoning about the paper." + (L[5] ? " " + L[5] : ""),
     "Each question must have exactly 4 options with only one correct answer. Make the wrong options plausible to someone who skimmed, but clearly wrong to someone who read carefully. Do not use 'all of the above' or 'none of the above'. Vary which position holds the correct answer.",
+    "The answer must never be guessable from its form. All four options must be about the same length (within a few words of each other), with the same grammatical shape and the same level of detail and qualification. Length must carry no clue either way: across the quiz the correct option should be the longest about a quarter of the time and the shortest about a quarter of the time, just like any other option. Wrong options should be just as specific and well-worded as the right one.",
     "Every question must be answerable from the paper alone.",
     "Write in clear, plain British English with short sentences.",
     "For each question give answer_index (0 to 3), a one or two sentence explanation of why the answer is right, and the page number where the answer can be found, taken from the [Page N] markers (use 0 if unsure).",
@@ -3645,10 +3895,21 @@ async function makeQuiz(d, onStatus){
   const text = ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("");
   let data;
   try { data = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error(cand.finishReason && cand.finishReason !== "STOP" ? "The AI stopped early (" + cand.finishReason + "). Try again." : "The AI’s answer couldn’t be read. Try again."); }
-  const qs = (data.questions || []).filter(q => q && q.question && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string" && o.trim()) && Number.isInteger(q.answer_index) && q.answer_index >= 0 && q.answer_index < 4)
+  // Safety net: drop any trivia questions that slip through (authors, affiliations, journal, year, counts)
+  const TRIVIA = /\b(which (universit|institution\b)|authors?\W.{0,25}(work|are|were|based|come)\W.{0,15}(universit|institution)|affiliat|which (journal|publisher|country) (was|is|did|published)|published (in|by) which|funded|funding|what year was|in which year (was|did)|how many (papers|articles|studies|participants|respondents|interviews|documents|records|sources)|sample size|which (database|software|tool)s? (did|was|were))/i;
+  let pool = (data.questions || []).filter(q => !TRIVIA.test(q && q.question || "")).filter(q => q && q.question && Array.isArray(q.options) && q.options.length === 4 && q.options.every(o => typeof o === "string" && o.trim()) && Number.isInteger(q.answer_index) && q.answer_index >= 0 && q.answer_index < 4);
+  // Length check: where the right answer stands out as clearly longer or shorter, ask the AI to even up that question's options
+  const offenders = pool.map((q, i) => lengthGives(q) ? i : -1).filter(i => i >= 0);
+  if (offenders.length){
+    onStatus("Evening up the answer lengths so the right one doesn’t stand out…");
+    try { await balanceOptions(pool, offenders, model); } catch (e) {}
+    // Any that still give the answer away go to the back, so the 20 kept are the fairest
+    pool = pool.filter(q => !lengthGives(q)).concat(pool.filter(q => lengthGives(q)));
+  }
+  const qs = pool
     .slice(0, 20).map(q => ({ question: q.question.trim(), options: q.options.map(o => o.trim()), answer: q.answer_index, explanation: (q.explanation || "").trim(), page: q.page > 0 ? q.page : 0, difficulty: q.difficulty || "" }));
   if (qs.length < 10) throw new Error("The AI only produced " + qs.length + " usable questions. Try again.");
-  const quiz = { questions: qs, made: Date.now(), model: model, fromAbstract: !full, best: null, last: null };
+  const quiz = { questions: qs, made: Date.now(), model: model, fromAbstract: !full, best: null, last: null, level: L[0] };
   await DB.set("quiz:" + d.id, quiz).catch(() => {});
   return quiz;
 }
@@ -3752,7 +4013,15 @@ function openGeminiSettings(after){
       }})));
   $("#sheet").classList.add("open");
 }
-/** Opens a paper's saved quiz, or makes one. */
+/** Difficulty chips for making a quiz; remembers the choice. */
+function quizLevelPicker(){
+  const cur = quizLevel()[0];
+  const row = el("div", { class: "filters", style: "flex-wrap:wrap", role: "radiogroup", "aria-label": "Difficulty" });
+  const draw = k => setKids(row, ...QUIZ_LEVELS.map(l => el("button", { class: "chip", role: "radio", "aria-checked": String(l[0] === k), "aria-pressed": String(l[0] === k), text: l[1], onclick: () => { lsSet("mfe-quiz-level", l[0]); draw(l[0]); } })));
+  draw(cur);
+  return el("div", { class: "section" }, el("h3", { text: "Difficulty" }), row);
+}
+/** Opens a paper's saved quiz, or offers to make one at a chosen difficulty. */
 async function openQuiz(docId){
   navEnter(openQuiz, arguments, "Quiz");
   const d = S.lib.get(docId); if (!d) return;
@@ -3764,26 +4033,32 @@ async function openQuiz(docId){
   if (saved && saved.questions && saved.questions.length){
     quizBody(
       el("h2", { text: "Quiz: " + (d.title || "this paper") }),
-      el("p", { text: "You have a saved quiz of " + saved.questions.length + " questions, made " + new Date(saved.made).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + "." + (saved.best !== null ? " Best score " + saved.best + " of " + saved.questions.length + "." : "") }),
+      el("p", { text: "You have a saved " + (saved.level ? (QUIZ_LEVELS.find(l => l[0] === saved.level) || [0, ""])[1].toLowerCase() + " " : "") + "quiz of " + saved.questions.length + " questions, made " + new Date(saved.made).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + "." + (saved.best !== null ? " Best score " + saved.best + " of " + saved.questions.length + "." : "") }),
       saved.fromAbstract ? el("p", { class: "hint", text: "It was made from the abstract only, as the PDF couldn’t be read." }) : null,
-      el("div", { class: "actions" },
-        el("button", { class: "btn", text: "Take it", onclick: () => runQuiz(d, saved, null) }),
-        el("button", { class: "btn line", text: "Make a new quiz", onclick: () => newQuiz(d) })));
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Take it", onclick: () => runQuiz(d, saved, null) })),
+      quizLevelPicker(),
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Make a new quiz", onclick: () => newQuiz(d) })));
     return;
   }
-  newQuiz(d);
+  quizBody(
+    el("h2", { text: "Quiz: " + (d.title || "this paper") }),
+    el("p", { text: "20 multiple-choice questions on the paper’s ideas." }),
+    quizLevelPicker(),
+    el("div", { class: "actions" }, el("button", { class: "btn", text: "Make the quiz", onclick: () => newQuiz(d) })));
 }
 /** Makes a fresh quiz, showing progress. */
 async function newQuiz(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Making your quiz" }), el("p", { text: d.title || "" }), status,
     el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
+  const tk = screenToken();
   try {
-    const quiz = await makeQuiz(d, t => status.textContent = t);
-    if (sheetMode !== "quiz") return;
+    const lvl = quizLevel()[0];
+    const quiz = await runJob("quiz:" + d.id, say => makeQuiz(d, say, lvl), t => status.textContent = t);
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     runQuiz(d, quiz, null);
   } catch (e) {
-    if (sheetMode !== "quiz") return;
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     quizBody(el("h2", { text: "Couldn’t make the quiz" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" },
         el("button", { class: "btn", text: "Try again", onclick: () => newQuiz(d) }),
@@ -3863,7 +4138,7 @@ const RQ_DOC_TAG = "papers-app-settings";
 // Readable first line of the settings note.
 const RQ_NOTE_HEAD = "Papers app settings. Please don't edit or delete this note.";
 // Research project chosen on the Research screens (null means the main project).
-let RQ_ACTIVE = null, RQ_SYNCING = false, RQ_PUSH_TIMER = null;
+let RQ_ACTIVE = null, RQ_SYNCING = false, RQ_PUSH_TIMER = null, RQ_AGAIN = false;
 /** Random id for projects and versions. */
 function rqUid(){ return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
 /** Fingerprint of a version's research context, questions and AI guidance. Matches the fingerprint older analyses stored. */
@@ -3873,10 +4148,12 @@ function rqHashOf(context, questions, guidance){
   return String(h >>> 0);
 }
 /** All research projects stored on this device. */
-function rqStore(){ const s = lsGet(RQ_KEY, null); return s && Array.isArray(s.projects) ? s : { projects: [] }; }
+function rqStore(){ const s = lsGet(RQ_KEY, null); const o = s && Array.isArray(s.projects) ? s : { projects: [] }; if (!o.status || typeof o.status !== "object") o.status = {}; if (!o.pods || typeof o.pods !== "object") o.pods = {}; if (!o.infos || typeof o.infos !== "object") o.infos = {}; return o; }
 /** Compact signature of the store, to tell whether two copies differ. */
 function rqSig(s){
-  return JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
+  const st = s.status || {};
+  const links = pd => JSON.stringify(Object.keys(pd || {}).sort().map(k => k + JSON.stringify(Object.keys(pd[k]).sort().map(u => u + pd[k][u][1] + (pd[k][u][2] ? "x" : "")))));
+  return JSON.stringify(Object.keys(st).sort().map(k => k + st[k][0] + st[k][1])) + links(s.pods) + links(s.infos) + JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
     (p.versions || []).slice().sort((a, b) => a.uid < b.uid ? -1 : 1).map(v => v.uid)]));
 }
 /** Saves the store and schedules syncing it to Mendeley. */
@@ -3912,7 +4189,16 @@ function rqMerge(a, b){
   const projects = Array.from(map.values());
   const mains = projects.filter(p => p.main && !p.archived).sort((x, y) => (y.metaAt || 0) - (x.metaAt || 0));
   projects.forEach(p => { p.main = mains.length ? p === mains[0] : false; });
-  return { projects: projects };
+  // Reading statuses: for each paper the most recent change wins
+  const status = {};
+  [a, b].forEach(s => Object.entries((s && s.status) || {}).forEach(([id, v]) => { if (Array.isArray(v) && (!status[id] || v[1] > status[id][1])) status[id] = v.slice(0, 2); }));
+  // Podcast and infographic links: kind[paperId][url] = [label, time, removed]; for each link the most recent change wins (removals included)
+  const mergeLinks = kind => { const out = {};
+    [a, b].forEach(s => Object.entries((s && s[kind]) || {}).forEach(([id, links]) => Object.entries(links || {}).forEach(([u, v]) => {
+      if (!Array.isArray(v)) return; out[id] = out[id] || {};
+      if (!out[id][u] || v[1] > out[id][u][1]) out[id][u] = v.slice(0, 3);
+    }))); return out; };
+  return { projects: projects, status: status, pods: mergeLinks("pods"), infos: mergeLinks("infos") };
 }
 /** A question by id from version v, or the latest version that has it. */
 function rqQuestion(p, id, v){
@@ -3922,6 +4208,59 @@ function rqQuestion(p, id, v){
   return null;
 }
 
+/* ----- Reading status: Unread, To read or Read -----
+   The app's own reading status, separate from Mendeley's "read" flag (which Mendeley sets just by opening
+   a paper). Every paper starts as Unread. Statuses sync between devices in the hidden Mendeley entry
+   (as status[paperId] = [code, time], code u, t or r) and Mendeley's flag is kept in step: Read ticks it. */
+const READ_STATES = [["unread", "Unread", "dot"], ["toread", "To read", "bookmark"], ["read", "Read", "check"]];
+/** A paper's reading status: unread, toread or read. */
+function readStatus(id){ const v = rqStore().status[id]; return !v ? "unread" : v[0] === "r" ? "read" : v[0] === "t" ? "toread" : "unread"; }
+/** Sets a paper's reading status, queues it to sync, and keeps Mendeley's read flag in step. */
+function setReadStatus(id, st){
+  const s = rqStore(); s.status[id] = [st === "read" ? "r" : st === "toread" ? "t" : "u", Date.now()];
+  rqSave(s);
+  const d = S.lib.get(id);
+  if (d && !!d.read !== (st === "read")) edit(id, { read: st === "read" }); else { render(); if (sheetMode === "doc" && sheetId === id) fillSheet(); }
+}
+/** App-styled drop-down: a pill showing the current choice that opens a small menu (same look as the reading status menu).
+    items: [value, label, icon?]. Returns the element. */
+function pickMenu(ariaLabel, items, cur, onPick, icon){
+  const wrap = el("span", { class: "rs-wrap pick-wrap" });
+  const curItem = items.find(x => x[0] === cur) || items[0];
+  const btn = el("button", { class: "rs-btn pick-btn", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": ariaLabel + ": " + curItem[1] + ". Change" },
+    icon ? ic(icon) : null, el("span", { class: "pick-text", text: curItem[1] }), ic("chev", "pick-chev"));
+  const close = () => { const m = wrap.querySelector(".rs-menu"); if (m) m.remove(); btn.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", outside, true); };
+  const outside = e => { if (!wrap.contains(e.target)) close(); };
+  btn.addEventListener("click", () => {
+    if (wrap.querySelector(".rs-menu")){ close(); return; }
+    const menu = el("div", { class: "rs-menu", role: "menu", "aria-label": ariaLabel }, ...items.map(([v, label, ico]) =>
+      el("button", { role: "menuitemradio", "aria-checked": String(v === cur), class: "rs-item", onclick: () => { close(); if (v !== cur){ cur = v; btn.querySelector(".pick-text").textContent = label; btn.setAttribute("aria-label", ariaLabel + ": " + label + ". Change"); onPick(v); } } },
+        ico ? ic(ico) : el("span", { class: "pick-dot", "aria-hidden": "true" }), el("span", { text: label }))));
+    menu.addEventListener("keydown", e => { if (e.key === "Escape"){ close(); btn.focus(); } });
+    wrap.append(menu); btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    const f = menu.querySelector('[aria-checked="true"]'); if (f) f.focus();
+  });
+  wrap.append(btn); return wrap;
+}
+/** Small button showing a paper's reading status; tapping opens a menu of the three statuses. */
+function readStatusButton(d){
+  const cur = readStatus(d.id), info = READ_STATES.find(x => x[0] === cur);
+  const wrap = el("span", { class: "rs-wrap" });
+  const btn = el("button", { class: "rs-btn rs-" + cur, "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Reading status: " + info[1] + ". Change" }, ic(info[2]), el("span", { text: info[1] }));
+  const close = () => { const m = wrap.querySelector(".rs-menu"); if (m) m.remove(); btn.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", outside, true); };
+  const outside = e => { if (!wrap.contains(e.target)) close(); };
+  btn.addEventListener("click", () => {
+    if (wrap.querySelector(".rs-menu")){ close(); return; }
+    const menu = el("div", { class: "rs-menu", role: "menu" }, ...READ_STATES.map(([k, label, icon]) =>
+      el("button", { role: "menuitemradio", "aria-checked": String(k === cur), class: "rs-item", onclick: () => { close(); if (k !== cur) setReadStatus(d.id, k); } }, ic(icon), el("span", { text: label }))));
+    menu.addEventListener("keydown", e => { if (e.key === "Escape"){ close(); btn.focus(); } });
+    wrap.append(menu); btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    const first = menu.querySelector('[aria-checked="true"]'); if (first) first.focus();
+  });
+  wrap.append(btn); return wrap;
+}
 /* ----- Saved analyses: one per paper per project, keyed impl:<doc>@<project>. Older ones (impl:<doc>) are matched by fingerprint. ----- */
 /** Storage key for a paper's analysis in a project. */
 function implKey(docId, projId){ return "impl:" + docId + "@" + projId; }
@@ -3985,20 +4324,22 @@ function rqHideSettingsDocs(){
 }
 /** Encodes the store as note text for the settings entry (base64, so Mendeley can't alter it). */
 function rqEncode(s){
-  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects }))));
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects, status: s.status || {}, pods: s.pods || {}, infos: s.infos || {} }))));
   return RQ_NOTE_HEAD + " [[PAPERS:" + b64 + "]]";
 }
 /** Reads the store back from note text, or null. */
 function rqDecode(text){
   const m = /\[\[PAPERS:([A-Za-z0-9+\/=\s]+)\]\]/.exec(String(text || "")); if (!m) return null;
-  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects } : null; } catch (e) { return null; }
+  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects, status: j.status || {}, pods: j.pods || {}, infos: j.infos || {} } : null; } catch (e) { return null; }
 }
 /** Two-way sync of research projects with the hidden Mendeley entry: merges what's there, then writes back if this device has more. Creates the entry if needed. */
 async function rqSyncRemote(){
-  if (RQ_SYNCING || !tokenValid() || !navigator.onLine) return;
+  // A change made while a sync is already running is picked up by running again straight after it
+  if (RQ_SYNCING){ RQ_AGAIN = true; return; }
+  if (!tokenValid() || !navigator.onLine) return;
   RQ_SYNCING = true;
+  let pushedSig = null;
   try {
-    const local = rqStore();
     let docId = lsGet("mfe-rq-doc", null), note = null, remote = null;
     if (docId){
       try {
@@ -4008,9 +4349,12 @@ async function rqSyncRemote(){
         if (!note) await api("GET", "/documents/" + docId, { accept: MT.doc });
       } catch (e) { if (e.status === 404) { docId = null; note = null; remote = null; } else throw e; }
     }
+    // Merge with the device's copy as it is now (not as it was when the sync started), so a change made
+    // during the network calls, such as a new reading status, is never overwritten
+    const local = rqStore();
     const merged = remote ? rqMerge(local, remote) : local;
-    if (rqSig(merged) !== rqSig(local)){ lsSet(RQ_KEY, merged); rqAdoptLegacy(); }
-    if (merged.projects.length && (!remote || rqSig(merged) !== rqSig(remote))){
+    if (rqSig(merged) !== rqSig(local)){ lsSet(RQ_KEY, merged); rqAdoptLegacy(); if (!$("#sheet").classList.contains("open")) render(); else if (sheetMode === "doc") fillSheet(); }
+    if ((merged.projects.length || Object.keys(merged.status || {}).length || Object.keys(merged.pods || {}).length || Object.keys(merged.infos || {}).length) && (!remote || rqSig(merged) !== rqSig(remote))){
       if (!docId){
         const d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify({ type: "generic", title: RQ_DOC_TITLE, tags: [RQ_DOC_TAG],
           abstract: "The Papers app keeps your research projects and question versions in this entry's note, so they sync between your devices. It's hidden inside Papers. Please don't delete it." }) });
@@ -4020,11 +4364,17 @@ async function rqSyncRemote(){
       if (note) await api("PATCH", "/annotations/" + note.id, { type: MT.ann, accept: MT.ann, body: JSON.stringify({ text: text }) });
       else await api("POST", "/annotations", { type: MT.ann, accept: MT.ann, body: JSON.stringify({ type: "note", document_id: docId, text: text }) });
     }
+    pushedSig = rqSig(merged);
     if (docId) lsSet("mfe-rq-doc", docId);
-    localStorage.removeItem("mfe-rq-dirty"); localStorage.removeItem("mfe-rq-err");
+    // Only mark as synced if nothing changed on this device while the sync was running
+    if (rqSig(rqStore()) === pushedSig) localStorage.removeItem("mfe-rq-dirty");
+    localStorage.removeItem("mfe-rq-err");
     lsSet("mfe-rq-synced", Date.now());
   } catch (e) { lsSet("mfe-rq-err", e.message || String(e)); }
-  finally { RQ_SYNCING = false; }
+  finally {
+    RQ_SYNCING = false;
+    if (RQ_AGAIN || (pushedSig && rqSig(rqStore()) !== pushedSig)){ RQ_AGAIN = false; setTimeout(rqSyncRemote, 300); }
+  }
 }
 /** One line saying when research projects last synced, or why not. */
 function rqSyncLine(){
@@ -4352,7 +4702,30 @@ function parseFollow(f){
   const author = (cite.split(/[\s,(]/)[0] || "").trim();
   return { cite: cite, title: title, year: year, author: author };
 }
-/** A tappable "Worth following up" item that finds the paper in the library or OpenAlex. */
+/** Converts a Crossref record into the OpenAlex shape used by authorWorkItem(). */
+function crossrefAsWork(c){
+  return { id: null, doi: c.DOI ? "https://doi.org/" + c.DOI : null, display_name: (c.title || [])[0] || "Untitled",
+    publication_year: ((c.issued && c.issued["date-parts"]) || [[null]])[0][0],
+    authorships: (c.author || []).map(a => ({ author: { display_name: [a.given, a.family].filter(Boolean).join(" ") || a.name || "" } })),
+    cited_by_count: c["is-referenced-by-count"] || 0, type: c.type === "journal-article" ? "article" : (c.type || ""),
+    primary_location: { source: { display_name: (c["container-title"] || [])[0] || "" } } };
+}
+/** Share of the words in a (possibly shortened) title that appear in a candidate title, from 0 to 1.
+    Catches the AI giving only the main title, such as "Ontology-based systems engineering" for "...: A state-of-the-art review". */
+function titleCover(short, full){
+  const A = norm(short).split(" ").filter(w => w.length > 2), B = new Set(norm(full).split(" ").filter(w => w.length > 2));
+  return A.length ? A.filter(w => B.has(w)).length / A.length : 0;
+}
+/** How closely a found work matches a "Worth following up" reference: mostly title, plus first author and year. */
+function followScore(q, w){
+  let sc = Math.max(titleSim(w.display_name || "", q.title), 0.9 * titleCover(q.title, w.display_name || ""));
+  const first = norm(q.author || "");
+  if (first && (w.authorships || []).some(a => norm((a.author && a.author.display_name) || "").split(" ").includes(first))) sc += 0.15;
+  if (q.year && w.publication_year && Math.abs(w.publication_year - q.year) <= 1) sc += 0.1;
+  return sc;
+}
+/** A tappable "Worth following up" item. Looks the reference up in the library, OpenAlex and Crossref,
+    then shows the exact paper if one matches well, or says it couldn't be found and lists the closest. */
 function followItem(f){
   const box = el("div", {});
   const btn = el("button", { class: "src-title", style: "text-align:left;font-size:inherit", "aria-expanded": "false" }, f);
@@ -4360,24 +4733,47 @@ function followItem(f){
     if (box.childNodes.length){ box.replaceChildren(); btn.setAttribute("aria-expanded", "false"); return; }
     btn.setAttribute("aria-expanded", "true");
     const q = parseFollow(f), idx = libIndex();
-    const mine = Array.from(S.lib.values()).filter(x => x.title && titleSim(x.title, q.title) >= 0.85);
-    const scholar = el("a", { class: "btn line small", href: "https://scholar.google.com/scholar?q=" + encodeURIComponent(q.cite), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Google Scholar" });
-    const status = el("p", { class: "hint", "aria-live": "polite", text: "Looking it up in OpenAlex…" });
-    setKids(box, ...mine.map(x => el("div", { class: "impl-rq" },
-      el("p", { class: "kg-head", style: "font-size:.98rem", text: x.title }),
-      el("div", { class: "impl-head" }, el("span", { class: "impl-tag lvl-high", text: "In your library" }), el("span", { class: "hint", text: shortCite(x) })),
-      el("div", { class: "tags" }, el("button", { class: "btn small", text: "Open", onclick: () => openSheet(x.id) })))), status);
-    try {
-      const params = { search: (q.title + " " + (q.title === q.cite ? "" : q.author)).trim().slice(0, 300), "per-page": "4", select: OA_FIELDS };
-      if (q.year) params.filter = "publication_year:" + (q.year - 1) + "-" + (q.year + 1);
+    const scholar = el("a", { class: "btn line small", href: "https://scholar.google.com/scholar?q=" + encodeURIComponent(q.cite), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Search Google Scholar" });
+    const status = el("p", { class: "hint", "aria-live": "polite", text: "Looking for this paper…" });
+    setKids(box, status);
+    // 1. Already in the library? Needs a close title, and the same first author when one is given
+    const libHit = Array.from(S.lib.values()).map(x => ({ x: x, sc: titleSim(x.title || "", q.title) + ((x.authors || []).some(a => norm(a.last_name || "") === norm(q.author || "")) ? 0.15 : 0) }))
+      .filter(o => o.sc >= 0.9).sort((a, b) => b.sc - a.sc)[0];
+    if (libHit){
+      setKids(box, el("div", { class: "impl-rq" },
+        el("p", { class: "kg-head", style: "font-size:.98rem", text: libHit.x.title }),
+        el("div", { class: "impl-head" }, el("span", { class: "impl-tag lvl-high", text: "In your library" }), el("span", { class: "hint", text: shortCite(libHit.x) })),
+        el("div", { class: "tags" }, el("button", { class: "btn small", text: "Open", onclick: () => openSheet(libHit.x.id) }))));
+      return;
+    }
+    // 2. Search OpenAlex (by title) and Crossref (by the whole reference) together, then rank by match
+    const oaP = (async () => {
+      const params = { search: q.title.slice(0, 300), "per-page": "5", select: OA_FIELDS };
+      if (q.year) params.filter = "publication_year:" + (q.year - 2) + "-" + (q.year + 2);
       let res = await oaGet("/works", params);
       if (!(res && res.results && res.results.length) && params.filter){ delete params.filter; res = await oaGet("/works", params); }
-      const list = ((res && res.results) || []).filter(w => !mine.length || !inLibrary(w, idx));
-      status.replaceWith(...(list.length ? list.map(w => authorWorkItem(w, idx)) : [el("p", { class: "hint", text: mine.length ? "" : "OpenAlex didn’t find it. Try Google Scholar." })]),
-        el("div", { class: "tags" }, scholar));
-    } catch (e) {
-      status.textContent = e.message;
-      status.after(el("div", { class: "tags" }, e.needKey ? el("button", { class: "btn small", text: "Add OpenAlex key", onclick: () => openOpenAlexSettings() }) : null, scholar));
+      return (res && res.results) || [];
+    })();
+    const crP = fetch("https://api.crossref.org/works?rows=5&select=DOI,title,author,issued,container-title,is-referenced-by-count,type&query.bibliographic=" + encodeURIComponent(q.cite.slice(0, 300)))
+      .then(r => r.ok ? r.json() : null).then(j => ((j && j.message && j.message.items) || []).map(crossrefAsWork)).catch(() => []);
+    const [oa, cr] = await Promise.all([oaP.catch(e => { if (e.needKey) status.dataset.needKey = "1"; return []; }), crP]);
+    const seen = new Set(), all = [];
+    oa.concat(cr).forEach(w => { const k = w.doi ? cleanDoi(w.doi) : norm(w.display_name || ""); if (!k || seen.has(k)) return; seen.add(k); all.push(w); });
+    all.forEach(w => { w._sc = followScore(q, w); });
+    all.sort((a, b) => b._sc - a._sc);
+    // A confident match: near-identical title, or the whole given title inside a longer one plus the right author or year
+    const top = all[0];
+    const best = top && (titleSim(top.display_name || "", q.title) >= 0.8 || (titleCover(q.title, top.display_name || "") >= 0.99 && top._sc >= 1.0)) ? top : null;
+    const needKey = status.dataset.needKey === "1" && !cr.length;
+    if (best){
+      setKids(box, el("p", { class: "hint", style: "margin:6px 0 2px", text: "This paper:" }), authorWorkItem(best, idx), el("div", { class: "tags" }, scholar));
+    } else {
+      const near = all.filter(w => w._sc >= 0.35).slice(0, 3);
+      setKids(box,
+        el("p", { class: "hint", style: "margin:6px 0", text: needKey ? "Add your OpenAlex key to search for this paper." :
+          "Couldn’t find a paper with exactly that title. The AI may have given the title or year slightly wrong, or it may be a book chapter or report." + (near.length ? " Closest matches:" : "") }),
+        ...near.map(w => authorWorkItem(w, idx)),
+        el("div", { class: "tags" }, needKey ? el("button", { class: "btn small", text: "Add OpenAlex key", onclick: () => openOpenAlexSettings() }) : null, scholar));
     }
   });
   return el("li", {}, btn, box);
@@ -4450,16 +4846,17 @@ async function openImplications(docId, projId){
 }
 /** Makes a new analysis, showing progress. */
 async function newImplications(d, projId){
+  const tk = screenToken();
   const p = rqProject(projId) || rqActive();
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Analysing the paper" }), el("p", { text: d.title || "" }), el("p", { class: "hint", text: "For " + p.name + "." }), status,
     el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
   try {
-    const r = await makeImplications(d, t => status.textContent = t, p.id);
-    if (sheetMode !== "quiz") return;
+    const r = await runJob("impl:" + d.id + "@" + p.id, say => makeImplications(d, say, p.id), t => status.textContent = t);
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     showImplications(d, r, p);
   } catch (e) {
-    if (sheetMode !== "quiz") return;
+    if (!onScreen(tk) || sheetMode !== "quiz") return;
     quizBody(el("h2", { text: "Couldn’t analyse the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" },
         el("button", { class: "btn", text: "Try again", onclick: () => newImplications(d, p.id) }),
@@ -4588,7 +4985,7 @@ async function updateIndex(onStatus){
     onStatus("Checking which papers need indexing…");
     const todo = [];
     const inAnyFolder = new Set(); Object.values(S.members || {}).forEach(ids => ids.forEach(id => inAnyFolder.add(id)));
-    for (const d of S.lib.values()){ const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h, pri: (d.starred ? 4 : 0) + (annsBy.has(d.id) ? 3 : 0) + (inAnyFolder.has(d.id) ? 2 : 0) + (d.read ? 1 : 0), mod: d.last_modified || "" }); }
+    for (const d of S.lib.values()){ const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h, pri: (d.starred ? 4 : 0) + (annsBy.has(d.id) ? 3 : 0) + (inAnyFolder.has(d.id) ? 2 : 0) + (readStatus(d.id) !== "unread" ? 1 : 0), mod: d.last_modified || "" }); }
     todo.sort((a, b) => b.pri - a.pri || b.mod.localeCompare(a.mod));
     for (let i = 0; i < todo.length; i += 100){
       if (IDX.stop) break;
@@ -4683,20 +5080,28 @@ async function askLibrary(question, prev, onStatus){
   onStatus("Searching your library…");
   const query = prev ? prev.question + "\n" + question : question;
   const ranked = await retrieve(query);
-  const read = ranked.slice(0, 8), more = ranked.slice(8, 20);
-  const refs = [];
-  for (let i = 0; i < read.length; i++){
-    const d = S.lib.get(read[i].id);
-    onStatus("Gathering papers to read: " + (i + 1) + " of " + read.length + "…");
+  // Fill up to 8 "read in full" (P) places with papers that have a PDF or an abstract. Papers with
+  // nothing but a title can't support an answer, so they go to the "also" (A) list instead.
+  const refs = [], titleOnly = [];
+  let failedPdfs = 0;
+  for (const x of ranked){
+    if (refs.length >= 8) break;
+    const d = S.lib.get(x.id); if (!d) continue;
+    onStatus("Gathering papers to read: " + (refs.length + 1) + " of 8…");
     const src = d.file_attached ? await exportSource(d, false, () => {}).catch(() => null) : null;
+    if (d.file_attached && !(src && src.m)) failedPdfs++;
     const text = src && src.m ? quizSourceText(src.m).slice(0, 60000) : "";
-    refs.push({ ref: "P" + (i + 1), id: d.id, text: text });
+    if (!text && !(d.abstract || "").trim()){ titleOnly.push(x.id); continue; }
+    refs.push({ ref: "P" + (refs.length + 1), id: d.id, text: text });
   }
-  more.forEach((x, i) => refs.push({ ref: "A" + (i + 1), id: x.id, text: null }));
+  const used = new Set(refs.map(r => r.id).concat(titleOnly));
+  const more = titleOnly.concat(ranked.map(x => x.id).filter(id => !used.has(id))).slice(0, 12);
+  more.forEach((id, i) => refs.push({ ref: "A" + (i + 1), id: id, text: null }));
+  const readCount = refs.filter(r => r.text !== null).length;
   const paperBlock = r => {
     const d = S.lib.get(r.id);
     const head = "[" + r.ref + "] " + (d.title || "Untitled") + " | " + (fullAuthors(d.authors) || "Unknown authors") + " | " + (d.year || "n.d.") + (d.source ? " | " + d.source : "");
-    if (r.text === null) return head + "\nAbstract: " + (d.abstract || "(none)").replace(/\s+/g, " ").slice(0, 1200);
+    if (r.text === null) return head + "\n" + (d.abstract ? "Abstract: " + d.abstract.replace(/\s+/g, " ").slice(0, 1200) : "(Only the title is available.)");
     return head + "\n" + (d.abstract ? "Abstract: " + d.abstract.replace(/\s+/g, " ") + "\n" : "") + (r.text ? "Full text:\n" + r.text : "(Full text not available; judge from the abstract.)");
   };
   const prompt = [
@@ -4711,6 +5116,8 @@ async function askLibrary(question, prev, onStatus){
     "- Base everything on the papers given. Do not use outside knowledge to make claims, and say plainly when the papers don't answer something.",
     "- Cite inline every time you draw on a paper, in square brackets, using its reference and page where possible: [P3, p. 12]. Several at once: [P1, p. 4; P5, p. 9]. Pages come from the [Page N] markers.",
     "- Point out where papers agree, disagree or answer different parts of the question.",
+    "- Never write the codes (P1, A2 and so on) in your prose except inside the square-bracket citations, and don't call the papers 'records'. Refer to papers by their authors or titles.",
+    "- Don't comment on what material was or wasn't supplied to you. If the papers don't cover the question, just say briefly that the researcher's papers don't address it, and point to the most relevant titles.",
     "- In 'sources', list each P paper you relied on, saying in a sentence what it contributes and the most useful pages.",
     "- In 'also_relevant', list any A papers (abstract only) that look worth the researcher's attention for this question, with a short reason.",
     "- Set 'confidence' to how well the papers answer the question.",
@@ -4722,7 +5129,8 @@ async function askLibrary(question, prev, onStatus){
     ...refs.filter(r => r.text === null).map(paperBlock)
   ].filter(x => x !== "").join("\n\n");
   const model = aiModel();
-  onStatus("The AI is reading " + read.length + " papers and writing an answer. This usually takes 30 to 90 seconds…");
+  if (!refs.length) throw new Error("No papers in your library seem to match that question.");
+  onStatus("The AI is reading " + readCount + " papers and writing an answer. This usually takes 30 to 90 seconds…");
   const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: ASK_SCHEMA, temperature: 0.3 } })
@@ -4736,17 +5144,24 @@ async function askLibrary(question, prev, onStatus){
     question: question, prev: prev ? prev.question : null, answer: (a.answer || "").trim(), confidence: a.confidence || "",
     sources: (a.sources || []).filter(s => refMap[String(s.ref).toUpperCase()]).map(s => ({ id: refMap[String(s.ref).toUpperCase()], contribution: s.contribution || "", pages: (s.pages || []).filter(p => p > 0).slice(0, 6) })),
     also: (a.also_relevant || []).filter(s => refMap[String(s.ref).toUpperCase()]).map(s => ({ id: refMap[String(s.ref).toUpperCase()], why: s.why || "" })),
-    refMap: refMap, made: Date.now(), model: model
+    refMap: refMap, made: Date.now(), model: model,
+    // How much there was to go on, so the answer screen can explain a thin answer
+    read: readCount, titleOnly: titleOnly.length, failedPdfs: failedPdfs
   };
   const hist = (await DB.get("askhist").catch(() => null)) || [];
   hist.unshift(result); await DB.set("askhist", hist.slice(0, 40)).catch(() => {});
   return result;
 }
-/** Turns [P1, p. 4] citations in an answer into links. */
+/** Turns [P1, p. 4] citations in an answer into links. Stray codes outside brackets (P6) become links too. */
 function citeNodes(text, refMap){
-  const out = []; const re = /\[([^\]]*?\b[PA]\d+[^\]]*?)\]/g; let last = 0, m;
+  const out = []; const re = /\[([^\]]*?\b[PA]\d+[^\]]*?)\]|\b([PA]\d{1,2})\b/g; let last = 0, m;
   while ((m = re.exec(text))){
     if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[2]){
+      const id = refMap[m[2]], d = id && S.lib.get(id);
+      out.push(d ? el("button", { class: "cite", onclick: () => openSheet(id) }, shortCite(d)) : m[0]);
+      last = re.lastIndex; continue;
+    }
     const inner = m[1]; const parts = []; const r2 = /\b([PA]\d+)(?:,\s*pp?\.\s*(\d+))?/g; let x;
     while ((x = r2.exec(inner))){
       const id = refMap[x[1]]; const d = id && S.lib.get(id); if (!d) continue;
@@ -4775,6 +5190,9 @@ function showAnswer(r){
     el("p", { class: "hint", text: r.prev ? "Follow-up to: " + r.prev : "Your question" }),
     el("h2", { text: r.question }),
     r.confidence ? el("p", { class: "hint", text: "How well your papers answer this: " + r.confidence + "." }) : null,
+    r.read !== undefined && (r.read < 3 || r.failedPdfs) ? el("p", { class: "banner", text: [
+      r.read < 3 ? "Only " + r.read + " of the closest papers had a PDF or abstract to read" + (r.titleOnly ? " (" + r.titleOnly + " had only a title)" : "") + ", so the AI had little to go on. Attaching PDFs, or finding missing abstracts with Tidy up library, will give better answers." : "",
+      r.failedPdfs ? r.failedPdfs + " PDF" + (r.failedPdfs === 1 ? "" : "s") + " couldn’t be opened, so " + (r.failedPdfs === 1 ? "it was" : "they were") + " judged from the abstract. Check your connection and sending helper." : ""].filter(Boolean).join(" ") }) : null,
     ...r.answer.split(/\n\s*\n/).filter(Boolean).map(p => el("p", { class: "ask-p" }, ...citeNodes(p.trim(), r.refMap))),
     r.sources.length ? el("div", { class: "section" }, el("h3", { text: "Where the answers are" }),
       ...r.sources.map(s => { const d = S.lib.get(s.id); if (!d) return null; return el("div", { class: "impl-rq" },
@@ -4786,22 +5204,105 @@ function showAnswer(r){
         el("button", { class: "src-title", onclick: () => openSheet(s.id) }, (d.title || "Untitled") + " (" + shortCite(d) + ")"),
         el("p", { class: "hint", style: "margin:4px 0 0", text: s.why })); })) : null,
     el("p", { class: "hint", text: "Answered by " + r.model + " from your papers. Check the pages before citing." }),
+    askFolderPanel(r),
     el("div", { class: "section" }, fu, el("div", { class: "actions" }, ask2,
       el("button", { class: "btn line", text: "Copy answer", onclick: async () => {
-        const plain = r.question + "\n\n" + r.answer.replace(/\[([^\]]*)\]/g, (all, inner) => "(" + inner.replace(/\b([PA]\d+)/g, ref => { const d = S.lib.get(r.refMap[ref]); return d ? shortCite(d) : ref; }) + ")") +
+        const plain = r.question + "\n\n" + plainAnswer(r) +
           "\n\nSources:\n" + r.sources.map(s => { const d = S.lib.get(s.id); return d ? "- " + shortCite(d) + ". " + (d.title || "") + (s.pages.length ? " (pp. " + s.pages.join(", ") + ")" : "") : ""; }).filter(Boolean).join("\n");
         toast(await copyTextSafe(plain) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
       }}),
       el("button", { class: "btn line", text: "New question", onclick: () => openAsk() }))));
+}
+/** An answer as plain text, with citation codes turned into names and years. */
+function plainAnswer(r){
+  const name = ref => { const d = S.lib.get(r.refMap[ref]); return d ? shortCite(d) : ref; };
+  return r.answer.replace(/\[([^\]]*)\]/g, (all, inner) => "(" + inner.replace(/\b([PA]\d+)/g, name) + ")").replace(/\b([PA]\d{1,2})\b/g, (all, ref) => r.refMap[ref] ? name(ref) : all);
+}
+/** One reference line for sharing: authors (year) title. Journal. DOI link (or web link). */
+function shareRef(d){
+  const au = (d.authors || []).map(a => [a.last_name, (a.first_name || "").split(/[\s-]+/).filter(Boolean).map(x => x[0] + ".").join("")].filter(Boolean).join(", "));
+  const who = au.length > 3 ? au[0] + " et al." : au.length > 1 ? au.slice(0, -1).join(", ") + " and " + au[au.length - 1] : (au[0] || "");
+  const doi = d.identifiers && d.identifiers.doi, web = (d.websites || []).find(u => /^https?:\/\//i.test(u));
+  return [who + (d.year ? " (" + d.year + ")" : ""), (d.title || "Untitled").replace(/\.$/, "") + ".", d.source ? d.source + "." : "",
+    doi ? "https://doi.org/" + cleanDoiInput(doi) : web || ""].filter(Boolean).join(" ");
+}
+/** Panel under an answer for saving or sharing its suggested papers.
+    Every paper starts ticked; untick any to leave out. "Share as a list" sends a plain-text reading list with DOIs
+    (for example in a message to a colleague); saving puts them in a new or existing folder, queued for Mendeley. */
+function askFolderPanel(r){
+  const ids = []; [...r.sources, ...r.also].forEach(s => { if (S.lib.has(s.id) && !ids.includes(s.id)) ids.push(s.id); });
+  if (!ids.length) return null;
+  const panel = el("div", { hidden: true });
+  const open = el("button", { class: "btn line", text: "Share or save these papers…", "aria-expanded": "false", onclick: () => {
+    panel.hidden = !panel.hidden; open.setAttribute("aria-expanded", String(!panel.hidden));
+  } });
+  // One tick box per paper, all on to start with
+  const picks = ids.map(id => { const cb = el("input", { type: "checkbox" }); cb.checked = true; cb.addEventListener("change", count); return [id, cb]; });
+  const rows = picks.map(([id, cb]) => { const d = S.lib.get(id);
+    return el("label", { style: "display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line)" }, cb,
+      el("span", {}, el("span", { style: "font-weight:600", text: shortCite(d) + ". " }), d.title || "Untitled")); });
+  // Where to put them: a new folder (named after the question) or an existing one
+  const where = el("select", { "aria-label": "Folder" }, el("option", { value: "", text: "A new folder" }), ...folderTree().map(({ f, depth }) => el("option", { value: f.id, text: folderLabel(f, depth) })));
+  const nameIn = el("input", { type: "text", "aria-label": "New folder name", placeholder: "Folder name" });
+  const q0 = r.question.replace(/\s+/g, " ").trim();
+  nameIn.value = "Ask: " + (q0.length > 55 ? q0.slice(0, 55).replace(/\s+\S*$/, "") + "…" : q0);
+  const nameBox = el("label", { class: "field" }, el("span", { text: "New folder name" }), nameIn);
+  where.addEventListener("change", () => { nameBox.hidden = !!where.value; });
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  const save = el("button", { class: "btn" });
+  // Sharing: the ticked papers as a numbered reading list, optionally with the question and answer
+  const withAnswer = el("input", { type: "checkbox" });
+  const share = el("button", { class: "btn" });
+  share.addEventListener("click", async () => {
+    const chosen = picks.filter(p => p[1].checked).map(p => S.lib.get(p[0])).filter(Boolean); if (!chosen.length) return;
+    const answer = plainAnswer(r);
+    const text = (withAnswer.checked ? r.question + "\n\n" + answer + "\n\n" : "Papers on: " + r.question + "\n\n") +
+      chosen.map((d, i) => (i + 1) + ". " + shareRef(d)).join("\n\n");
+    if (navigator.share){ try { await navigator.share({ title: "Reading list", text: text }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    toast(await copyTextSafe(text) ? "Copied. Paste it into a message or email." : "Couldn’t copy. Your browser blocked it.");
+  });
+  function count(){ const n = picks.filter(p => p[1].checked).length; const w = n + " paper" + (n === 1 ? "" : "s");
+    save.textContent = "Save " + w; save.disabled = !n; share.textContent = "Share " + w + " as a list"; share.disabled = !n; }
+  count();
+  save.addEventListener("click", async () => {
+    const chosen = picks.filter(p => p[1].checked).map(p => p[0]); if (!chosen.length) return;
+    save.disabled = true; status.textContent = "Saving…";
+    try {
+      let fid = where.value;
+      if (!fid){ const f = await createFolder(nameIn.value); fid = f.id; }
+      const already = new Set(S.members[fid] || []);
+      chosen.forEach(id => { if (!already.has(id)) setFolder(fid, id, true); });
+      const f = S.folders.find(x => x.id === fid);
+      status.textContent = "";
+      setKids(panel, el("p", { text: chosen.length + " paper" + (chosen.length === 1 ? "" : "s") + " saved to “" + (f ? f.name : "the folder") + "”." }),
+        el("div", { class: "actions" }, el("button", { class: "btn line", text: "Show the folder in the library", onclick: () => { S.view.folder = fid; S.view.tag = ""; S.view.shown = 150; saveView(); closeSheet(); } })));
+      toast("Saved to the folder. Mendeley will be updated shortly.");
+    } catch (e) { status.textContent = folderErr(e); save.disabled = false; }
+  });
+  setKids(panel,
+    el("div", { class: "tags", style: "margin:8px 0" },
+      el("button", { class: "btn quiet small", text: "Tick all", onclick: () => { picks.forEach(p => { p[1].checked = true; }); count(); } }),
+      el("button", { class: "btn quiet small", text: "Untick all", onclick: () => { picks.forEach(p => { p[1].checked = false; }); count(); } })),
+    ...rows,
+    el("h3", { text: "Share", style: "margin-top:16px" }),
+    el("p", { class: "hint", text: "A numbered reading list with authors, year, title, journal and DOI link, for a message or email." }),
+    el("label", { style: "display:flex;gap:10px;align-items:center;padding:4px 0" }, withAnswer, el("span", { text: "Include the question and answer" })),
+    el("div", { class: "actions" }, share),
+    el("h3", { text: "Save to a folder", style: "margin-top:16px" }),
+    el("label", { class: "field" }, el("span", { text: "Save to" }), where),
+    nameBox,
+    el("div", { class: "actions" }, save), status);
+  return el("div", { class: "section" }, el("div", { class: "actions" }, open), panel);
 }
 /** Runs a question and shows progress. */
 async function runAsk(question, prev){
   sheetMode = "ask";
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: question }), status, el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
-  try { const r = await askLibrary(question, prev, t => status.textContent = t); if (sheetMode === "ask") showAnswer(r); }
+  const tk = screenToken();
+  try { const r = await runJob("ask:" + (prev ? prev.question + "\n" : "") + question, say => askLibrary(question, prev, say), t => status.textContent = t); if (onScreen(tk) && sheetMode === "ask") showAnswer(r); }
   catch (e) {
-    if (sheetMode !== "ask") return;
+    if (!onScreen(tk) || sheetMode !== "ask") return;
     if (e.daily){ quizBody(el("h2", { text: "The AI’s usage limit has been reached" }), el("p", { text: "Your free Gemini key has used its embedding allowance for today, so questions can’t be searched until it resets. Try again tomorrow, or add billing to your key in Google AI Studio to remove the limit." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Back", onclick: () => openAsk() }))); return; }
     if (e.message === "NO_INDEX"){ quizBody(el("h2", { text: "Your library needs indexing first" }), el("p", { text: "This is a one-off step that takes a few minutes." }), el("div", { class: "actions" }, el("button", { class: "btn", text: "Index my library", onclick: () => openAsk(true) }))); return; }
     quizBody(el("h2", { text: "Couldn’t answer that" }), el("p", { class: "banner", text: e.message }),
@@ -4860,7 +5361,7 @@ async function openAsk(startIndexing){
 }
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
-const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:"];
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:", "rank:"];
 // Single device-store keys included in backups.
 const BK_SINGLE = ["embmeta", "askhist"];
 // localStorage keys included in backups.
@@ -4891,7 +5392,41 @@ async function kvEntries(prefix){
   const vals = (await DB.tx("kv", "readonly", s => s.getAll(range))) || [];
   return keys.map((k, i) => [k, vals[i]]);
 }
-/** Builds a backup file. opts.key includes API keys; opts.keysOnly makes the small keys file. */
+/* ----- Password encryption for API keys in backups -----
+   Keys are encrypted with AES-256-GCM. The encryption key is derived from the user's
+   password with PBKDF2 (SHA-256, 600,000 rounds) and a random salt, so the file can be
+   emailed safely as long as the password is strong and sent separately (or not at all). */
+const SEAL_ITER = 600000;
+/** Derives an AES-GCM key from a password and salt. */
+async function keyFromPass(pass, salt, iter){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+/** Encrypts a small object with a password. Returns a JSON-safe sealed record. */
+async function sealSecret(obj, pass){
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await keyFromPass(pass, salt, SEAL_ITER);
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+  return { v: 1, alg: "AES-256-GCM", kdf: "PBKDF2-SHA256", iter: SEAL_ITER, salt: b64url(salt), iv: b64url(iv), data: b64url(new Uint8Array(ct)) };
+}
+/** Decrypts a sealed record. Throws a clear error if the password is wrong. */
+async function openSecret(sec, pass){
+  try {
+    const key = await keyFromPass(pass, unb64url(sec.salt), sec.iter || SEAL_ITER);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64url(sec.iv) }, key, unb64url(sec.data));
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch (e) { const err = new Error("That password doesn’t match this file. Try again."); err.badPass = true; throw err; }
+}
+/** Takes the API keys out of a backup's settings and returns them encrypted, leaving the settings key-free. */
+async function sealKeys(local, pass){
+  const keys = {};
+  [GEM_KEY, OAI_KEY, OA_KEY].forEach(k => {
+    if (typeof local[k] !== "string") return;
+    try { const o = JSON.parse(local[k]); if (o.key){ keys[k] = o.key; delete o.key; local[k] = JSON.stringify(o); } } catch (e) {}
+  });
+  return Object.keys(keys).length ? sealSecret(keys, pass) : null;
+}
+/** Builds a backup file. opts.key includes API keys, encrypted with opts.pass; opts.keysOnly makes the small keys file. */
 async function buildBackup(opts, onStatus){
   const entries = [];
   const prefixes = BK_PREFIXES.concat(opts.text ? ["txt:", "files:"] : []);
@@ -4903,23 +5438,34 @@ async function buildBackup(opts, onStatus){
   local[GEM_KEY] = JSON.stringify(gCopy);
   if (rqStore().projects.length) local[RQ_KEY] = JSON.stringify(rqStore());
   [OAI_KEY, OA_KEY].forEach(k => { const c = Object.assign({}, lsGet(k, {})); if (!opts.key) delete c.key; if (Object.keys(c).length) local[k] = JSON.stringify(c); });
+  // With keys included, they're always encrypted with the user's password before going in the file
+  const secret = opts.key ? await sealKeys(local, opts.pass) : null;
   if (opts.keysOnly){
-    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], "mfe-helper": local["mfe-helper"] }, entries: [] });
+    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], "mfe-helper": local["mfe-helper"] }, secret: secret, entries: [] });
     return { file: new File([json], "papers-keys-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: {} };
   }
   onStatus("Writing the file…");
   const counts = { index: entries.filter(e => /^emb:/.test(e[0])).length, deep: entries.filter(e => /^chk:/.test(e[0])).length, quizzes: entries.filter(e => /^quiz:/.test(e[0])).length, analyses: entries.filter(e => /^impl:/.test(e[0])).length, texts: entries.filter(e => /^txt:/.test(e[0])).length };
   const askhist = entries.find(e => e[0] === "askhist"); counts.questions = askhist ? (askhist[1] || []).length : 0;
-  const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: counts, local: local, entries: entries });
+  const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: counts, local: local, secret: secret, entries: entries });
   return { file: new File([json], "papers-backup-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: counts };
 }
-/** Restores a backup, keys file or research setup file, merging with what's on the device rather than replacing it. */
-async function restoreBackup(file, onStatus){
+/** Restores a backup, keys file or research setup file, merging with what's on the device rather than replacing it.
+    pass unlocks encrypted keys; skipKeys restores everything else. Throws an error with needPass when a password is needed. */
+async function restoreBackup(file, onStatus, pass, skipKeys){
   onStatus("Reading the file…");
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { throw new Error("That file couldn’t be read. Choose a backup made by this app."); }
   if (data && data.app === "papers-for-mendeley" && data.kind === "rq-setup"){ onStatus("Adding your research questions…"); return { setup: await rqImportSetup(data) }; }
   if (!data || data.app !== "papers-for-mendeley" || data.kind !== "backup" || !Array.isArray(data.entries)) throw new Error("That isn’t a backup from this app.");
+  // Encrypted keys: unlock them with the password and put them back into the settings before restoring
+  if (data.secret && !skipKeys){
+    if (!pass){ const err = new Error("This file’s API keys are protected with a password."); err.needPass = true; throw err; }
+    onStatus("Unlocking your keys…");
+    const keys = await openSecret(data.secret, pass);
+    data.local = data.local || {};
+    Object.keys(keys).forEach(k => { let o = {}; try { o = JSON.parse(data.local[k] || "{}"); } catch (e) {} o.key = keys[k]; data.local[k] = JSON.stringify(o); });
+  }
   const incomingMeta = (data.entries.find(e => e[0] === "embmeta") || [])[1];
   const currentMeta = await DB.get("embmeta").catch(() => null);
   if (incomingMeta && currentMeta && currentMeta.model && incomingMeta.model && currentMeta.model !== incomingMeta.model){
@@ -4965,6 +5511,16 @@ function openBackup(){
   sheetId = null; sheetMode = "backup";
   const withText = el("input", { type: "checkbox" });
   const withKey = el("input", { type: "checkbox" });
+  // Password boxes for encrypting keys: one pair for the full backup, one for the keys file
+  const passPair = () => {
+    const a = el("input", { type: "password", autocomplete: "new-password", placeholder: "Password", "aria-label": "Password for the keys" });
+    const b = el("input", { type: "password", autocomplete: "new-password", placeholder: "Same password again", "aria-label": "Password again" });
+    return { box: el("div", { style: "display:grid;gap:8px;margin:6px 0" }, a, b),
+      get(){ const v = a.value; if (v.length < 8){ toast("Use a password of at least 8 characters."); a.focus(); return null; } if (v !== b.value){ toast("The two passwords don’t match."); b.focus(); return null; } return v; } };
+  };
+  const fullPass = passPair(), keysPass = passPair();
+  fullPass.box.hidden = true;
+  withKey.addEventListener("change", () => { fullPass.box.hidden = !withKey.checked; });
   const keyStatus = el("p", { class: "hint", "aria-live": "polite" }), keyResult = el("div", {});
   const offerFile = (file, box) => {
     const canShare = navigator.canShare && navigator.canShare({ files: [file] });
@@ -4977,9 +5533,11 @@ function openBackup(){
       }})));
   };
   const keysBtn = el("button", { class: "btn", text: "Make keys file", onclick: async () => {
-    const r = await buildBackup({ key: true, keysOnly: true }, () => {});
+    const pw = keysPass.get(); if (!pw) return;
+    keyStatus.textContent = "Encrypting…";
+    const r = await buildBackup({ key: true, keysOnly: true, pass: pw }, () => {});
     const n = [gem().key, lsGet(OAI_KEY, {}).key, oaKey()].filter(Boolean).length, h = !!lsGet("mfe-helper", {}).url;
-    keyStatus.textContent = n || h ? "Ready, with " + [n ? n + " key" + (n === 1 ? "" : "s") : "", h ? "your sending helper address" : ""].filter(Boolean).join(" and ") + ". Save it somewhere private, such as iCloud Drive or On My iPhone." : "There are no keys or helper address on this device to back up.";
+    keyStatus.textContent = n || h ? "Ready, with " + [n ? n + " key" + (n === 1 ? "" : "s") : "", h ? "your sending helper address" : ""].filter(Boolean).join(" and ") + ". The keys are encrypted with your password, so you can email the file to yourself. Don’t send the password with it." : "There are no keys or helper address on this device to back up.";
     if (n || h) offerFile(r.file, keyResult); else keyResult.replaceChildren();
   } });
   const status = el("p", { class: "hint", "aria-live": "polite" });
@@ -4987,9 +5545,10 @@ function openBackup(){
   const lab = (input, text, hint) => el("label", { style: "display:flex;gap:10px;align-items:flex-start;padding:8px 0" }, input, el("span", {}, text, hint ? el("span", { class: "hint", style: "display:block", text: hint }) : null));
   const make = el("button", { class: "btn", text: "Make backup file" });
   make.addEventListener("click", async () => {
+    const pw = withKey.checked ? fullPass.get() : null; if (withKey.checked && !pw) return;
     make.disabled = true; result.replaceChildren();
     try {
-      const r = await buildBackup({ text: withText.checked, key: withKey.checked }, t => status.textContent = t);
+      const r = await buildBackup({ text: withText.checked, key: withKey.checked, pass: pw }, t => status.textContent = t);
       const c = r.counts;
       status.textContent = "Ready (" + (r.file.size / 1048576).toFixed(1) + " MB): " + c.index + " papers indexed, full text for " + c.deep + ", " + c.quizzes + " quizzes, " + c.analyses + " analyses, " + c.questions + " questions" + (withText.checked ? ", " + c.texts + " paper texts" : "") + ".";
       const canShare = navigator.canShare && navigator.canShare({ files: [r.file] });
@@ -5005,18 +5564,32 @@ function openBackup(){
   });
   const pick = el("input", { type: "file", accept: "application/json,.json", class: "sr", "aria-hidden": "true", tabindex: "-1" });
   const rstatus = el("p", { class: "hint", "aria-live": "polite" });
-  pick.addEventListener("change", async () => {
-    const f = pick.files && pick.files[0]; pick.value = ""; if (!f) return;
+  const unlock = el("div", {});
+  // Restores the chosen file; asks for the password when its keys are encrypted
+  const doRestore = async (f, pw, skipKeys) => {
     try {
-      const c = await restoreBackup(f, t => rstatus.textContent = t);
+      const c = await restoreBackup(f, t => rstatus.textContent = t, pw, skipKeys);
+      unlock.replaceChildren();
       if (c.setup){ const u = c.setup;
         rstatus.textContent = (u.changed ? "Added " + (u.names.join(", ") || "your research questions") + "." : "Those research questions were already here, so nothing was added.") +
           (u.linked ? " " + u.linked + " earlier analys" + (u.linked === 1 ? "is is" : "es are") + " now linked to them." : "") + (u.changed ? " They’ll sync to your other devices through Mendeley." : "");
         return; }
       rstatus.textContent = (helperUrl() ? "" : "No sending helper address is set yet: add it under Sending helper. ") + (c.keys ? c.keys + " API key" + (c.keys === 1 ? "" : "s") + " restored. " : "") + "Restored: " + (c.index || 0) + " papers indexed, full text for " + (c.deep || 0) + ", " + (c.quizzes || 0) + " quizzes, " + (c.analyses || 0) + " analyses and " + (c.questions || 0) + " questions." + (gem().key ? "" : " Add your AI key in AI settings to use them.");
       toast("Backup restored.");
-    } catch (e) { rstatus.textContent = e.message; }
-  });
+    } catch (e) {
+      rstatus.textContent = e.message;
+      if (e.needPass || e.badPass){
+        const pin = el("input", { type: "password", autocomplete: "current-password", placeholder: "Password", "aria-label": "Password for the keys" });
+        const go = () => { if (pin.value) doRestore(f, pin.value, false); };
+        pin.addEventListener("keydown", ev => { if (ev.key === "Enter"){ ev.preventDefault(); go(); } });
+        setKids(unlock, el("div", { style: "display:grid;gap:8px;margin:6px 0" }, pin),
+          el("div", { class: "actions" }, el("button", { class: "btn", text: "Unlock and restore", onclick: go }),
+            el("button", { class: "btn line", text: "Restore without the keys", onclick: () => doRestore(f, null, true) })));
+        setTimeout(() => { unlock.scrollIntoView({ block: "center", behavior: "smooth" }); pin.focus(); }, 50);
+      }
+    }
+  };
+  pick.addEventListener("change", () => { const f = pick.files && pick.files[0]; pick.value = ""; if (f) doRestore(f, null, false); });
   $("#sheetRight").replaceChildren();
   quizBody(
     el("h2", { text: "Backup and restore" }),
@@ -5024,14 +5597,16 @@ function openBackup(){
     el("div", { class: "section" }, el("h3", { text: "Make a backup" }),
       el("p", { class: "hint", text: "Always included: your library index, saved quizzes and scores, research projects and My research analyses, Ask my library questions, and reader and AI settings." }),
       lab(withText, "Include the text of papers you’ve opened", "Bigger file, but saves downloading and reading them again."),
-      lab(withKey, "Include my API keys (AI and OpenAlex)", "Only if you’ll keep the file private. Otherwise you’ll paste the keys in again."),
+      lab(withKey, "Include my API keys (AI and OpenAlex)", "Encrypted with a password you choose. You’ll need the password to restore them."),
+      fullPass.box,
       el("div", { class: "actions" }, make), status, result),
     el("div", { class: "section" }, el("h3", { text: "Back up just my keys" }),
-      el("p", { class: "hint", text: "A tiny file with your Gemini, OpenAI and OpenAlex keys and your sending helper address, so a reinstalled app can get them back in one go. Restore it below. Anyone with the file can use the keys, so don’t share or email it." }),
+      el("p", { class: "hint", text: "A tiny file with your Gemini, OpenAI and OpenAlex keys and your sending helper address, so a reinstalled app can get them back in one go. The keys are encrypted with a password you choose, so the file is safe to email to yourself. The password can’t be recovered, so pick one you’ll remember." }),
+      keysPass.box,
       el("div", { class: "actions" }, keysBtn), keyStatus, keyResult),
     el("div", { class: "section" }, el("h3", { text: "Restore a backup" }),
       el("p", { class: "hint", text: "Adds the backup (or keys file) to whatever is already here. Newer quizzes and analyses on this device are kept." }),
-      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose backup file", onclick: () => pick.click() })), pick, rstatus),
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose backup file", onclick: () => pick.click() })), pick, rstatus, unlock),
     el("p", { class: "hint", text: "Not included: PDFs, your Mendeley sign-in and changes still waiting to reach Mendeley. Your library, notes and highlights come from Mendeley anyway." }));
   $("#sheet").classList.add("open");
 }
@@ -5059,7 +5634,7 @@ async function openRqOverview(){
   go.addEventListener("click", async () => {
     if (BATCH.running){ BATCH.stop = true; go.textContent = "Stopping after this paper…"; return; }
     if (!aiKeyReady()){ openGeminiSettings(() => openRqOverview()); return; }
-    BATCH.running = true; BATCH.stop = false; go.textContent = "Stop"; wakeOn();
+    BATCH.running = true; BATCH.stop = false; go.textContent = "Stop"; wakeOn(); const medDone = aiWaitStart();
     let n = 0, failed = 0, daily = false;
     try {
       for (const d of todo){
@@ -5074,7 +5649,7 @@ async function openRqOverview(){
           }
         }
       }
-    } finally { BATCH.running = false; wakeOff(); }
+    } finally { BATCH.running = false; wakeOff(); medDone(); }
     if (sheetMode === "rq"){
       await openRqOverview();
       const msg = "Analysed " + (n - failed) + " paper" + (n - failed === 1 ? "" : "s") + (failed ? ", " + failed + " couldn’t be done" : "") + "." + (daily ? " The AI’s usage limit was reached, so the rest will have to wait until tomorrow. Everything so far is saved." : "");
@@ -5104,8 +5679,121 @@ async function openRqOverview(){
       el("p", { class: "hint", text: "Works through the list currently on the library screen" + (f ? " (folder “" + f.name + "”)" : "") + ", skipping papers already analysed with the current version of these questions. Filter to a folder first to keep it focused. Each paper takes about 20 to 60 seconds and counts towards your AI usage limit." }),
       el("div", { class: "actions" }, go), status));
 }
-/** Papers rated relevant to one question, filterable by level and role. */
-async function openRqList(rqId, level, role){
+/* ================= Relevance ranking for one research question (AHP) =================
+   Gives each paper analysed for a question a relative relevance score out of 100, using the
+   Analytic Hierarchy Process: the AI compares papers in pairs on Saaty's 1 to 9 scale, and the
+   scores are the principal eigenvector of the comparison matrix. Up to 10 papers are compared
+   in one go (45 pairs). Larger sets are split into groups that share 3 "anchor" papers, and
+   each group's scores are scaled to agree on the anchors, so all papers end up on one scale.
+   The AI works from the saved My research analyses (what each paper means for the question
+   and its evidence), so no PDFs are re-read. */
+// AI response format: one judgement per numbered pair.
+const RANK_SCHEMA = {
+  type: "OBJECT",
+  properties: { comparisons: { type: "ARRAY", items: { type: "OBJECT", properties: {
+    pair: { type: "INTEGER" }, more: { type: "STRING", enum: ["first", "second", "equal"] }, strength: { type: "INTEGER" } }, required: ["pair", "more", "strength"] } } },
+  required: ["comparisons"]
+};
+// Saaty's random consistency index for matrices of size n (index = n).
+const AHP_RI = [0, 0, 0, 0.58, 0.90, 1.12, 1.24, 1.32, 1.41, 1.45, 1.49, 1.51, 1.48, 1.56, 1.57, 1.59];
+// Most papers ranked for one question, to keep the number of AI calls sensible.
+const RANK_MAX = 60;
+/** Priorities (principal eigenvector, summing to 1) and consistency ratio of a pairwise comparison matrix. */
+function ahpPriorities(M){
+  const n = M.length; let w = new Array(n).fill(1 / n);
+  for (let it = 0; it < 200; it++){
+    const v = M.map(row => row.reduce((s, x, j) => s + x * w[j], 0));
+    const sum = v.reduce((a, b) => a + b, 0); const nw = v.map(x => x / sum);
+    const diff = nw.reduce((s, x, i) => s + Math.abs(x - w[i]), 0); w = nw; if (diff < 1e-10) break;
+  }
+  const Mw = M.map(row => row.reduce((s, x, j) => s + x * w[j], 0));
+  const lambda = Mw.reduce((s, x, i) => s + x / w[i], 0) / n;
+  const cr = n > 2 && AHP_RI[n] ? ((lambda - n) / (n - 1)) / AHP_RI[n] : 0;
+  return { w: w, cr: Math.max(0, cr) };
+}
+/** Splits papers (best-rated first) into comparison groups of up to 10 that share 3 anchors. */
+function ahpGroups(ids){
+  if (ids.length <= 10) return { anchors: [], groups: [ids] };
+  const anchors = [ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]];
+  const rest = ids.filter(id => !anchors.includes(id)), groups = [];
+  for (let i = 0; i < rest.length; i += 7) groups.push(anchors.concat(rest.slice(i, i + 7)));
+  return { anchors: anchors, groups: groups };
+}
+/** Asks the AI to compare every pair in a group for one question. Returns the comparison matrix. */
+async function ahpCompare(ver, q, items){
+  const n = items.length, pairs = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) pairs.push([i, j]);
+  const prompt = [
+    "You are helping a researcher rank papers by how relevant they are to one of their research questions, using pairwise comparison (the Analytic Hierarchy Process).",
+    ver.context ? "Research context: " + ver.context : "",
+    "Research question " + q.id + ": " + q.text,
+    "",
+    "Each paper below comes with an earlier assessment of what it means for this question.",
+    ...items.map((x, i) => "[" + (i + 1) + "] " + (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")\nEarlier rating: " + x.r.relevance + (x.r.role ? ", " + x.r.role : "") +
+      "\nWhat it means for this question: " + (x.r.implications || "").replace(/\s+/g, " ").slice(0, 900) +
+      ((x.r.evidence || []).length ? "\nEvidence: " + x.r.evidence.slice(0, 3).map(e => "“" + String(e.quote || "").replace(/\s+/g, " ").slice(0, 240) + "”").join(" ") : "")),
+    "",
+    "For each numbered pair, judge which paper would contribute more to answering this research question, and by how much, on Saaty's scale:",
+    "1 equal, 3 moderately more, 5 strongly more, 7 very strongly more, 9 extremely more (2, 4, 6, 8 in between).",
+    "Judge relevance to this question only, not general quality or fame. Be consistent across pairs: if A beats B and B beats C, A should beat C.",
+    "Answer every pair. Use 'equal' with strength 1 when neither is more relevant.",
+    "",
+    ...pairs.map((p, k) => "Pair " + (k + 1) + ": first [" + (p[0] + 1) + "], second [" + (p[1] + 1) + "]")
+  ].filter(x => x !== "").join("\n");
+  const model = aiModel();
+  const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", responseSchema: RANK_SCHEMA, temperature: 0.2 } })
+  }, 150000);
+  const cand = body && body.candidates && body.candidates[0];
+  const text = cand ? ((cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("") : "";
+  let a; try { a = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")); } catch (e) { throw new Error("The AI’s comparisons couldn’t be read. Try again."); }
+  // Fill the reciprocal matrix; any pair the AI skipped counts as equal
+  const M = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => 1));
+  (a.comparisons || []).forEach(c => {
+    const p = pairs[(c.pair | 0) - 1]; if (!p) return;
+    const s = Math.min(9, Math.max(1, c.strength | 0 || 1));
+    const v = c.more === "first" ? s : c.more === "second" ? 1 / s : 1;
+    M[p[0]][p[1]] = v; M[p[1]][p[0]] = 1 / v;
+  });
+  return M;
+}
+/** Ranks all papers analysed for one question (any relevance above none) and saves the scores. */
+async function rankRq(P, rqId, onStatus){
+  const ver = rqCurrent(P), q = rqQuestion(P, rqId, ver);
+  const order = { high: 0, medium: 1, low: 2 };
+  const items = (await allAnalyses(P.id)).map(x => ({ d: x.d, r: x.r.rqs.find(y => y.id === rqId) }))
+    .filter(x => x.r && x.r.relevance in order)
+    .sort((a, b) => order[a.r.relevance] - order[b.r.relevance] || (b.d.year || 0) - (a.d.year || 0))
+    .slice(0, RANK_MAX);
+  if (items.length < 2) throw new Error("At least two papers need analysing for this question before they can be ranked.");
+  const byId = new Map(items.map(x => [x.d.id, x]));
+  const { anchors, groups } = ahpGroups(items.map(x => x.d.id));
+  const global = new Map(), crs = [];
+  for (let g = 0; g < groups.length; g++){
+    onStatus("Comparing papers in pairs: group " + (g + 1) + " of " + groups.length + "…");
+    const ids = groups[g];
+    let M, tries = 0;
+    for (;;){ try { M = await ahpCompare(ver, q, ids.map(id => byId.get(id))); break; } catch (e) { if (++tries >= 2) throw e; } }
+    const { w, cr } = ahpPriorities(M); crs.push(cr);
+    if (g === 0) ids.forEach((id, i) => global.set(id, w[i]));
+    else {
+      // Scale this group so its anchors' total matches their total in the first group
+      const k = anchors.reduce((s, id) => s + global.get(id), 0) / anchors.reduce((s, id) => s + w[ids.indexOf(id)], 0);
+      ids.forEach((id, i) => { if (!anchors.includes(id)) global.set(id, w[i] * k); });
+    }
+  }
+  const top = Math.max(...global.values()), scores = {};
+  global.forEach((v, id) => { scores[id] = Math.max(1, Math.round(100 * v / top)); });
+  const result = { made: Date.now(), model: aiModel(), ver: ver.uid, n: items.length, scores: scores, cr: Math.max(...crs), groups: groups.length };
+  await DB.set("rank:" + P.id + ":" + rqId, result).catch(() => {});
+  return result;
+}
+/** Words for a consistency ratio: below 0.1 is Saaty's usual threshold for acceptable judgements. */
+function crWords(cr){ return cr <= 0.1 ? "good" : cr <= 0.2 ? "fair" : "patchy"; }
+/** Papers rated relevant to one question, filterable by level and role.
+    sort is "rank" (AI relevance score, the default once a ranking exists) or "rating" (high/medium, then newest). */
+async function openRqList(rqId, level, role, sort){
   navEnter(openRqList, arguments, rqId);
   sheetMode = "rq";
   const P = rqActive(); if (!P) return;
@@ -5116,11 +5804,34 @@ async function openRqList(rqId, level, role){
     .filter(x => x.r && (level === "high" ? x.r.relevance === "high" : x.r.relevance === "high" || x.r.relevance === "medium"))
     .filter(x => !role || x.r.role === role)
     .sort((a, b) => order[a.r.relevance] - order[b.r.relevance] || (b.d.year || 0) - (a.d.year || 0));
+  // Saved AI ranking for this question, if any: scores out of 100, highest first
+  const rank = await DB.get("rank:" + P.id + ":" + rqId).catch(() => null);
+  const score = x => rank && rank.scores[x.d.id];
+  const byRank = !!rank && sort !== "rating";
+  if (byRank) rows.sort((a, b) => (score(b) || 0) - (score(a) || 0) || order[a.r.relevance] - order[b.r.relevance]);
+  const unranked = rank ? all.filter(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && !rank.scores[x.d.id]; }).length : 0;
+  const rankStatus = el("p", { class: "hint", "aria-live": "polite" });
+  const rankBtn = el("button", { class: rank ? "btn line small" : "btn small", text: rank ? "Re-rank" : "Rank by relevance (AI)", onclick: async () => {
+    rankBtn.disabled = true; wakeOn();
+    const done = aiWaitStart();
+    try { await rankRq(P, rqId, t => { rankStatus.textContent = t; }); if (sheetMode === "rq"){ NAV.replaying = true; openRqList(rqId, level, role, "rank"); } }
+    catch (e) { rankStatus.textContent = e.message; rankBtn.disabled = false; }
+    finally { wakeOff(); done(); }
+  } });
+  const rankBox = () => el("div", { class: "section" },
+    rank ? el("p", { class: "hint", text: "Ranked " + rqDate(rank.made) + ", " + rank.n + " papers. Consistency: " + crWords(rank.cr) + "." +
+      (unranked ? " " + unranked + " not yet ranked." : "") +
+      (rank.ver !== (rqCurrent(P) || {}).uid ? " Questions changed since." : "") }) : null,
+    el("div", { class: "filters", style: "flex-wrap:wrap;align-items:center" },
+      rank ? chip("Sort by score", byRank, () => openRqList(rqId, level, role, "rank")) : null,
+      rank ? chip("Sort by rating", !byRank, () => openRqList(rqId, level, role, "rating")) : null,
+      rankBtn),
+    rankStatus);
   const roles = Array.from(new Set(all.map(x => { const r = x.r.rqs.find(y => y.id === rqId); return r && r.relevance !== "none" && r.role; }).filter(Boolean)));
   const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
   const copy = async () => {
     const txt = q.id + ": " + q.text + "\n" + (level === "high" ? "High relevance" : "High and medium relevance") + (role ? ", " + role : "") + " (" + rows.length + " papers)\n\n" +
-      rows.map(x => "- " + shortCite(x.d) + ". " + (x.d.title || "") + " [" + x.r.relevance + (x.r.role ? ", " + x.r.role : "") + "]\n  " + x.r.implications + (x.r.evidence.length ? "\n  Pages: " + x.r.evidence.filter(e => e.page).map(e => e.page).join(", ") : "")).join("\n\n");
+      rows.map(x => "- " + (score(x) ? "Score " + score(x) + ". " : "") + shortCite(x.d) + ". " + (x.d.title || "") + " [" + x.r.relevance + (x.r.role ? ", " + x.r.role : "") + "]\n  " + x.r.implications + (x.r.evidence.length ? "\n  Pages: " + x.r.evidence.filter(e => e.page).map(e => e.page).join(", ") : "")).join("\n\n");
     toast(await copyTextSafe(txt) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
   };
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "All RQs", onclick: openRqOverview }));
@@ -5129,11 +5840,16 @@ async function openRqList(rqId, level, role){
     el("p", { class: "impl-id", text: q.id }),
     el("p", { class: "impl-q", style: "font-size:.95rem", text: q.text }),
     el("div", { class: "filters", style: "flex-wrap:wrap" },
-      chip("High", level === "high", () => openRqList(rqId, "high", role)),
-      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role)),
-      ...(roles.length > 1 ? [chip("Any role", !role, () => openRqList(rqId, level, null))].concat(roles.map(rl => chip(rl[0].toUpperCase() + rl.slice(1), role === rl, () => openRqList(rqId, level, rl)))) : [])),
+      chip("High", level === "high", () => openRqList(rqId, "high", role, sort)),
+      chip("High and medium", level !== "high", () => openRqList(rqId, "both", role, sort)),
+      ...(roles.length > 1 ? [chip("Any role", !role, () => openRqList(rqId, level, null, sort))].concat(roles.map(rl => chip(rl[0].toUpperCase() + rl.slice(1), role === rl, () => openRqList(rqId, level, rl, sort)))) : [])),
+    rankBox(),
     el("p", { class: "hint", text: rows.length + " paper" + (rows.length === 1 ? "" : "s") + "." }),
     ...rows.map(x => el("div", { class: "impl-rq" },
+      // Score out of 100 with a bar, when ranked
+      score(x) ? el("div", { class: "rank-row", "aria-label": "Relevance score " + score(x) + " out of 100" },
+        el("span", { class: "rank-num", text: String(score(x)) }),
+        el("span", { class: "rank-bar", "aria-hidden": "true" }, el("span", { style: "width:" + score(x) + "%" }))) : null,
       el("button", { class: "src-title", onclick: () => { randomPick = false; openSheet(x.d.id); } }, (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
       el("div", { class: "impl-head", style: "margin-top:6px" },
         el("span", { class: "impl-tag lvl-" + x.r.relevance, text: LEVEL_LABEL[x.r.relevance] + (x.r.role ? ", " + x.r.role : "") }),
@@ -5288,6 +6004,7 @@ async function graphAround(id){
   nb.forEach(x => nearest(x.id, ids, 2).forEach(y => { if (y.id !== id && x.id < y.id) links.push({ source: x.id, target: y.id, kind: "sim", w: y.s }); }));
   sharedNodes(ids, nodes, links, { minShared: 2, maxTags: 12, maxAuthors: 8, maxFolders: 6, rq: await rqLinks() });
   addCiteLinks(ids, links);
+  await addGhosts(ids, nodes, links, 8);
   return { nodes: nodes, links: links, note: G.embs.has(id) ? "Linked by meaning, using your index." : "This paper isn’t indexed yet, so its links use shared words and tags." };
 }
 /** Graph of a list of papers. */
@@ -5298,6 +6015,7 @@ async function graphList(ids, title){
   ids.forEach(x => nearest(x, ids, 2).forEach(y => { const k = x < y.id ? x + "|" + y.id : y.id + "|" + x; if (!seen.has(k)){ seen.add(k); links.push({ source: x, target: y.id, kind: "sim", w: y.s }); } }));
   sharedNodes(ids, nodes, links, { minShared: Math.max(2, Math.round(ids.length / 40)), maxTags: 15, maxAuthors: 8, maxFolders: 8, rq: await rqLinks() });
   await loadCiteNet(); addCiteLinks(ids, links);
+  await addGhosts(ids, nodes, links, 12);
   return { nodes: nodes, links: links, note: title };
 }
 /** Graph of topics. */
@@ -5314,42 +6032,160 @@ async function graphTopics(onStatus){
   return { nodes: nodes, links: links, note: res.topics.length + " topics from " + res.topics.reduce((a, t) => a + t.ids.length, 0) + " indexed papers. Bigger circles hold more papers." };
 }
 /** Size of a graph node. */
-function nodeSize(n){ return n.type === "topic" ? 14 + Math.sqrt(n.n) * 4 : n.type === "paper" ? (n.centre ? 11 : 7) : n.type === "rq" ? 11 : 6 + Math.min(6, Math.sqrt(n.n || 1) * 1.5); }
-/** Draws an interactive force-directed graph with d3 (pinch, drag and tap). */
-function drawGraph(box, data, onTap){
+function nodeSize(n){ return n.type === "topic" ? 14 + Math.sqrt(n.n) * 4 : n.type === "paper" ? (n.centre ? 11 : 7) : n.type === "rq" ? 11 : n.type === "ghost" ? 6 + Math.min(5, n.n) : 6 + Math.min(6, Math.sqrt(n.n || 1) * 1.5); }
+/** Draws an interactive force-directed graph with d3 (pinch to zoom, drag to move, tap for focus).
+    opts.cls(n) adds a colouring class to each node. Returns { focus(id), clear() } so search can jump to a node.
+    Zooming spreads the nodes apart but keeps dots, lines, arrows and text the same size on screen
+    ("semantic zoom"), so zooming in makes things clearer instead of bigger. Labels that would overlap are
+    hidden, keeping the most important ones (focused, centre, research questions, topics, then bigger nodes).
+    Tapping a node focuses it: its neighbours and their links stay bold and labelled, everything else fades. */
+function drawGraph(box, data, onTap, opts){
+  opts = opts || {};
   const d3 = window.d3;
   const W = box.clientWidth || 360, H = box.clientHeight || 480;
   const nodes = data.nodes.map(n => Object.assign({}, n)), ids = new Set(nodes.map(n => n.id));
   const links = data.links.filter(l => ids.has(l.source) && ids.has(l.target)).map(l => Object.assign({}, l));
+  // Neighbour lists for focus mode
+  const nb = new Map(nodes.map(n => [n.id, new Set([n.id])]));
+  links.forEach(l => { nb.get(l.source).add(l.target); nb.get(l.target).add(l.source); });
   const sim2 = d3.forceSimulation(nodes)
-    .force("link", d3.forceLink(links).id(n => n.id).distance(l => l.kind === "cite" ? 60 : l.kind === "sim" ? 70 - 40 * Math.max(0, Math.min(1, ((l.w || 0.6) - 0.5) * 2)) : 55).strength(l => l.kind === "sim" ? 0.5 : 0.25))
+    .force("link", d3.forceLink(links).id(n => n.id).distance(l => l.kind === "cite" || l.kind === "ghost" ? 60 : l.kind === "sim" ? 70 - 40 * Math.max(0, Math.min(1, ((l.w || 0.6) - 0.5) * 2)) : 55).strength(l => l.kind === "sim" ? 0.5 : 0.25))
     .force("charge", d3.forceManyBody().strength(n => n.type === "topic" ? -260 : -90))
     .force("collide", d3.forceCollide(n => nodeSize(n) + 4))
     .force("center", d3.forceCenter(0, 0)).stop();
+  // Lay out once and stay still (calmer, and kinder to e-ink screens)
   for (let i = 0; i < 320; i++) sim2.tick();
   const svg = d3.select(box).append("svg").attr("width", W).attr("height", H).attr("viewBox", [-W / 2, -H / 2, W, H]).attr("class", "kg");
-  svg.append("defs").append("marker").attr("id", "kg-arrow").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("orient", "auto")
+  svg.append("defs").append("marker").attr("id", "kg-arrow").attr("viewBox", "0 0 10 10").attr("refX", 9).attr("refY", 5).attr("markerWidth", 7).attr("markerHeight", 7).attr("markerUnits", "userSpaceOnUse").attr("orient", "auto")
     .append("path").attr("d", "M0,0L10,5L0,10z").attr("class", "kg-arrowhead");
   const g = svg.append("g");
-  const endX = l => { if (l.kind !== "cite") return l.target.x; const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y, len = Math.hypot(dx, dy) || 1; return l.target.x - dx / len * (nodeSize(l.target) + 3); };
-  const endY = l => { if (l.kind !== "cite") return l.target.y; const dx = l.target.x - l.source.x, dy = l.target.y - l.source.y, len = Math.hypot(dx, dy) || 1; return l.target.y - dy / len * (nodeSize(l.target) + 3); };
-  g.append("g").selectAll("line").data(links).join("line").attr("class", l => "kg-link " + l.kind + (l.strong ? " strong" : ""))
-    .attr("x1", l => l.source.x).attr("y1", l => l.source.y).attr("x2", endX).attr("y2", endY)
-    .attr("marker-end", l => l.kind === "cite" ? "url(#kg-arrow)" : null);
-  const shape = n => ({ paper: d3.symbolCircle, tag: d3.symbolSquare, author: d3.symbolDiamond, folder: d3.symbolSquare, rq: d3.symbolTriangle, topic: d3.symbolCircle }[n.type]);
-  const ng = g.append("g").selectAll("g").data(nodes).join("g").attr("class", n => "kg-node " + n.type + (n.centre ? " centre" : "")).attr("transform", n => "translate(" + n.x + "," + n.y + ")")
-    .on("click", (ev, n) => { ev.stopPropagation(); svg.selectAll(".kg-node").classed("sel", x => x === n); onTap(n); });
+  const arrow = l => l.kind === "cite" || l.kind === "ghost";
+  const lk = g.append("g").selectAll("line").data(links).join("line").attr("class", l => "kg-link " + l.kind + (l.strong ? " strong" : ""))
+    .attr("marker-end", l => arrow(l) ? "url(#kg-arrow)" : null);
+  const shape = n => ({ paper: d3.symbolCircle, tag: d3.symbolSquare, author: d3.symbolDiamond, folder: d3.symbolSquare, rq: d3.symbolTriangle, topic: d3.symbolCircle, ghost: d3.symbolCircle }[n.type]);
+  const ng = g.append("g").selectAll("g").data(nodes).join("g")
+    .attr("class", n => "kg-node " + n.type + (n.centre ? " centre" : "") + (opts.cls ? " " + (opts.cls(n) || "") : ""))
+    .on("click", (ev, n) => { ev.stopPropagation(); focus(n.id, false); onTap(n); });
   ng.append("path").attr("d", n => d3.symbol().type(shape(n)).size(Math.PI * nodeSize(n) * nodeSize(n))());
   ng.filter(n => n.type === "topic").append("text").attr("class", "kg-count").attr("dy", "0.35em").text(n => n.n);
-  ng.append("text").attr("class", n => "kg-label" + (n.type === "paper" && !n.centre ? " minor" : "")).attr("y", n => nodeSize(n) + 11).text(n => n.label.length > 34 ? n.label.slice(0, 32) + "…" : n.label);
-  const zoom = d3.zoom().extent([[-W / 2, -H / 2], [W / 2, H / 2]]).scaleExtent([0.3, 6]).on("zoom", ev => { g.attr("transform", ev.transform); svg.classed("zoomed", ev.transform.k > 1.4); });
+  const labelText = n => n.label.length > 34 ? n.label.slice(0, 32) + "…" : n.label;
+  const lb = ng.append("text").attr("class", "kg-label").attr("y", n => nodeSize(n) + 11).text(labelText);
+  // Positions are drawn in screen space from the zoom transform t, so sizes never change
+  let T = d3.zoomIdentity, focusId = null;
+  const sx = n => T.applyX(n.x), sy = n => T.applyY(n.y);
+  function place(){
+    ng.attr("transform", n => "translate(" + sx(n) + "," + sy(n) + ")");
+    lk.each(function(l){
+      const x1 = sx(l.source), y1 = sy(l.source); let x2 = sx(l.target), y2 = sy(l.target);
+      if (arrow(l)){ const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, r = nodeSize(l.target) + 3; x2 -= dx / len * r; y2 -= dy / len * r; }
+      this.setAttribute("x1", x1); this.setAttribute("y1", y1); this.setAttribute("x2", x2); this.setAttribute("y2", y2);
+    });
+  }
+  // Shows as many labels as fit without overlapping, most important first
+  const rank = n => (n.id === focusId ? 1000 : 0) + (focusId && nb.get(focusId).has(n.id) ? 500 : 0) + (n.centre ? 400 : 0) + (n.type === "topic" ? 300 : n.type === "rq" ? 250 : n.type === "tag" || n.type === "folder" ? 120 : n.type === "author" ? 100 : 0) + nodeSize(n) * 3 + (nb.get(n.id).size);
+  function declutter(){
+    const order = nodes.slice().sort((a, b) => rank(b) - rank(a)), boxes = [], show = new Set();
+    // The dots themselves are obstacles too, so a label never sits on top of another node
+    const dots = nodes.filter(n => !focusId || nb.get(focusId).has(n.id)).map(n => ({ id: n.id, x: sx(n) - nodeSize(n), y: sy(n) - nodeSize(n), w: nodeSize(n) * 2, h: nodeSize(n) * 2 }));
+    const hit = (x, y, w, h, b) => x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y;
+    order.forEach(n => {
+      if (focusId && !nb.get(focusId).has(n.id)) return;
+      const w = Math.min(34, n.label.length) * (n.type === "topic" ? 6.6 : 6.1) + 8, h = 14;
+      const x = sx(n) - w / 2, y = sy(n) + nodeSize(n) + 1;
+      if (x > W / 2 || x + w < -W / 2 || y > H / 2 || y + h < -H / 2) return;
+      // Important labels (focus, centre, topics, questions, tags, authors) only avoid other labels; paper labels also avoid dots
+      const important = n.type !== "paper" && n.type !== "ghost" || n.centre || n.id === focusId;
+      if (boxes.some(b => hit(x, y, w, h, b)) || (!important && dots.some(b => b.id !== n.id && hit(x, y, w, h, b)))) return;
+      boxes.push({ x: x, y: y, w: w, h: h }); show.add(n.id);
+    });
+    lb.attr("display", n => show.has(n.id) ? null : "none");
+  }
+  let dct = null;
+  const zoom = d3.zoom().extent([[-W / 2, -H / 2], [W / 2, H / 2]]).scaleExtent([0.3, 12])
+    .on("zoom", ev => { T = ev.transform; place(); clearTimeout(dct); dct = setTimeout(declutter, 60); });
   svg.call(zoom).on("dblclick.zoom", null);
   const xs = nodes.map(n => n.x), ys = nodes.map(n => n.y);
   const bw = Math.max(...xs) - Math.min(...xs) + 120, bh = Math.max(...ys) - Math.min(...ys) + 80;
   const k = Math.min(1.4, Math.min(W / bw, H / bh));
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
   svg.call(zoom.transform, d3.zoomIdentity.scale(k).translate(-cx, -cy));
-  svg.on("click", () => { svg.selectAll(".kg-node").classed("sel", false); onTap(null); });
+  /** Fades everything not connected to a node; move=true also zooms to it (used by search). */
+  function focus(id, move){
+    const near = nb.get(id); if (!near) return;
+    focusId = id;
+    svg.classed("focus", true);
+    ng.classed("sel", n => n.id === id).classed("nb", n => near.has(n.id));
+    lk.classed("nb", l => l.source.id === id || l.target.id === id);
+    if (move){ const n = nodes.find(x => x.id === id); const kk = Math.max(2, T.k); svg.call(zoom.transform, d3.zoomIdentity.scale(kk).translate(-n.x, -n.y)); }
+    declutter();
+  }
+  function clear(){ focusId = null; svg.classed("focus", false); ng.classed("sel", false).classed("nb", false); lk.classed("nb", false); declutter(); }
+  svg.on("click", () => { clear(); onTap(null); });
+  declutter();
+  return { focus: focus, clear: clear, nodes: nodes };
+}
+/* ----- Missing key papers ("ghost" nodes) -----
+   Works that two or more of the papers on screen cite but that aren't in the library. They come from the
+   citation lookup (buildCiteNet keeps the outside references too) and their details from OpenAlex,
+   cached on the device. Shown as hollow dashed circles; tapping one offers Add to Mendeley and LibKey. */
+/** Details of OpenAlex works by id (W123...), from the device cache or OpenAlex. */
+async function ghostMeta(wids){
+  if (!G.ghostMeta) G.ghostMeta = (await DB.get("ghostmeta").catch(() => null)) || {};
+  const need = wids.filter(w => !G.ghostMeta[w]);
+  for (let i = 0; i < need.length; i += 50){
+    const r = await oaGet("/works", { filter: "openalex_id:" + need.slice(i, i + 50).join("|"), "per-page": "50", select: OA_FIELDS });
+    ((r && r.results) || []).forEach(w => { G.ghostMeta[w.id.split("/").pop()] = w; });
+  }
+  if (need.length) await DB.set("ghostmeta", G.ghostMeta).catch(() => {});
+  return G.ghostMeta;
+}
+/** Short label for a work: first author's surname and year. */
+function ghostLabel(w){
+  const a = w.authorships && w.authorships[0] && w.authorships[0].author && w.authorships[0].author.display_name;
+  return (a ? a.split(" ").pop() : (w.display_name || "Untitled").slice(0, 20)) + (w.publication_year ? " " + w.publication_year : "");
+}
+/** Adds up to max ghost nodes for works cited by at least two of the given papers. Returns how many were added. */
+async function addGhosts(ids, nodes, links, max){
+  const net = G.citenet; if (!net || !net.ext) return 0;
+  const set = new Set(ids);
+  const cand = Object.entries(net.ext).map(([w, l]) => [w, l.filter(x => set.has(x))]).filter(([, l]) => l.length >= 2)
+    .sort((a, b) => b[1].length - a[1].length).slice(0, max);
+  if (!cand.length) return 0;
+  let meta; try { meta = await ghostMeta(cand.map(c => c[0])); } catch (e) { return 0; }
+  const idx = libIndex(); let n = 0;
+  cand.forEach(([w, l]) => {
+    const m = meta[w]; if (!m || inLibrary(m, idx)) return;
+    nodes.push({ id: "ghost:" + w, type: "ghost", label: ghostLabel(m), n: l.length, work: m, citers: l });
+    l.forEach(p => links.push({ source: p, target: "ghost:" + w, kind: "ghost" })); n++;
+  });
+  return n;
+}
+/* ----- Graph settings: what to show and how to colour papers ----- */
+/** Saved graph settings: which node types to show, and the colour scheme (type, status or rq:<id>). */
+function kgOpts(){ return Object.assign({ tags: true, authors: true, rqs: true, cites: true, ghosts: true, colour: "type" }, lsGet("mfe-kg", {})); }
+/** Removes hidden node types (and their links) from graph data, according to the settings. */
+function kgFilter(data, o){
+  const hide = n => (n.type === "tag" || n.type === "folder") ? !o.tags : n.type === "author" ? !o.authors : n.type === "rq" ? !o.rqs : n.type === "ghost" ? !o.ghosts : false;
+  const nodes = data.nodes.filter(n => !hide(n)), keep = new Set(nodes.map(n => n.id));
+  const links = data.links.filter(l => keep.has(l.source) && keep.has(l.target) && (l.kind !== "cite" || o.cites));
+  return Object.assign({}, data, { nodes: nodes, links: links });
+}
+/** Works out each paper's colour class for the chosen scheme. Returns a function from node to class. */
+async function kgColourer(o){
+  if (o.colour === "status") return n => n.type === "paper" ? "st-" + readStatus(n.id) : "";
+  if (o.colour.startsWith("rq:")){
+    const M = rqMain(); if (!M) return () => "";
+    const rqId = o.colour.slice(3), rank = await DB.get("rank:" + M.id + ":" + rqId).catch(() => null), lv = new Map();
+    (await allAnalyses(M.id)).forEach(x => { const r = x.r.rqs.find(y => y.id === rqId); if (r) lv.set(x.d.id, r.relevance); });
+    return n => {
+      if (n.type !== "paper") return "";
+      const sc = rank && rank.scores[n.id];
+      if (sc) return sc >= 67 ? "lv3" : sc >= 34 ? "lv2" : "lv1";
+      const r = lv.get(n.id);
+      return r === "high" ? "lv3" : r === "medium" ? "lv2" : r === "low" ? "lv1" : r === "none" ? "lv0" : "lvx";
+    };
+  }
+  return () => "";
 }
 /** Knowledge graph screen (Graph tab root). mode: topics, around a paper or the current list. */
 async function openGraph(mode, centreId){
@@ -5360,19 +6196,53 @@ async function openGraph(mode, centreId){
   $("#sheetRight").replaceChildren();
   const box = el("div", { class: "kg-box" });
   const info = el("div", { class: "kg-info", "aria-live": "polite" });
+  // One short line above the graph: the centred paper, the list size or progress. No extra commentary.
   const note = el("p", { class: "hint", style: "margin:6px 0" });
   const chip = (label, m) => el("button", { class: "chip", "aria-pressed": String(G.mode === m), text: label, onclick: () => openGraph(m) });
   const f = S.view.folder && S.folders.find(x => x.id === S.view.folder);
+  const O = kgOpts(), saveO = () => lsSet("mfe-kg", O);
+  let api = null, current = null;
+  // Toolbar: find anything on the graph, and choose how papers are coloured
+  const find = el("input", { class: "search", type: "search", placeholder: "Find on the graph", "aria-label": "Find on the graph", style: "flex:1;min-width:0;margin:0" });
+  const findRes = el("div", { class: "kg-find" });
+  find.addEventListener("input", () => {
+    const w = norm(find.value).split(" ").filter(x => x.length > 1);
+    if (!w.length || !api){ findRes.replaceChildren(); return; }
+    const hits = api.nodes.filter(n => { const h = norm((n.title || "") + " " + n.label); return w.every(x => h.includes(x)); }).slice(0, 6);
+    setKids(findRes, ...(hits.length ? hits.map(n => el("button", { class: "src-title", style: "display:block;padding:5px 0;font-size:.9rem", onclick: () => { api.focus(n.id, true); showInfo(n); findRes.replaceChildren(); find.value = ""; } }, n.title || n.label)) : [el("p", { class: "hint", text: "Not on this graph." })]));
+  });
+  const M0 = rqMain(), V0 = M0 && rqCurrent(M0);
+  const colourItems = [["type", "Plain", "dot"], ["status", "Reading status", "bookmark"]].concat(((V0 && V0.questions) || []).map(q => ["rq:" + q.id, "Relevance to " + q.id, "research"]));
+  if (!colourItems.some(x => x[0] === O.colour)) O.colour = "type";
+  const colourSel = pickMenu("Colour papers by", colourItems, O.colour, v => { O.colour = v; saveO(); redraw(); }, "sparkle");
+  // What to show, and a key that matches the colour scheme
+  const toggle = (k, label) => { const cb = el("input", { type: "checkbox" }); cb.checked = !!O[k]; cb.addEventListener("change", () => { O[k] = cb.checked; saveO(); redraw(); });
+    return el("label", { style: "display:inline-flex;gap:6px;align-items:center;margin:4px 14px 4px 0" }, cb, el("span", { text: label })); };
+  const keyText = el("p", { class: "hint" });
+  const drawKey = () => { keyText.textContent = (O.colour === "status" ? "Papers: filled dark = Read, filled colour = To read, hollow = Unread. "
+      : O.colour.startsWith("rq:") ? "Papers by relevance to " + O.colour.slice(3) + " (score where ranked): darkest = high, mid = medium, light = low, hollow = none, dashed = not analysed. " : "") +
+    "● paper, ■ tag or folder, ◆ author, ▲ research question, large circle: topic, dashed circle: a key paper you don’t have (cited by 2 or more papers here), arrow: one paper cites another. Pinch to zoom, drag to move, tap to focus."; };
+  drawKey();
   quizBody(
-    el("h2", { text: "Knowledge graph" }),
-    el("div", { class: "filters" }, chip("Topics", "topics"), chip("Around a paper", "around"), chip("Current list", "list")),
-    note, box,
-    el("p", { class: "hint kg-legend" }, "Key: ● paper, ■ tag or folder, ◆ author, ▲ research question, large circle: topic, arrow: one paper cites another. Pinch to zoom, drag to move, tap for details."),
-    info);
+    el("div", { class: "filters", style: "margin-top:4px" }, chip("Topics", "topics"), chip("Around a paper", "around"), chip("Current list", "list")),
+    note,
+    el("div", { class: "kg-tools" }, find, colourSel), findRes,
+    box,
+    info,
+    el("details", { class: "kg-legend" }, el("summary", { class: "hint", text: "Show and key" }),
+      el("div", { class: "hint" }, toggle("tags", "Tags and folders"), toggle("authors", "Authors"), toggle("rqs", "Research questions"), toggle("cites", "Citation arrows"), toggle("ghosts", "Missing key papers")),
+      keyText));
   $("#sheet").classList.add("open");
   const showInfo = n => {
     if (!n){ info.replaceChildren(); return; }
     const acts = [];
+    const clearBtn = el("button", { class: "btn quiet small", text: "Clear focus", onclick: () => { if (api) api.clear(); info.replaceChildren(); } });
+    if (n.type === "ghost"){
+      info.replaceChildren(el("p", { class: "hint", style: "margin:0 0 4px", text: "Not in your library. Cited by " + n.n + " of the papers here:" }),
+        el("p", { class: "hint", style: "margin:0 0 6px", text: n.citers.map(id => shortCite(S.lib.get(id))).join(", ") + "." }),
+        authorWorkItem(n.work, libIndex()), el("div", { class: "actions" }, clearBtn));
+      return;
+    }
     let head = n.label, body = "";
     if (n.type === "paper"){ const d = S.lib.get(n.id); head = d.title || "Untitled"; body = shortCite(d) + (d.source ? ". " + d.source : "");
       acts.push(el("button", { class: "btn small", text: "Details", onclick: () => openSheet(n.id) }));
@@ -5383,41 +6253,51 @@ async function openGraph(mode, centreId){
       const top = n.ids.map(id => ({ id: id, s: G.embs.get(id) ? vdot(vnorm(G.embs.get(id).slice(0, 128)), cen) : 0 })).sort((a, b) => b.s - a.s).slice(0, 6);
       info.replaceChildren(el("p", { class: "kg-head", text: "Topic: " + n.label }), el("p", { class: "hint", text: body }),
         el("ul", { class: "impl-ev" }, ...top.map(x => el("li", {}, el("button", { class: "src-title", style: "font-size:.92rem", onclick: () => openGraph("around", x.id) }, (S.lib.get(x.id).title || "Untitled") + " (" + shortCite(S.lib.get(x.id)) + ")")))),
-        el("div", { class: "actions" }, el("button", { class: "btn small", text: "Show this topic as a graph", onclick: async () => { G.mode = "topicview"; renderData(await graphList(n.ids, "Topic: " + n.label + ". " + Math.min(150, n.ids.length) + " of " + n.ids.length + " papers.")); } })));
+        el("div", { class: "actions" }, el("button", { class: "btn small", text: "Show this topic as a graph", onclick: async () => { G.mode = "topicview"; renderData(await graphList(n.ids, "Topic: " + n.label + ". " + Math.min(150, n.ids.length) + " of " + n.ids.length + " papers.")); } }), clearBtn));
       return; }
     else if (n.type === "tag"){ body = "Tag on " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Show in library", onclick: () => { S.view.tag = n.label; S.view.shown = 150; saveView(); closeSheet(); } })); }
     else if (n.type === "author"){ body = "Author of " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Search library", onclick: () => { closeSheet(); const si = $("#search"); if (si){ si.value = n.label.split(" ").pop(); si.dispatchEvent(new Event("input")); } } })); }
     else if (n.type === "folder"){ body = "Folder holding " + n.n + " papers here."; acts.push(el("button", { class: "btn small", text: "Show in library", onclick: () => { S.view.folder = n.fid; saveView(); closeSheet(); } })); }
     else if (n.type === "rq"){ const M = rqMain(); const q = M && rqQuestion(M, n.label, rqCurrent(M)); body = q ? q.text : ""; acts.push(el("button", { class: "btn small", text: "Papers for " + n.label, onclick: () => { RQ_ACTIVE = M && M.id; openRqList(n.label, "high"); } })); }
-    info.replaceChildren(el("p", { class: "kg-head", text: head }), body ? el("p", { class: "hint", text: body }) : "", acts.length ? el("div", { class: "actions" }, ...acts) : "");
+    acts.push(clearBtn);
+    info.replaceChildren(el("p", { class: "kg-head", text: head }), body ? el("p", { class: "hint", text: body }) : "", el("div", { class: "actions" }, ...acts));
   };
   const citeBar = el("div", { class: "hint", style: "margin:0 0 6px" });
   note.after(citeBar);
   const fillCiteBar = async () => {
     if (G.mode === "topics"){ citeBar.replaceChildren(); return; }
     const net = await loadCiteNet();
-    const b = el("button", { class: "btn quiet small", style: "padding:0 4px", text: net ? "Update" : "Add citation links (OpenAlex)" });
+    const b = el("button", { class: "btn quiet small", style: "padding:0 4px", text: !net ? "Add citation arrows" : !net.ext ? "Update to find missing key papers" : "Update" });
     b.addEventListener("click", async () => {
       b.disabled = true;
-      try { const n2 = await buildCiteNet(t => { b.textContent = t; }); toast(n2.links + " citation links found between " + n2.matched + " of your papers."); openGraph(G.mode); }
-      catch (e) { b.disabled = false; b.textContent = net ? "Update" : "Add citation links (OpenAlex)"; if (e.needKey){ openOpenAlexSettings(() => openGraph(G.mode)); } else toast(e.message, 6000); }
+      try { const n2 = await buildCiteNet(t => { b.textContent = t; }); toast(n2.links + " citation link" + (n2.links === 1 ? "" : "s") + " found between " + n2.matched + " of your papers, and " + Object.keys(n2.ext || {}).length + " key papers you don’t have."); openGraph(G.mode); }
+      catch (e) { b.disabled = false; b.textContent = net ? "Update" : "Add citation arrows"; if (e.needKey){ openOpenAlexSettings(() => openGraph(G.mode)); } else toast(e.message, 6000); }
     });
-    citeBar.replaceChildren(net ? "Arrows show citations between your papers (" + net.links + " found, " + ago(net.at) + "). " : "Show which of your papers cite each other: ", b);
+    citeBar.replaceChildren(net ? net.links + " citation arrow" + (net.links === 1 ? "" : "s") + ". " : "", b);
   };
   fillCiteBar();
   const renderData = data => {
     box.replaceChildren(); info.replaceChildren();
     if (!data){ return; }
-    note.textContent = data.note || "";
+    if (data.centreNote) setKids(note, "Centred on ", el("button", { class: "src-title", style: "display:inline;font:inherit;font-weight:700;text-align:left", onclick: () => openSheet(G.centre) }, data.centreNote));
+    else note.textContent = data.note || "";
     if (!data.nodes.length){ box.append(el("p", { class: "hint", style: "padding:20px", text: "Nothing to show here yet." })); return; }
-    requestAnimationFrame(() => drawGraph(box, data, showInfo));
+    current = data; redraw();
   };
+  // Draws the current graph with the chosen show/colour settings (also used when a setting changes)
+  async function redraw(){
+    if (!current) return;
+    drawKey();
+    const cls = await kgColourer(O);
+    box.replaceChildren(); info.replaceChildren();
+    requestAnimationFrame(() => { api = drawGraph(box, kgFilter(current, O), showInfo, { cls: cls }); });
+  }
   try {
     if (G.mode === "topics"){
       note.textContent = "Working out topics…";
       const data = await graphTopics(t => note.textContent = t);
       if (!data){ note.textContent = ""; box.append(el("div", { style: "padding:16px" }, el("p", { text: "Topics need your library index (from Ask my library), which isn’t built yet or covers fewer than 20 papers. Building it is the only step that uses Gemini; the graph itself never does." }), el("div", { class: "actions" }, el("button", { class: "btn line", text: "Show the current list instead", onclick: () => openGraph("list") })))); return; }
-      renderData(data);
+      data.note = ""; renderData(data);
     } else if (G.mode === "around"){
       let id = G.centre && S.lib.has(G.centre) ? G.centre : null;
       if (!id){ const pool = visible(); id = pool.length ? pool[0].id : null; }
@@ -5433,11 +6313,11 @@ async function openGraph(mode, centreId){
       });
       note.before(picker, results);
       const data = await graphAround(id);
-      data.note = "Centred on “" + (S.lib.get(id).title || "Untitled") + "”. " + data.note;
+      data.centreNote = S.lib.get(id).title || "Untitled";
       renderData(data);
     } else {
       const list = visible();
-      renderData(await graphList(list.map(d => d.id), "The current library list" + (f ? " (folder “" + f.name + "”)" : "") + (list.length > 150 ? ": first 150 of " + list.length + " papers." : ": " + list.length + " papers.") + (G.embs && G.embs.size ? "" : " Links use shared words and tags until your library is indexed.")));
+      renderData(await graphList(list.map(d => d.id), (f ? "Folder “" + f.name + "”: " : "") + (list.length > 150 ? "first 150 of " + list.length + " papers." : list.length + " papers.")));
     }
   } catch (e) { note.textContent = "Couldn’t draw the graph: " + e.message; }
 }
@@ -5526,7 +6406,12 @@ async function buildCiteNet(onStatus){
   }
   const refs = {}; let links = 0;
   Object.keys(refsOA).forEach(id => { refs[id] = Array.from(new Set(refsOA[id].map(w => oaToDoc[w]).filter(x => x && x !== id))); links += refs[id].length; });
-  const net = { at: Date.now(), refs: refs, matched: Object.keys(refsOA).length, withDoi: dois.length, links: links };
+  // Outside works cited by two or more library papers, for "missing key papers" (keyed by OpenAlex id, W123...)
+  const extCount = {};
+  Object.keys(refsOA).forEach(id => refsOA[id].forEach(w => { if (!oaToDoc[w]) (extCount[w] = extCount[w] || []).push(id); }));
+  const ext = {};
+  Object.entries(extCount).filter(([, l]) => l.length >= 2).sort((a, b) => b[1].length - a[1].length).slice(0, 500).forEach(([w, l]) => { ext[w.split("/").pop()] = Array.from(new Set(l)); });
+  const net = { at: Date.now(), refs: refs, matched: Object.keys(refsOA).length, withDoi: dois.length, links: links, ext: ext };
   await DB.set("citenet", net).catch(() => {});
   G.citenet = net; return net;
 }
@@ -5693,10 +6578,12 @@ function authorWorkItem(w, idx){
     } }));
     acts.push(el("a", { class: "btn line small", href: libkeyUrl(w.doi), target: "_blank", rel: "noopener", style: "text-decoration:none", text: "LibKey" }));
   }
+  // A direct link to the paper itself (its DOI page), wherever it is
+  if (w.doi) acts.push(el("a", { class: "btn line small", href: "https://doi.org/" + cleanDoi(w.doi), target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "DOI link" }));
   acts.push(el("button", { class: "btn line small", text: "Abstract", onclick: async ev => {
     if (abs.childNodes.length){ abs.replaceChildren(); return; }
     ev.target.disabled = true;
-    try { const full = await oaGet("/works/" + w.id.split("/").pop(), { select: "abstract_inverted_index" }); setKids(abs, el("p", { class: "impl-body", style: "font-size:.92rem", text: oaAbstract(full && full.abstract_inverted_index) || "No abstract available." })); }
+    try { const full = await oaGet(w.id ? "/works/" + w.id.split("/").pop() : "/works/doi:" + cleanDoi(w.doi), { select: "abstract_inverted_index" }); setKids(abs, el("p", { class: "impl-body", style: "font-size:.92rem", text: oaAbstract(full && full.abstract_inverted_index) || "No abstract available." })); }
     catch (e) { setKids(abs, el("p", { class: "hint", text: e.message })); }
     ev.target.disabled = false;
   } }));
@@ -6204,9 +7091,10 @@ async function openSummary(docId){
 async function newSummary(d){
   const status = el("p", { class: "hint", "aria-live": "polite", text: "Starting…" });
   quizBody(el("h2", { text: "Summarising" }), el("p", { text: d.title || "" }), status, el("p", { class: "hint", text: "Keep this screen open while the AI works." }));
-  try { const r = await makeSummary(d, t => status.textContent = t); if (sheetMode === "summary") showSummary(d, r); }
+  const tk = screenToken();
+  try { const r = await runJob("sum:" + d.id, say => makeSummary(d, say), t => status.textContent = t); if (onScreen(tk) && sheetMode === "summary") showSummary(d, r); }
   catch (e) {
-    if (sheetMode !== "summary") return;
+    if (!onScreen(tk) || sheetMode !== "summary") return;
     quizBody(el("h2", { text: "Couldn’t summarise the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => newSummary(d) }), el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openSummary(d.id)) })));
   }
@@ -6258,7 +7146,7 @@ function tidyDuplicates(){
 const TIDY_SEL = new Set();
 /** How worth keeping a duplicate copy is (PDF, read, starred, tags, fuller details). */
 function dupKeepScore(x){
-  return (x.file_attached ? 8 : 0) + (x.read ? 4 : 0) + (x.starred ? 4 : 0) + ((x.tags || []).length ? 2 : 0) +
+  return (x.file_attached ? 8 : 0) + (readStatus(x.id) === "read" ? 4 : 0) + (x.starred ? 4 : 0) + ((x.tags || []).length ? 2 : 0) +
     (x.identifiers && x.identifiers.doi ? 2 : 0) + (x.abstract ? 1 : 0) + (x.year ? 1 : 0) + ((x.authors || []).length ? 1 : 0) + (x.source ? 1 : 0);
 }
 /** The extra copies in a duplicate group, keeping the best one. */
@@ -6315,7 +7203,7 @@ function openTidy(filter, shown){
         el("label", { style: "display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding-top:2px;font-size:.78rem" }, cb, el("span", { class: "hint", text: "Delete" })),
         el("div", { style: "flex:1;min-width:0" },
           el("button", { class: "src-title", onclick: () => openSheet(id) }, x.title || "(no title)"),
-          el("p", { class: "hint", style: "margin:2px 0", text: [authorLine(x.authors), x.year, x.source, x.file_attached ? "has PDF" : "no PDF", x.read ? "read" : "", x.starred ? "starred" : "", (x.tags || []).length ? "tags: " + x.tags.join(", ") : "", x.created ? "added " + String(x.created).slice(0, 10) : ""].filter(Boolean).join(". ") }))); });
+          el("p", { class: "hint", style: "margin:2px 0", text: [authorLine(x.authors), x.year, x.source, x.file_attached ? "has PDF" : "no PDF", readStatus(x.id) !== "unread" ? READ_STATES.find(r => r[0] === readStatus(x.id))[1].toLowerCase() : "", x.starred ? "starred" : "", (x.tags || []).length ? "tags: " + x.tags.join(", ") : "", x.created ? "added " + String(x.created).slice(0, 10) : ""].filter(Boolean).join(". ") }))); });
     return el("div", { class: "impl-rq" },
       el("div", { class: "impl-head", style: "justify-content:space-between" },
         el("p", { class: "hint", style: "margin:0", text: "These look like the same paper:" }),
@@ -6591,6 +7479,293 @@ async function handleShare(link){
   catch (e) { setKids(box, el("p", { class: "banner", text: "Found DOI " + doi + " in the link, but " + (e.code === "auth" ? "you need to sign in again." : e.message.charAt(0).toLowerCase() + e.message.slice(1)) })); const b = el("div", {}); box.append(b); const keep = box; searchBox(""); }
 }
 
+/* ================= Podcast prompts =================
+   Instead of paying for AI speech, this writes a ready-made prompt to paste into an AI of your choice.
+   Two routes:
+   - NotebookLM (free, makes real podcast audio): upload the paper's PDF there, paste the short focus
+     prompt into Audio Overview's customise box, and pick the suggested format and length.
+   - Any chat AI (ChatGPT, Gemini, Claude): a full prompt, optionally with the paper's text, that asks
+     for a spoken script. Paste the script back here to listen with Edge's natural voices. */
+// Episode lengths offered, in minutes, with NotebookLM's nearest length setting.
+const POD_LENGTHS = [[5, "Shorter"], [10, "Default"], [20, "Longer"]];
+/** The style, length and destination last chosen for podcasts. */
+function podPrefs(){ return Object.assign({ style: "lecture", mins: 10, dest: "notebooklm", text: true }, lsGet("mfe-pod", {})); }
+/** A paper's saved podcast links, newest first: [{ url, label, t }]. */
+function podLinks(id){ const m = rqStore().pods[id] || {}; return Object.entries(m).filter(([, v]) => !v[2]).map(([u, v]) => ({ url: u, label: v[0], t: v[1] })).sort((a, b) => b.t - a.t); }
+/** Adds, renames or removes (remove=true) a podcast link for a paper, and queues it to sync. */
+function setPodLink(id, url, label, remove){
+  const s = rqStore(); s.pods[id] = s.pods[id] || {};
+  s.pods[id][url] = [label || "Podcast", Date.now(), remove ? 1 : 0];
+  rqSave(s);
+}
+/** List of a paper's podcast links with Listen buttons; editable adds Rename and Remove. onChange redraws the caller. */
+function podLinksList(d, editable, onChange){
+  const list = podLinks(d.id); if (!list.length) return null;
+  return el("div", { class: "group" }, ...list.map(p => {
+    const row = el("div", { class: "mrow", style: "cursor:default" },
+      el("span", { class: "mi" }, ic("listen")),
+      el("span", { class: "mt" }, el("b", { text: p.label }), el("small", { text: "Added " + rqDate(p.t) + ". " + (/notebooklm\.google/.test(p.url) ? "NotebookLM" : (p.url.split("/")[2] || "")) })),
+      el("a", { class: "btn small", href: p.url, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Listen" }));
+    if (!editable) return row;
+    const nameIn = el("input", { type: "text", value: p.label, "aria-label": "Podcast name" });
+    const edit = el("div", { class: "actions", hidden: true, style: "padding:0 10px 10px" }, nameIn,
+      el("button", { class: "btn small", text: "Save", onclick: () => { setPodLink(d.id, p.url, nameIn.value.trim() || p.label); onChange(); } }),
+      el("button", { class: "btn quiet small danger", text: "Remove", onclick: () => { setPodLink(d.id, p.url, p.label, true); toast("Podcast link removed."); onChange(); } }));
+    row.append(el("button", { class: "icon-btn", "aria-label": "Rename or remove " + p.label, onclick: () => { edit.hidden = !edit.hidden; } }, ic("edit")));
+    return el("div", {}, row, edit);
+  }));
+}
+/** Builds the prompt for a paper. o: style (lecture or research), mins, dest (notebooklm or chat), text (include paper text), proj, body (paper text). */
+function podcastPrompt(d, o){
+  const ver = o.proj && rqCurrent(o.proj);
+  const cite = (d.title || "Untitled") + (d.authors && d.authors.length ? " by " + fullAuthors(d.authors) : "") + (d.year ? " (" + d.year + ")" : "");
+  const rqs = ver ? (ver.questions || []).map(q => q.id + ": " + q.text) : [];
+  const words = o.mins * 150;
+  if (o.dest === "notebooklm"){
+    // NotebookLM's customise box wants a short focus prompt, not the paper itself
+    if (o.style === "debate") return "Debate this paper's central claims for a doctoral researcher. One host argues the paper's case as strongly as the evidence allows; the other challenges its assumptions, method, evidence and conclusions. Keep it fair and specific to what the paper actually says, and end by summing up where the stronger arguments lie and what remains open. British English.";
+    if (o.style === "latenight") return "Present this paper as a late-night comedy show: two witty hosts with banter, running jokes and playful analogies, but every point must stay accurate to the paper. Cover the problem, the key ideas, the method, the findings and the limitations, and finish with a quick, memorable recap of the real takeaways. Keep the humour light and never mock the authors. British English.";
+    return (o.style === "lecture"
+      ? "Present this as a clear, well-structured lecture for a doctoral researcher, as if one expert is teaching it: start with the problem and why it matters, then the key concepts, the method and why it was chosen, the main findings, how the authors interpret them, the limitations, and what the paper contributes. Explain ideas in plain language with examples, signpost each part, and end with a short recap of the key takeaways. Don't read out citations, page numbers or small statistics."
+      : "Discuss this paper specifically in relation to my research. " + (ver && ver.context ? "My research: " + ver.context + " " : "") + "My research questions are: " + rqs.join(" ") +
+        " For each question, explain what the paper offers, where it supports, extends or challenges my thinking, its key evidence, and its limits for my purposes. Point out tensions with my framing, ideas worth borrowing, and what I should read next. Keep it focused on implications, not a general summary.") +
+      " British English.";
+  }
+  const lines = [
+    "Please write a script for a spoken podcast episode of about " + o.mins + " minutes (around " + words + " words) about this academic paper: " + cite + ".",
+    "",
+    o.style === "debate"
+      ? "Format: a debate between two hosts, labelled HOST A and HOST B at the start of each turn. HOST A argues the paper's case as strongly as the evidence allows; HOST B challenges its assumptions, method, evidence and conclusions. Keep it fair and specific to what the paper actually says, let each respond to the other's points, and end with a joint summing-up of where the stronger arguments lie and what remains open."
+    : o.style === "latenight"
+      ? "Format: a late-night comedy show with two witty hosts, labelled HOST A and HOST B at the start of each turn, with banter, running jokes and playful analogies. Every point must stay accurate to the paper. Cover the problem, the key ideas, the method, the findings and the limitations, and finish with a quick, memorable recap of the real takeaways. Keep the humour light and never mock the authors."
+    : o.style === "lecture"
+      ? "Format: a single expert presenter giving a clear, engaging lecture to a doctoral researcher. Structure: the problem and why it matters; the key concepts and distinctions; the method and why it was chosen; the main findings; how the authors interpret them; the assumptions and limitations; and what the paper contributes. Signpost each part, explain ideas in plain language with examples, and end with a recap of the key takeaways."
+      : "Format: a single expert presenter talking directly to me about what this paper means for my research." + (ver && ver.context ? "\nMy research: " + ver.context : "") +
+        "\nMy research questions:\n" + rqs.join("\n") +
+        "\nFor each question, explain what the paper offers, where it supports, extends or challenges my thinking, the key evidence, and its limits for my purposes. Then draw out tensions with my framing, ideas worth borrowing, and what to read next. Focus on implications rather than a general summary.",
+    "",
+    "Write it to be heard, not read: natural spoken sentences, no headings, bullet points, tables, stage directions or sound effects, and no [brackets] (speaker labels for two hosts are fine). Don't read out citations, page numbers, URLs or small statistics; round numbers when they matter. Stick to what the paper says, and say clearly when you're adding your own interpretation. Use British English.",
+    "Give me only the script text, ready to be read aloud."
+  ];
+  if (o.text && o.body) lines.push("", "Here is the paper's text:", "", o.body);
+  else lines.push("", "I've attached the paper (or will paste it next). If you can't see it, ask me for it before writing.");
+  return lines.join("\n");
+}
+/** Podcast screen for a paper: choose style, length and destination, then copy the prompt. */
+async function openPodcast(docId){
+  navEnter(openPodcast, arguments, "Podcast");
+  const d = S.lib.get(docId); if (!d) return;
+  sheetId = null; sheetMode = "podcast";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const o = podPrefs();
+  const save = () => lsSet("mfe-pod", { style: o.style, mins: o.mins, dest: o.dest, text: o.text });
+  // The paper's text, for chat AIs (loaded once; abstract if there's no readable PDF)
+  let body = null;
+  const getBody = async () => {
+    if (body !== null) return body;
+    const src = d.file_attached ? await exportSource(d, false, () => {}).catch(() => null) : null;
+    body = src && src.m ? quizSourceText(src.m).slice(0, 120000) : (d.abstract ? "Abstract: " + d.abstract : "");
+    return body;
+  };
+  const box = el("div", {});
+  const chips = (label, list, cur, set) => el("div", { class: "section" }, el("h3", { text: label }),
+    el("div", { class: "filters", style: "flex-wrap:wrap", role: "radiogroup", "aria-label": label },
+      ...list.map(([k, t]) => el("button", { class: "chip", role: "radio", "aria-checked": String(cur === k), "aria-pressed": String(cur === k), text: t, onclick: () => { set(k); save(); draw(); } }))));
+  const draw = async () => {
+    const projs = rqProjects();
+    const P = (o.proj && rqProject(o.proj)) || rqActive();
+    if (o.style === "research" && !(P && rqCurrent(P))){ o.style = "lecture"; }
+    const parts = [
+      chips("Style", [["lecture", "Lecture"], ["research", "My research"], ["debate", "Debate"], ["latenight", "Late night comedy"]], o.style, k => { o.style = k; }),
+      o.style === "research" && projs.length > 1 ? rqProjectChips(P, x => { o.proj = x.id; draw(); }) : null,
+      chips("Length", POD_LENGTHS.map(([m]) => [m, "About " + m + " min"]), o.mins, k => { o.mins = k; }),
+      chips("Where you’ll make it", [["notebooklm", "NotebookLM (audio)"], ["chat", "ChatGPT, Gemini or Claude"]], o.dest, k => { o.dest = k; })
+    ];
+    const ta = el("textarea", { readonly: true, style: "min-height:160px;font-size:.85rem;line-height:1.45", "aria-label": "Prompt" });
+    const copy = el("button", { class: "btn", text: "Copy prompt", onclick: async () => toast(await copyTextSafe(ta.value) ? "Prompt copied." : "Couldn’t copy. Select the text and copy it instead.") });
+    const share = navigator.share ? el("button", { class: "btn line", text: "Share…", onclick: async () => { try { await navigator.share({ title: "Podcast prompt", text: ta.value }); } catch (e) {} } }) : null;
+    const pdf = d.file_attached ? el("button", { class: "btn line", text: "Open the PDF", onclick: () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); } }) : null;
+    let steps, extra = null;
+    if (o.dest === "notebooklm"){
+      const len = POD_LENGTHS.find(l => l[0] === o.mins)[1];
+      steps = ["Open the PDF here and save or share it to NotebookLM (or upload it in a new notebook at notebooklm.google.com).",
+        "In the Studio panel, tap Audio Overview’s pencil (customise) button.",
+        "Choose " + (o.style === "debate" ? "The Debate" : "the Deep Dive") + " format and the " + len + " length.",
+        "Paste the prompt into the box and generate. NotebookLM lets you play it at different speeds and download it."];
+      ta.value = podcastPrompt(d, Object.assign({}, o, { proj: P }));
+    } else {
+      const withText = el("input", { type: "checkbox" }); withText.checked = o.text;
+      withText.addEventListener("change", () => { o.text = withText.checked; save(); draw(); });
+      extra = el("label", { style: "display:flex;gap:10px;align-items:center;padding:4px 0" }, withText, el("span", { text: "Include the paper’s text in the prompt" }));
+      steps = [o.text ? "Copy the prompt and paste it into a new chat. It already contains the paper’s text." : "Attach the paper’s PDF to a new chat, then paste the prompt.",
+        "When the script is ready, copy it and paste it below to listen with natural voices."];
+      ta.value = o.text ? "Preparing the paper’s text…" : podcastPrompt(d, Object.assign({}, o, { proj: P }));
+      if (o.text) getBody().then(b => { ta.value = podcastPrompt(d, Object.assign({}, o, { proj: P, body: b })); if (!b) ta.value += "\n\n(This paper has no readable text or abstract, so attach the PDF.)"; });
+    }
+    // Listening to a script from a chat AI: makes an Edge listening link from the pasted text
+    const scriptIn = el("textarea", { style: "min-height:110px;line-height:1.5", placeholder: "Paste the AI’s script here", "aria-label": "Script" });
+    const listenBox = el("div", {});
+    const listen = o.dest === "chat" ? el("div", { class: "section" }, el("h3", { text: "Listen to the script" }), scriptIn,
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "Make a listening link", onclick: async () => {
+        const txt = scriptIn.value.trim(); if (!txt){ toast("Paste the script first."); return; }
+        const paras = txt.split(/\n\s*\n|\n/).map(x => x.replace(/^[#*\-\s]+/, "").trim()).filter(Boolean).map(x => ["p", x]);
+        const code = await packListen({ t: (d.title || "Paper") + ": " + ({ lecture: "lecture", research: "my research", debate: "debate", latenight: "late night" }[o.style] || "podcast"), a: fullAuthors(d.authors), y: d.year || "", s: "", l: "", p: paras });
+        setKids(listenBox, listenHelp(location.origin + location.pathname + "#listen=" + code, d.title || "Podcast"));
+      } })), listenBox) : null;
+    // Saving the finished podcasts: paste NotebookLM's share link (or any link), as many as you like
+    const urlIn = el("input", { type: "url", placeholder: "Paste the podcast’s share link", "aria-label": "Podcast link", inputmode: "url" });
+    const styleName = { lecture: "Lecture", research: "My research", debate: "Debate", latenight: "Late night comedy" }[o.style];
+    const labelIn = el("input", { type: "text", value: styleName + ", about " + o.mins + " min", "aria-label": "Podcast name" });
+    const addLink = () => {
+      const u = urlIn.value.trim();
+      if (!/^https:\/\/\S+$/i.test(u)){ toast("Paste a full link starting with https://"); urlIn.focus(); return; }
+      setPodLink(d.id, u, labelIn.value.trim() || styleName); toast("Podcast saved to this paper."); draw();
+    };
+    const pasteBtn = navigator.clipboard && navigator.clipboard.readText ? el("button", { class: "btn line small", text: "Paste", onclick: async () => { try { urlIn.value = (await navigator.clipboard.readText()).trim(); } catch (e) { toast("Couldn’t read the clipboard. Paste into the box instead."); } } }) : null;
+    const saved = el("div", { class: "section" }, el("h3", { text: "Your podcasts" }),
+      podLinksList(d, true, draw) || el("p", { class: "hint", text: "None saved yet. When NotebookLM has made one, tap Share there, copy the link and add it here. You can keep several for each paper." }),
+      el("label", { class: "field" }, el("span", { text: "Podcast link" }), urlIn),
+      el("label", { class: "field" }, el("span", { text: "Name" }), labelIn),
+      el("div", { class: "actions" }, el("button", { class: "btn", text: "Save link", onclick: addLink }), pasteBtn));
+    setKids(box, saved, ...parts,
+      el("div", { class: "section" }, el("h3", { text: "Your prompt" }), extra, ta,
+        el("div", { class: "actions" }, copy, share, pdf)),
+      el("div", { class: "section" }, el("h3", { text: "What to do" }), el("ol", { class: "hint", style: "padding-left:1.2rem;line-height:1.6" }, ...steps.map(t => el("li", { text: t })))),
+      listen);
+  };
+  quizBody(el("h2", { text: "Podcast" }), el("p", { class: "meta", text: d.title || "" }),
+    el("p", { class: "hint", text: "Makes a prompt to paste into NotebookLM or a chat AI, so no app credit is used." }), box);
+  draw();
+}
+
+/* ================= Infographics =================
+   Papers writes a prompt for an infographic of a paper's key concepts (for NotebookLM's Infographic, or any
+   AI image maker). The finished image is saved on this device (in the device store, key info:<paper>:<id>),
+   so it opens instantly and offline. Links to it (such as NotebookLM's share link) sync to your other devices
+   through the hidden Mendeley entry, like podcast links. Nothing is added to Mendeley itself.
+   Images aren't included in backups, as they can be large; the synced links are. */
+/** A paper's synced infographic links, newest first: [{ url, label, t }]. */
+function infoLinks(id){ const m = rqStore().infos[id] || {}; return Object.entries(m).filter(([, v]) => !v[2]).map(([u, v]) => ({ url: u, label: v[0], t: v[1] })).sort((a, b) => b.t - a.t); }
+/** Adds, renames or removes (remove=true) an infographic link, and queues it to sync. */
+function setInfoLink(id, url, label, remove){ const s = rqStore(); s.infos[id] = s.infos[id] || {}; s.infos[id][url] = [label || "Infographic", Date.now(), remove ? 1 : 0]; rqSave(s); }
+/** A paper's infographic images saved on this device, newest first. */
+async function infoImages(id){ return (await kvEntries("info:" + id + ":").catch(() => [])).map(([k, v]) => Object.assign({ key: k }, v)).sort((a, b) => b.t - a.t); }
+/** Full-screen image viewer with zoom buttons; the image scrolls when zoomed. onRemove adds a Remove button. */
+function openImageViewer(url, label, onRemove){
+  let z = 1;
+  const img = el("img", { src: url, alt: label, style: "display:block;width:100%;height:auto" });
+  const scroller = el("div", { class: "iv-scroll" }, img);
+  const zoomTo = f => { z = Math.max(1, Math.min(4, f)); img.style.width = (z * 100) + "%"; };
+  const close = () => { ov.remove(); document.removeEventListener("keydown", esc); };
+  const esc = e => { if (e.key === "Escape") close(); };
+  const ov = el("div", { class: "iv", role: "dialog", "aria-modal": "true", "aria-label": label },
+    el("div", { class: "iv-bar" },
+      el("button", { class: "btn quiet back-btn", text: "‹ Done", onclick: close }),
+      el("span", { class: "iv-title", text: label }),
+      el("span", {},
+        el("button", { class: "icon-btn", "aria-label": "Zoom out", onclick: () => zoomTo(z - 0.5) }, el("span", { text: "−", style: "font-size:1.5rem;font-weight:700" })),
+        el("button", { class: "icon-btn", "aria-label": "Zoom in", onclick: () => zoomTo(z + 0.5) }, ic("plus")))),
+    scroller,
+    onRemove ? el("div", { class: "iv-foot" }, el("button", { class: "btn quiet small danger", text: "Remove from this device", onclick: ev => { if (confirmTwice(ev.currentTarget)){ onRemove(); close(); } } })) : null);
+  document.addEventListener("keydown", esc);
+  document.body.append(ov);
+}
+/** For destructive buttons: the first tap arms it ("Tap again to confirm"), the second returns true. */
+function confirmTwice(b){
+  if (b.dataset.armed){ return true; }
+  const t = b.textContent; b.dataset.armed = "1"; b.textContent = "Tap again to confirm";
+  setTimeout(() => { if (b.isConnected){ b.dataset.armed = ""; b.textContent = t; } }, 4000);
+  return false;
+}
+/** Thumbnails of a paper's device images plus its synced links. editable adds Rename/Remove for links. */
+async function infoGallery(d, editable, onChange){
+  const imgs = await infoImages(d.id), links = infoLinks(d.id);
+  if (!imgs.length && !links.length) return null;
+  const thumbs = imgs.length ? el("div", { class: "info-grid" }, ...imgs.map(x => {
+    const url = URL.createObjectURL(new Blob([x.data], { type: x.type || "image/png" }));
+    return el("button", { class: "info-thumb", "aria-label": "View " + x.label, onclick: () => openImageViewer(url, x.label, editable ? async () => { await DB.tx("kv", "readwrite", st => st.delete(x.key)).catch(() => {}); toast("Removed from this device."); onChange(); } : null) },
+      el("img", { src: url, alt: "" }), el("span", { text: x.label }));
+  })) : null;
+  const linkRows = links.length ? el("div", { class: "group" }, ...links.map(p => {
+    const row = el("div", { class: "mrow", style: "cursor:default" },
+      el("span", { class: "mi" }, ic("graph")),
+      el("span", { class: "mt" }, el("b", { text: p.label }), el("small", { text: "Link, added " + rqDate(p.t) + ". " + (/notebooklm\.google/.test(p.url) ? "NotebookLM" : (p.url.split("/")[2] || "")) })),
+      el("a", { class: "btn small", href: p.url, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none", text: "Open" }));
+    if (!editable) return row;
+    const nameIn = el("input", { type: "text", value: p.label, "aria-label": "Infographic name" });
+    const ed = el("div", { class: "actions", hidden: true, style: "padding:0 10px 10px" }, nameIn,
+      el("button", { class: "btn small", text: "Save", onclick: () => { setInfoLink(d.id, p.url, nameIn.value.trim() || p.label); onChange(); } }),
+      el("button", { class: "btn quiet small danger", text: "Remove", onclick: () => { setInfoLink(d.id, p.url, p.label, true); toast("Link removed."); onChange(); } }));
+    row.append(el("button", { class: "icon-btn", "aria-label": "Rename or remove " + p.label, onclick: () => { ed.hidden = !ed.hidden; } }, ic("edit")));
+    return el("div", {}, row, ed);
+  })) : null;
+  return el("div", {}, thumbs, linkRows);
+}
+/** The infographic prompt: the paper's key concepts, with the AI choosing a memorable visual approach. Portrait. */
+function infographicPrompt(d){
+  const cite = (d.title || "Untitled") + (d.authors && d.authors.length ? " by " + fullAuthors(d.authors) : "") + (d.year ? " (" + d.year + ")" : "");
+  return "Create a portrait infographic that helps a doctoral researcher understand and remember the key concepts of " + cite + ". " +
+    "Choose the visual approach that best suits these particular ideas, such as a metaphor, journey, landscape, machine, building, layers or contrast, rather than a generic mind map, " +
+    "and build it around one distinctive central image so this paper is memorable and easy to tell apart from others. " +
+    "Show the main concepts, how they relate, the core argument and the key takeaway. " +
+    "Keep the text short, large and readable on a phone. Stay accurate to the paper and don't invent figures. British English.";
+}
+/** Infographic screen for a paper: your saved infographics, add an image or link, and the prompt to make one. */
+async function openInfographic(docId){
+  navEnter(openInfographic, arguments, "Infographic");
+  const d = S.lib.get(docId); if (!d) return;
+  sheetId = null; sheetMode = "info";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const box = el("div", {});
+  const draw = async () => {
+    const gal = await infoGallery(d, true, draw);
+    if (sheetMode !== "info") return;
+    // Adding: an image file from Files or Photos (saved on this device), or a share link (synced)
+    const labelIn = el("input", { type: "text", value: "Key concepts", "aria-label": "Name" });
+    const fileIn = el("input", { type: "file", accept: "image/*", hidden: true });
+    fileIn.addEventListener("change", async () => {
+      const f = fileIn.files && fileIn.files[0]; fileIn.value = ""; if (!f) return;
+      if (f.size > 25 * 1024 * 1024){ toast("That image is over 25 MB."); return; }
+      const buf = await f.arrayBuffer();
+      await DB.set("info:" + d.id + ":" + rqUid(), { data: buf, type: f.type || "image/png", label: labelIn.value.trim() || "Infographic", t: Date.now(), name: f.name }).catch(() => toast("Couldn’t save the image on this device."));
+      toast("Infographic saved on this device."); draw();
+    });
+    const urlIn = el("input", { type: "url", inputmode: "url", placeholder: "Paste a share link (optional)", "aria-label": "Infographic link" });
+    const pasteBtn = navigator.clipboard && navigator.clipboard.readText ? el("button", { class: "btn line small", text: "Paste", onclick: async () => { try { urlIn.value = (await navigator.clipboard.readText()).trim(); } catch (e) { toast("Couldn’t read the clipboard. Paste into the box instead."); } } }) : null;
+    const saveLink = () => {
+      const u = urlIn.value.trim();
+      if (!/^https:\/\/\S+$/i.test(u)){ toast("Paste a full link starting with https://"); urlIn.focus(); return; }
+      setInfoLink(d.id, u, labelIn.value.trim() || "Infographic"); toast("Link saved. It will appear on your other devices."); draw();
+    };
+    const ta = el("textarea", { readonly: true, style: "min-height:130px;font-size:.85rem;line-height:1.45", "aria-label": "Prompt" }); ta.value = infographicPrompt(d);
+    const pdf = d.file_attached ? el("button", { class: "btn line", text: "Open the PDF", onclick: () => { const w = window.open("about:blank", "_blank"); openPdf(d.id, w); } }) : null;
+    setKids(box,
+      el("div", { class: "section" }, el("h3", { text: "Your infographics" }),
+        gal || el("p", { class: "hint", text: "None yet. Make one with the prompt below, download it, then add it here." })),
+      el("div", { class: "section" }, el("h3", { text: "Add one" }),
+        el("label", { class: "field" }, el("span", { text: "Name" }), labelIn),
+        el("div", { class: "actions" }, el("button", { class: "btn", text: "Add image", onclick: () => fileIn.click() }), fileIn),
+        el("p", { class: "hint", text: "The image is kept on this device. To see it on your other devices too, also save its share link:" }),
+        el("label", { class: "field" }, el("span", { text: "Share link" }), urlIn),
+        el("div", { class: "actions" }, el("button", { class: "btn line", text: "Save link", onclick: saveLink }), pasteBtn)),
+      el("div", { class: "section" }, el("h3", { text: "Prompt" }), ta,
+        el("div", { class: "actions" },
+          el("button", { class: "btn", text: "Copy prompt", onclick: async () => toast(await copyTextSafe(ta.value) ? "Prompt copied." : "Couldn’t copy. Select the text and copy it instead.") }),
+          navigator.share ? el("button", { class: "btn line", text: "Share…", onclick: async () => { try { await navigator.share({ title: "Infographic prompt", text: ta.value }); } catch (e) {} } }) : null,
+          pdf),
+        el("ol", { class: "hint", style: "padding-left:1.2rem;line-height:1.6" },
+          el("li", { text: "In NotebookLM, add the paper’s PDF to a notebook." }),
+          el("li", { text: "In the Studio panel, tap the pencil next to Infographic. Choose Portrait and Standard detail, leave the style on automatic, and paste the prompt." }),
+          el("li", { text: "When it’s ready, use its ⋯ menu to Download (as a PNG) and, if you like, Share to copy its link." }),
+          el("li", { text: "Back here, tap Add image and pick the download, and save the link for your other devices." })),
+        el("p", { class: "hint", text: "The prompt also works in other AI image makers: attach the PDF and paste it." })));
+  };
+  quizBody(el("h2", { text: "Infographic" }), el("p", { class: "meta", text: d.title || "" }), box);
+  draw();
+}
+
 /* ================= Export for Claude ================= */
 /** Text covered by highlight positions. */
 function coverText(m, positions){
@@ -6647,7 +7822,7 @@ async function buildExport(docs, incAnn, incText, onStatus){
     if (ids.isbn) meta.push("ISBN: " + ids.isbn);
     if (d.tags && d.tags.length) meta.push("Tags: " + d.tags.join(", "));
     if (folderNames.get(d.id)) meta.push("Folders: " + folderNames.get(d.id).join(", "));
-    meta.push("Status: " + (d.read ? "read" : "unread") + (d.starred ? ", starred" : ""));
+    meta.push("Status: " + READ_STATES.find(r => r[0] === readStatus(d.id))[1].toLowerCase() + (d.starred ? ", starred" : ""));
     meta.forEach(x => out.push("- " + x)); out.push("");
     if (d.abstract) out.push("### Abstract", "", d.abstract.trim(), "");
     let model = null, cachedAnns = null;
@@ -6768,6 +7943,7 @@ async function start(){
     S.folders = (await DB.get("folders")) || []; S.members = (await DB.get("members")) || {};
   } catch (e) {}
   render();
+  setTimeout(checkForUpdate, 4000);
   if (!clientId()) return;
   if (!tokenValid() && S.meta.everSignedIn && navigator.onLine){
     let tried = false; try { tried = sessionStorage.getItem("mfe-auto") === "1"; sessionStorage.setItem("mfe-auto", "1"); } catch (e) { tried = true; }
@@ -6781,6 +7957,26 @@ async function start(){
   }
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && tokenValid() && Date.now() - (S.meta.lastSyncAt || 0) > 60000) sync(); });
+/* ----- Update check -----
+   Phones and the Boox can keep running an old cached copy of the app for a long time after a new one
+   is uploaded. This fetches the published page, bypassing the cache, and if it has a higher
+   APP_VERSION shows a bar offering to update. Updating refreshes the cached copy, then reloads. */
+let UPDATE_CHECKED = 0;
+/** Checks for a newer published version (at most every 20 minutes) and offers to update. */
+async function checkForUpdate(){
+  if (Date.now() - UPDATE_CHECKED < 20 * 60000 || !navigator.onLine || location.hash.startsWith("#listen=")) return;
+  UPDATE_CHECKED = Date.now();
+  try {
+    const res = await fetch(location.pathname, { cache: "reload" });
+    const m = res.ok && /const APP_VERSION = (\d+);/.exec(await res.text());
+    if (!m || +m[1] <= APP_VERSION || $("#updateBar")) return;
+    const bar = el("div", { id: "updateBar", class: "update-bar", role: "status" },
+      el("span", { text: "A new version of Papers (" + m[1] + ") is ready." }),
+      el("button", { class: "btn small", text: "Update", onclick: () => location.reload() }));
+    document.body.append(bar);
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkForUpdate(); });
 window.addEventListener("online", () => { if (tokenValid()) sync(); });
 setInterval(() => { if (document.visibilityState === "visible" && tokenValid()) sync(); }, 3 * 60000);
 setInterval(() => { if (built && !S.syncing) setStatus(statusText()); if (S.tok && !tokenValid() && built) { render(); } }, 30000);
