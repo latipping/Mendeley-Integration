@@ -150,6 +150,14 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .rq-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .rq-tools .pick-btn{padding:7px 10px 7px 10px;font-size:.84rem}
 .rq-status{margin:8px 0 4px}
+/* Considered marks on a research question's list */
+.impl-rq.has-tick{position:relative;padding-right:46px}
+.impl-rq.has-tick > .consider-box{position:absolute;top:10px;right:10px}
+.consider-box{flex:none;appearance:none;-webkit-appearance:none;width:26px;height:26px;margin:0;border:2px solid var(--muted);border-radius:7px;background:var(--surface);cursor:pointer;display:grid;place-content:center}
+.consider-box::after{content:"";width:12px;height:7px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(-45deg) translate(1px,-1px);opacity:0}
+.consider-box:checked{background:var(--accent);border-color:var(--accent)}
+.consider-box:checked::after{opacity:1}
+.considered-item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
@@ -1222,7 +1230,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 100;
+const APP_VERSION = 101;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -4225,12 +4233,12 @@ function rqHashOf(context, questions, guidance){
   return String(h >>> 0);
 }
 /** All research projects stored on this device. */
-function rqStore(){ const s = lsGet(RQ_KEY, null); const o = s && Array.isArray(s.projects) ? s : { projects: [] }; if (!o.status || typeof o.status !== "object") o.status = {}; if (!o.pods || typeof o.pods !== "object") o.pods = {}; if (!o.infos || typeof o.infos !== "object") o.infos = {}; return o; }
+function rqStore(){ const s = lsGet(RQ_KEY, null); const o = s && Array.isArray(s.projects) ? s : { projects: [] }; if (!o.status || typeof o.status !== "object") o.status = {}; if (!o.pods || typeof o.pods !== "object") o.pods = {}; if (!o.infos || typeof o.infos !== "object") o.infos = {}; if (!o.done || typeof o.done !== "object") o.done = {}; return o; }
 /** Compact signature of the store, to tell whether two copies differ. */
 function rqSig(s){
   const st = s.status || {};
   const links = pd => JSON.stringify(Object.keys(pd || {}).sort().map(k => k + JSON.stringify(Object.keys(pd[k]).sort().map(u => u + pd[k][u][1] + (pd[k][u][2] ? "x" : "")))));
-  return JSON.stringify(Object.keys(st).sort().map(k => k + st[k][0] + st[k][1])) + links(s.pods) + links(s.infos) + JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
+  return JSON.stringify(Object.keys(st).sort().map(k => k + st[k][0] + st[k][1])) + links(s.pods) + links(s.infos) + links(s.done) + JSON.stringify((s.projects || []).slice().sort((a, b) => a.id < b.id ? -1 : 1).map(p => [p.id, p.name, !!p.main, !!p.archived, p.metaAt || 0,
     (p.versions || []).slice().sort((a, b) => a.uid < b.uid ? -1 : 1).map(v => v.uid)]));
 }
 /** Saves the store and schedules syncing it to Mendeley. */
@@ -4275,7 +4283,8 @@ function rqMerge(a, b){
       if (!Array.isArray(v)) return; out[id] = out[id] || {};
       if (!out[id][u] || v[1] > out[id][u][1]) out[id][u] = v.slice(0, 3);
     }))); return out; };
-  return { projects: projects, status: status, pods: mergeLinks("pods"), infos: mergeLinks("infos") };
+  // "Considered" marks use the same shape: done["project:RQ"][paperId] = ["", time, removed]
+  return { projects: projects, status: status, pods: mergeLinks("pods"), infos: mergeLinks("infos"), done: mergeLinks("done") };
 }
 /** A question by id from version v, or the latest version that has it. */
 function rqQuestion(p, id, v){
@@ -4409,13 +4418,13 @@ function rqHideSettingsDocs(){
 }
 /** Encodes the store as note text for the settings entry (base64, so Mendeley can't alter it). */
 function rqEncode(s){
-  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects, status: s.status || {}, pods: s.pods || {}, infos: s.infos || {} }))));
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, projects: s.projects, status: s.status || {}, pods: s.pods || {}, infos: s.infos || {}, done: s.done || {} }))));
   return RQ_NOTE_HEAD + " [[PAPERS:" + b64 + "]]";
 }
 /** Reads the store back from note text, or null. */
 function rqDecode(text){
   const m = /\[\[PAPERS:([A-Za-z0-9+\/=\s]+)\]\]/.exec(String(text || "")); if (!m) return null;
-  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects, status: j.status || {}, pods: j.pods || {}, infos: j.infos || {} } : null; } catch (e) { return null; }
+  try { const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/\s+/g, ""))))); return j && Array.isArray(j.projects) ? { projects: j.projects, status: j.status || {}, pods: j.pods || {}, infos: j.infos || {}, done: j.done || {} } : null; } catch (e) { return null; }
 }
 /** Two-way sync of research projects with the hidden Mendeley entry: merges what's there, then writes back if this device has more. Creates the entry if needed. */
 async function rqSyncRemote(){
@@ -4439,7 +4448,7 @@ async function rqSyncRemote(){
     const local = rqStore();
     const merged = remote ? rqMerge(local, remote) : local;
     if (rqSig(merged) !== rqSig(local)){ lsSet(RQ_KEY, merged); rqAdoptLegacy(); if (!$("#sheet").classList.contains("open")) render(); else if (sheetMode === "doc") fillSheet(); }
-    if ((merged.projects.length || Object.keys(merged.status || {}).length || Object.keys(merged.pods || {}).length || Object.keys(merged.infos || {}).length) && (!remote || rqSig(merged) !== rqSig(remote))){
+    if ((merged.projects.length || Object.keys(merged.status || {}).length || Object.keys(merged.pods || {}).length || Object.keys(merged.infos || {}).length || Object.keys(merged.done || {}).length) && (!remote || rqSig(merged) !== rqSig(remote))){
       if (!docId){
         const d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify({ type: "generic", title: RQ_DOC_TITLE, tags: [RQ_DOC_TAG],
           abstract: "The Papers app keeps your research projects and question versions in this entry's note, so they sync between your devices. It's hidden inside Papers. Please don't delete it." }) });
@@ -5742,11 +5751,12 @@ async function openRqOverview(){
     }
   });
   const cards = PV.questions.map(q => {
-    let hi = 0, med = 0;
-    all.forEach(x => { const r = x.r.rqs.find(y => y.id === q.id); if (!r) return; if (r.relevance === "high") hi++; else if (r.relevance === "medium") med++; });
+    let hi = 0, med = 0, cons = 0;
+    all.forEach(x => { const r = x.r.rqs.find(y => y.id === q.id); if (!r) return; if (r.relevance === "high") hi++; else if (r.relevance === "medium") med++; else return; if (consideredAt(P.id, q.id, x.d.id)) cons++; });
     return el("button", { class: "impl-rq", style: "display:block;width:100%;text-align:left;cursor:pointer;color:var(--ink)", onclick: () => openRqList(q.id, "high") },
       el("div", { class: "impl-head" }, el("span", { class: "impl-id", text: q.id }),
-        el("span", { class: "impl-tag lvl-high", text: hi + " high" }), el("span", { class: "impl-tag lvl-medium", text: med + " medium" })),
+        el("span", { class: "impl-tag lvl-high", text: hi + " high" }), el("span", { class: "impl-tag lvl-medium", text: med + " medium" }),
+        cons ? el("span", { class: "hint", text: cons + " of " + (hi + med) + " considered" }) : null),
       el("p", { class: "impl-q", style: "color:var(--ink)", text: q.text }));
   });
   const older = all.filter(x => x.stale).reduce((m, x) => { const f = rqFindVersion(x.r, P.id); const k = f.v ? "version " + rqNo(P, f.v) : "older questions not saved as a version"; m[k] = (m[k] || 0) + 1; return m; }, {});
@@ -5876,6 +5886,26 @@ async function rankRq(P, rqId, onStatus){
 }
 /** Words for a consistency ratio: below 0.1 is Saaty's usual threshold for acceptable judgements. */
 function crWords(cr){ return cr <= 0.1 ? "good" : cr <= 0.2 ? "fair" : "patchy"; }
+/* ----- "Considered" marks -----
+   For each research question, papers can be marked as considered: reviewed, and their findings brought into the
+   thesis. Marked papers move to a Considered list at the bottom of the question's screen, so what's left is
+   what still needs doing. Marks belong to the question id (so they carry over to new versions of the questions)
+   and sync between devices in the hidden Mendeley entry. */
+/** When paper docId was marked considered for question rqId of project pid (a time), or 0. */
+function consideredAt(pid, rqId, docId){ const v = (rqStore().done[pid + ":" + rqId] || {})[docId]; return v && !v[2] ? v[1] : 0; }
+/** Marks a paper considered (on true) or not, for one question, and queues it to sync. */
+function setConsidered(pid, rqId, docId, on){
+  const s = rqStore(), k = pid + ":" + rqId;
+  s.done[k] = s.done[k] || {}; s.done[k][docId] = ["", Date.now(), !on];
+  rqSave(s);
+}
+/** Redraws the screen with fn while keeping the scroll position, so marking a paper doesn't jump back to the top. */
+async function keepScroll(fn){
+  let sc = $("#sheetBody"); while (sc && sc.scrollTop === 0 && sc !== document.body) sc = sc.parentElement;
+  const top = sc ? sc.scrollTop : 0;
+  await fn();
+  if (sc) sc.scrollTop = top;
+}
 // Current random order for a question's list, kept so returning to the list (Back) shows the same shuffle
 let RQ_SHUFFLE = { key: "", ids: [] };
 /** Papers rated relevant to one question, filterable by level and role.
@@ -5928,10 +5958,18 @@ async function openRqList(rqId, level, role, sort, reshuffle){
     roles.length > 1 ? pickMenu("Role", [["", "Any role"]].concat(roles.map(rl => [rl, rl[0].toUpperCase() + rl.slice(1)])), role || "", v => openRqList(rqId, level, v || null, sort, true)) : null,
     pickMenu("Order", sortItems, curSort, v => openRqList(rqId, level, role, v, v === "shuffle")),
     (b => { b.setAttribute("aria-pressed", String(shuffled)); return b; })(iconBtn("shuffle", shuffled ? "Shuffle again" : "Random order", () => { NAV.replaying = true; openRqList(rqId, level, role, "shuffle", true); })));
-  // One short status line: count, ranking date, unranked count, then Re-rank
+  // Papers still to consider come first; considered ones move to their own list at the bottom (most recent first)
+  const todo = rows.filter(x => !consideredAt(P.id, rqId, x.d.id));
+  const doneRows = rows.filter(x => consideredAt(P.id, rqId, x.d.id)).sort((a, b) => consideredAt(P.id, rqId, b.d.id) - consideredAt(P.id, rqId, a.d.id));
+  const redraw = () => keepScroll(() => { NAV.replaying = true; return openRqList(rqId, level, role, sort); });
+  const mark = (x, on) => { setConsidered(P.id, rqId, x.d.id, on); toast(on ? "Moved to Considered." : "Moved back to the list."); redraw(); };
+  // Tick box in the card's top corner: ticking moves the paper to the Considered list, unticking moves it back
+  const tickBox = (x, on) => { const b = el("input", { type: "checkbox", class: "consider-box", "aria-label": "Considered: " + (x.d.title || "Untitled") });
+    b.checked = on; b.addEventListener("change", () => mark(x, b.checked)); return b; };
+  // One short status line: count, how many considered, ranking date, unranked count, then Re-rank
   const rankBox = () => el("div", {},
     el("p", { class: "hint rq-status" },
-      rows.length + " paper" + (rows.length === 1 ? "" : "s") +
+      rows.length + " paper" + (rows.length === 1 ? "" : "s") + (doneRows.length ? ", " + doneRows.length + " considered" : "") +
       (rank ? ". Ranked " + new Date(rank.made).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + (unranked ? ", " + unranked + " not yet" : "") +
         (rank.ver !== (rqCurrent(P) || {}).uid ? ", questions changed since" : "") + ". " : ". "), rankBtn),
     rankStatus);
@@ -5939,7 +5977,7 @@ async function openRqList(rqId, level, role, sort, reshuffle){
   const chip = (label, on, fn) => el("button", { class: "chip", "aria-pressed": String(on), text: label, onclick: fn });
   const copy = async () => {
     const txt = q.id + ": " + q.text + "\n" + (level === "high" ? "High relevance" : "High and medium relevance") + (role ? ", " + role : "") + " (" + rows.length + " papers)\n\n" +
-      rows.map(x => "- " + (score(x) ? "Score " + score(x) + ". " : "") + shortCite(x.d) + ". " + (x.d.title || "") + " [" + x.r.relevance + (x.r.role ? ", " + x.r.role : "") + "]\n  " + x.r.implications + (x.r.evidence.length ? "\n  Pages: " + x.r.evidence.filter(e => e.page).map(e => e.page).join(", ") : "")).join("\n\n");
+      rows.map(x => "- " + (consideredAt(P.id, rqId, x.d.id) ? "[Considered] " : "") + (score(x) ? "Score " + score(x) + ". " : "") + shortCite(x.d) + ". " + (x.d.title || "") + " [" + x.r.relevance + (x.r.role ? ", " + x.r.role : "") + "]\n  " + x.r.implications + (x.r.evidence.length ? "\n  Pages: " + x.r.evidence.filter(e => e.page).map(e => e.page).join(", ") : "")).join("\n\n");
     toast(await copyTextSafe(txt) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
   };
   $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "All RQs", onclick: openRqOverview }));
@@ -5948,7 +5986,8 @@ async function openRqList(rqId, level, role, sort, reshuffle){
     el("p", { class: "impl-q", style: "font-size:.92rem;margin:4px 0 10px", text: q.text }),
     toolbar(),
     rankBox(),
-    ...rows.map(x => el("div", { class: "impl-rq" },
+    rows.length && !todo.length ? el("p", { class: "impl-q", style: "color:var(--ink)", text: "All considered." }) : null,
+    ...todo.map(x => el("div", { class: "impl-rq has-tick" }, tickBox(x, false),
       // Score out of 100 with a bar, when ranked
       score(x) ? el("div", { class: "rank-row", "aria-label": "Relevance score " + score(x) + " out of 100" },
         el("span", { class: "rank-num", text: String(score(x)) }),
@@ -5959,6 +5998,14 @@ async function openRqList(rqId, level, role, sort, reshuffle){
         x.stale ? el("span", { class: "hint", text: (f => f.v ? "made with version " + rqNo(P, f.v) : "made with earlier questions")(rqFindVersion(x.r, P.id)) }) : null),
       el("p", { class: "impl-body", text: x.r.implications }),
       x.r.evidence.some(e => e.page) && x.d.file_attached ? el("div", { class: "tags" }, ...Array.from(new Set(x.r.evidence.filter(e => e.page).map(e => e.page))).map(p => el("button", { class: "btn line small", text: "p. " + p, onclick: () => openReaderAt(x.d.id, p) }))) : null)),
+    // The Considered list: compact rows with when each was marked, and a way to move it back
+    doneRows.length ? el("div", { class: "section" },
+      el("h3", { text: "Considered (" + doneRows.length + ")" }),
+      ...doneRows.map(x => el("div", { class: "considered-item" },
+        tickBox(x, true),
+        el("div", { style: "flex:1;min-width:0" },
+          el("button", { class: "src-title", style: "font-size:.95rem", onclick: () => { randomPick = false; openSheet(x.d.id); } }, (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
+          el("div", { class: "hint", text: LEVEL_LABEL[x.r.relevance] + (x.r.role ? ", " + x.r.role : "") + ". Considered " + new Date(consideredAt(P.id, rqId, x.d.id)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + "." }))))) : null,
     rows.length ? el("div", { class: "actions" },
       el("button", { class: "btn", text: "Copy list", onclick: copy }),
       el("button", { class: "btn line", text: "E-book of these", onclick: () => openEbook(rows.map(x => x.d), q.id + (level === "high" ? " high relevance" : " relevant papers")) })) :
