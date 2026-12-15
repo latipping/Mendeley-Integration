@@ -158,6 +158,12 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .consider-box:checked{background:var(--accent);border-color:var(--accent)}
 .consider-box:checked::after{opacity:1}
 .considered-item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+/* Copy & paste dialog for AI requests */
+.cp{position:fixed;inset:0;z-index:47;background:rgba(10,14,20,.35);display:flex;align-items:flex-end;justify-content:center}
+.cp-in{width:100%;max-width:640px;max-height:92vh;overflow-y:auto;background:var(--surface);border-radius:18px 18px 0 0;padding:14px 16px calc(env(safe-area-inset-bottom,0px) + 18px);box-shadow:0 -8px 30px rgba(0,0,0,.2)}
+.cp-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cp-head h2{margin:0;font-size:1.2rem}
+.cp textarea{width:100%}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
@@ -1230,7 +1236,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 101;
+const APP_VERSION = 102;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -3796,12 +3802,12 @@ function gemError(status, body){
 const OAI_KEY = "mfe-openai";
 // OpenAI settings: key and model.
 const oai = () => lsGet(OAI_KEY, {});
-// Which AI is in use: gemini or openai.
-const aiProvider = () => (gem().provider === "openai" && oai().key) ? "openai" : "gemini";
+// Which AI is in use: gemini, openai, or paste (Copy & paste: the user runs each request in any chat AI themselves).
+const aiProvider = () => gem().provider === "paste" ? "paste" : (gem().provider === "openai" && oai().key) ? "openai" : "gemini";
 // Model name in use.
-const aiModel = () => aiProvider() === "openai" ? (oai().model || "") : (gem().model || "gemini-3.6-flash");
-// True when the chosen AI has a key (and model).
-const aiKeyReady = () => aiProvider() === "openai" ? !!(oai().key && oai().model) : !!gem().key;
+const aiModel = () => aiProvider() === "paste" ? "copy and paste" : aiProvider() === "openai" ? (oai().model || "") : (gem().model || "gemini-3.6-flash");
+// True when the chosen AI is ready to use (a key and model, or Copy & paste, which needs neither).
+const aiKeyReady = () => aiProvider() === "paste" ? true : aiProvider() === "openai" ? !!(oai().key && oai().model) : !!gem().key;
 /** Converts a Gemini response schema into OpenAI's JSON schema format. */
 function toOpenAISchema(s){
   if (!s || typeof s !== "object") return s;
@@ -3852,6 +3858,76 @@ async function openaiGenerate(geminiBody, timeoutMs){
   if (!text) throw new Error(body.status === "incomplete" ? "OpenAI stopped early (" + ((body.incomplete_details && body.incomplete_details.reason) || "incomplete") + "). Try again." : "OpenAI didn’t return an answer.");
   return { candidates: [{ finishReason: "STOP", content: { parts: [{ text: text }] } }] };
 }
+/* ----- Copy & paste mode -----
+   Instead of calling an API, each AI request is shown as a prompt to copy into any chat AI (Claude, ChatGPT,
+   Gemini…). The user pastes the reply back and it's returned in Gemini's shape, so every AI feature works
+   unchanged. Requests that need structured data ask for JSON, and the pasted reply is checked before use. */
+// Counts requests in a run (a quiz may need more than one) and remembers a recent Cancel, so loops stop asking.
+const CP = { n: 0, last: 0, cancelledAt: 0 };
+/** Pulls JSON out of a pasted chat reply (which may have code fences or a sentence around it). Returns the JSON text or null. */
+function extractJson(t){
+  const s = String(t || "").replace(/```(?:json)?/gi, "").trim();
+  try { JSON.parse(s); return s; } catch (e) {}
+  const starts = [s.indexOf("{"), s.indexOf("[")].filter(i => i >= 0);
+  if (!starts.length) return null;
+  const a = Math.min(...starts), close = s[a] === "{" ? "}" : "]";
+  for (let b = s.lastIndexOf(close); b > a; b = s.lastIndexOf(close, b - 1)){
+    try { const x = s.slice(a, b + 1); JSON.parse(x); return x; } catch (e) {}
+  }
+  return null;
+}
+/** Shares or downloads one attachment of a request (a page image), so it can be added to the chat. */
+async function cpSaveAttachment(part, i){
+  const bin = atob(part.inlineData.data), arr = new Uint8Array(bin.length);
+  for (let k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
+  const ext = (part.inlineData.mimeType.split("/")[1] || "bin").replace("jpeg", "jpg");
+  const file = new File([arr], "attachment-" + (i + 1) + "." + ext, { type: part.inlineData.mimeType });
+  if (navigator.canShare && navigator.canShare({ files: [file] })){ try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const a = el("a", { href: URL.createObjectURL(file), download: file.name }); document.body.append(a); a.click(); a.remove();
+}
+/** Copy & paste version of an AI request: shows the prompt, waits for the pasted reply, and returns it in Gemini's shape. */
+function pasteGenerate(geminiBody){
+  if (Date.now() - CP.cancelledAt < 4000) return Promise.reject(Object.assign(new Error("Cancelled."), { cancelled: true }));
+  if (Date.now() - CP.last > 90000) CP.n = 0; CP.n++;
+  const parts = (geminiBody.contents || []).flatMap(c => c.parts || []);
+  const files = parts.filter(p => p.inlineData);
+  const gc = geminiBody.generationConfig || {};
+  const wantJson = !!(gc.responseSchema || gc.responseMimeType === "application/json");
+  const prompt = parts.filter(p => typeof p.text === "string").map(p => p.text).join("\n\n") +
+    (files.length ? "\n\n(" + (files.length === 1 ? "The image is attached." : files.length + " images are attached.") + ")" : "") +
+    (gc.responseSchema ? "\n\nReply with only JSON (no other text) that follows this JSON schema:\n" + JSON.stringify(toOpenAISchema(gc.responseSchema))
+      : wantJson ? "\n\nReply with only valid JSON, with no other text." : "");
+  return new Promise((resolve, reject) => {
+    const ta = el("textarea", { readonly: true, "aria-label": "Prompt", style: "min-height:110px;font-size:.82rem;line-height:1.4" }); ta.value = prompt;
+    const reply = el("textarea", { "aria-label": "Reply", placeholder: "Paste the AI’s reply here", style: "min-height:130px;font-size:.88rem;line-height:1.4" });
+    const msg = el("p", { class: "hint", "aria-live": "polite" });
+    const close = () => { box.remove(); document.removeEventListener("keydown", esc); CP.last = Date.now(); };
+    const cancel = () => { close(); CP.cancelledAt = Date.now(); reject(Object.assign(new Error("Cancelled."), { cancelled: true })); };
+    const esc = e => { if (e.key === "Escape") cancel(); };
+    const use = () => {
+      let t = reply.value.trim();
+      if (!t){ msg.textContent = "Paste the reply first."; return; }
+      if (wantJson){ const j = extractJson(t); if (!j){ msg.textContent = "That doesn’t look like the JSON the app asked for. Check you copied the whole reply, or ask the AI to reply with only the JSON."; return; } t = j; }
+      close(); resolve({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: t }] } }] });
+    };
+    const box = el("div", { class: "cp", role: "dialog", "aria-modal": "true", "aria-label": "Copy and paste" },
+      el("div", { class: "cp-in" },
+        el("div", { class: "cp-head" }, el("h2", { text: "Copy & paste" + (CP.n > 1 ? " · request " + CP.n : "") }),
+          el("button", { class: "btn quiet", text: "Cancel", onclick: cancel })),
+        el("p", { class: "hint", text: "Copy the prompt into a new chat in Claude, ChatGPT or any AI" + (files.length ? ", attach the image" + (files.length > 1 ? "s" : "") : "") + ", then paste its whole reply below." }),
+        ta,
+        el("div", { class: "actions" },
+          el("button", { class: "btn", text: "Copy prompt", onclick: async () => toast(await copyTextSafe(ta.value) ? "Prompt copied." : "Couldn’t copy. Select the text and copy it instead.") }),
+          navigator.share ? el("button", { class: "btn line", text: "Share…", onclick: async () => { try { await navigator.share({ text: ta.value }); } catch (e) {} } }) : null,
+          ...files.map((f, i) => el("button", { class: "btn line", text: files.length > 1 ? "Save image " + (i + 1) : "Save image", onclick: () => cpSaveAttachment(f, i) }))),
+        reply,
+        el("div", { class: "actions" },
+          el("button", { class: "btn", text: "Use reply", onclick: use }),
+          navigator.clipboard && navigator.clipboard.readText ? el("button", { class: "btn line", text: "Paste", onclick: async () => { try { reply.value = await navigator.clipboard.readText(); msg.textContent = ""; } catch (e) { msg.textContent = "Couldn’t read the clipboard. Press and hold in the box and choose Paste."; } } }) : null),
+        msg));
+    document.body.append(box); document.addEventListener("keydown", esc);
+  });
+}
 /** Lists OpenAI models the key can use. */
 async function openaiModels(key){
   let res;
@@ -3866,6 +3942,7 @@ async function openaiModels(key){
 /** Calls the Gemini API (or OpenAI, when chosen) with a timeout and clear errors. */
 async function gemFetch(path, init, timeoutMs){
   if (/:generateContent$/.test(path) && aiProvider() === "openai") return openaiGenerate(JSON.parse(init.body), timeoutMs);
+  if (/:generateContent$/.test(path) && aiProvider() === "paste") return pasteGenerate(JSON.parse(init.body));
   const g = gem(); if (!g.key) throw new Error("Add your Gemini API key first.");
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs || 30000);
   let res;
@@ -4005,7 +4082,7 @@ function openGeminiSettings(after){
   navEnter(openGeminiSettings, arguments, "AI settings", true);
   sheetMode = "quiz";
   const g = gem(), o = oai();
-  let provider = g.provider === "openai" ? "openai" : "gemini";
+  let provider = g.provider === "openai" ? "openai" : g.provider === "paste" ? "paste" : "gemini";
   // Gemini
   const keyIn = el("input", { type: "password", autocomplete: "off", autocapitalize: "off", autocorrect: "off", placeholder: "Paste your Gemini API key", "aria-label": "Gemini API key" });
   keyIn.value = g.key || "";
@@ -4051,11 +4128,16 @@ function openGeminiSettings(after){
   oModelSel.addEventListener("change", () => lsSet(OAI_KEY, Object.assign(oai(), { model: oModelSel.value })));
   const choose = el("div", { class: "filters", style: "flex-wrap:wrap" });
   const geminiBox = el("div", {}), openaiBox = el("div", {});
+  // Copy & paste: no key needed; each request is copied into any chat AI and the reply pasted back
+  const pasteBox = el("div", { class: "section" }, el("h3", { text: "Copy & paste" }),
+    el("p", { class: "hint", text: "No API key needed. Each time the app needs the AI, it shows a prompt to copy into Claude, ChatGPT or any chat AI, and you paste the reply back. Ask my library still needs a Gemini key for its index." }));
   const paint = () => {
     choose.replaceChildren(
       el("button", { class: "chip", "aria-pressed": String(provider === "gemini"), text: "Gemini", onclick: () => { provider = "gemini"; paint(); } }),
-      el("button", { class: "chip", "aria-pressed": String(provider === "openai"), text: "OpenAI (ChatGPT Pro credits)", onclick: () => { provider = "openai"; paint(); } }));
+      el("button", { class: "chip", "aria-pressed": String(provider === "openai"), text: "OpenAI (ChatGPT Pro credits)", onclick: () => { provider = "openai"; paint(); } }),
+      el("button", { class: "chip", "aria-pressed": String(provider === "paste"), text: "Copy & paste", onclick: () => { provider = "paste"; paint(); } }));
     openaiBox.hidden = provider !== "openai";
+    pasteBox.hidden = provider !== "paste";
   };
   setKids(openaiBox,
     el("div", { class: "section" }, el("h3", { text: "OpenAI" }),
@@ -4085,7 +4167,7 @@ function openGeminiSettings(after){
   quizBody(
     el("h2", { text: "AI settings" }),
     el("p", { text: "Choose which AI writes summaries, quizzes, My research analyses, translations, library answers and details read from PDFs." }),
-    choose, openaiBox, geminiBox,
+    choose, pasteBox, openaiBox, geminiBox,
     el("div", { class: "actions" },
       el("button", { class: "btn", text: after ? "Save and continue" : "Save", onclick: () => {
         const gk = keyIn.value.trim(), ok = oKeyIn.value.trim();
@@ -4094,7 +4176,7 @@ function openGeminiSettings(after){
         if (provider === "openai" && !(ok && (oModelSel.value || oai().model))){ oStatus.textContent = "Paste your OpenAI key and tap Check key to choose a model first."; return; }
         if (provider === "gemini" && !gk){ status.textContent = "Paste your Gemini key first."; return; }
         lsSet(GEM_KEY, Object.assign(gem(), { provider: provider }));
-        if (after) after(); else { sheetMode = "doc"; closeSheet(); toast("AI settings saved. Using " + (provider === "openai" ? "OpenAI" : "Gemini") + "."); }
+        if (after) after(); else { sheetMode = "doc"; closeSheet(); toast("AI settings saved. Using " + (provider === "openai" ? "OpenAI" : provider === "paste" ? "Copy & paste" : "Gemini") + "."); }
       }})));
   $("#sheet").classList.add("open");
 }
@@ -5737,6 +5819,7 @@ async function openRqOverview(){
         for (;;){
           try { await makeImplications(d, t => { status.textContent = "Paper " + (n + 1) + " of " + todo.length + ": " + (d.title || "").slice(0, 50) + ". " + t; }, P.id); n++; break; }
           catch (e) {
+            if (e.cancelled){ BATCH.stop = true; break; } // Copy & paste: Cancel stops the whole batch
             if (e.status === 429 && /per ?day|perday|daily|RPD/i.test(e.raw || "")){ BATCH.stop = true; daily = true; break; }
             if (e.status === 429 && tries++ < 3){ status.textContent = "The AI asked to slow down. Waiting 30 seconds…"; await new Promise(r => setTimeout(r, 30000)); continue; }
             failed++; n++; break;
