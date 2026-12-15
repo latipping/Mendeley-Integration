@@ -1236,7 +1236,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 102;
+const APP_VERSION = 104;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -3862,19 +3862,80 @@ async function openaiGenerate(geminiBody, timeoutMs){
    Instead of calling an API, each AI request is shown as a prompt to copy into any chat AI (Claude, ChatGPT,
    Gemini…). The user pastes the reply back and it's returned in Gemini's shape, so every AI feature works
    unchanged. Requests that need structured data ask for JSON, and the pasted reply is checked before use. */
-// Counts requests in a run (a quiz may need more than one) and remembers a recent Cancel, so loops stop asking.
-const CP = { n: 0, last: 0, cancelledAt: 0 };
-/** Pulls JSON out of a pasted chat reply (which may have code fences or a sentence around it). Returns the JSON text or null. */
+// Remembers a recent Cancel, so loops (such as analysing every paper) stop asking.
+const CP = { last: 0, cancelledAt: 0 };
+/** Repairs common slips in JSON pasted from a chat: curly or single quotes, unescaped quotes or line breaks inside
+    text, trailing commas, comments, unquoted keys and Python-style True/False/None. Returns the repaired text. */
+function repairJson(src){
+  const s = String(src).replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\u00a0/g, " ");
+  const DQ = "\"“”„‟″〝〞＂", SQ = "'‘’‚‛′";
+  const sigAt = i => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
+  const nextSig = i => s[sigAt(i)];
+  // A quote ends the text only if what follows fits JSON: : } ] or the end, or a comma followed by another value
+  const closesHere = i => {
+    const j = sigAt(i + 1), n = s[j];
+    if (n === undefined || ":}]".includes(n)) return true;
+    if (n !== ",") return false;
+    const m = s[sigAt(j + 1)];
+    return m === undefined || (DQ + SQ + "{[-}]").includes(m) || /[0-9tfnTFN]/.test(m);
+  };
+  let out = "", i = 0;
+  while (i < s.length){
+    const c = s[i];
+    // A string: opened by any double quote (or a single quote), closed only by a quote followed by , : } ] or the end,
+    // so quotes inside the text (straight or curly) are kept as part of it
+    if (DQ.includes(c) || SQ.includes(c)){
+      const pool = DQ.includes(c) ? DQ : SQ; let str = ""; i++;
+      while (i < s.length){
+        const d = s[i];
+        if (d === "\\" && i + 1 < s.length){ str += s[i + 1] === "'" ? "'" : d + s[i + 1]; i += 2; continue; }
+        if (pool.includes(d) && closesHere(i)) break;
+        if (pool.includes(d)){ str += d === "\"" ? "\\\"" : d; i++; continue; }
+        if (d === "\n"){ str += "\\n"; i++; continue; }
+        if (d === "\r"){ i++; continue; }
+        if (d === "\t"){ str += "\\t"; i++; continue; }
+        if (pool === SQ && d === "\""){ str += "\\\""; i++; continue; }
+        str += d; i++;
+      }
+      out += "\"" + str + "\""; i++; continue;
+    }
+    // Comments
+    if (c === "/" && s[i + 1] === "/"){ while (i < s.length && s[i] !== "\n") i++; continue; }
+    if (c === "/" && s[i + 1] === "*"){ const e = s.indexOf("*/", i + 2); i = e < 0 ? s.length : e + 2; continue; }
+    // Bare words: Python literals, or an unquoted key
+    if (/[A-Za-z_$]/.test(c)){
+      let w = ""; while (i < s.length && /[\w$]/.test(s[i])) w += s[i++];
+      if (nextSig(i) === ":") out += JSON.stringify(w);
+      else out += { True: "true", False: "false", None: "null", undefined: "null", NaN: "null" }[w] || w;
+      continue;
+    }
+    out += c; i++;
+  }
+  return out.replace(/,(\s*[}\]])/g, "$1");
+}
+/** Pulls JSON out of a pasted chat reply (which may have code fences, a sentence around it, or small formatting slips).
+    Returns valid JSON text or null. */
 function extractJson(t){
-  const s = String(t || "").replace(/```(?:json)?/gi, "").trim();
-  try { JSON.parse(s); return s; } catch (e) {}
+  const s = String(t || "").replace(/```(?:json|javascript|js)?/gi, "").trim();
+  const ok = x => { try { JSON.parse(x); return true; } catch (e) { return false; } };
+  if (ok(s)) return s;
+  // The outermost object or array, as pasted, then repaired
   const starts = [s.indexOf("{"), s.indexOf("[")].filter(i => i >= 0);
   if (!starts.length) return null;
   const a = Math.min(...starts), close = s[a] === "{" ? "}" : "]";
   for (let b = s.lastIndexOf(close); b > a; b = s.lastIndexOf(close, b - 1)){
-    try { const x = s.slice(a, b + 1); JSON.parse(x); return x; } catch (e) {}
+    const x = s.slice(a, b + 1);
+    if (ok(x)) return x;
+    const r = repairJson(x); if (ok(r)) return r;
   }
-  return null;
+  // A reply cut off before its closing brackets: close what's open
+  const r = repairJson(s.slice(a)); const stack = [];
+  let inStr = false;
+  for (let k = 0; k < r.length; k++){ const ch = r[k];
+    if (inStr){ if (ch === "\\") k++; else if (ch === "\"") inStr = false; continue; }
+    if (ch === "\"") inStr = true; else if (ch === "{" || ch === "[") stack.push(ch === "{" ? "}" : "]"); else if (ch === "}" || ch === "]") stack.pop(); }
+  const closed = (inStr ? r + "\"" : r).replace(/[,:\s]+$/, "") + stack.reverse().join("");
+  return ok(closed) ? closed : null;
 }
 /** Shares or downloads one attachment of a request (a page image), so it can be added to the chat. */
 async function cpSaveAttachment(part, i){
@@ -3888,18 +3949,21 @@ async function cpSaveAttachment(part, i){
 /** Copy & paste version of an AI request: shows the prompt, waits for the pasted reply, and returns it in Gemini's shape. */
 function pasteGenerate(geminiBody){
   if (Date.now() - CP.cancelledAt < 4000) return Promise.reject(Object.assign(new Error("Cancelled."), { cancelled: true }));
-  if (Date.now() - CP.last > 90000) CP.n = 0; CP.n++;
   const parts = (geminiBody.contents || []).flatMap(c => c.parts || []);
   const files = parts.filter(p => p.inlineData);
   const gc = geminiBody.generationConfig || {};
   const wantJson = !!(gc.responseSchema || gc.responseMimeType === "application/json");
   const prompt = parts.filter(p => typeof p.text === "string").map(p => p.text).join("\n\n") +
     (files.length ? "\n\n(" + (files.length === 1 ? "The image is attached." : files.length + " images are attached.") + ")" : "") +
-    (gc.responseSchema ? "\n\nReply with only JSON (no other text) that follows this JSON schema:\n" + JSON.stringify(toOpenAISchema(gc.responseSchema))
-      : wantJson ? "\n\nReply with only valid JSON, with no other text." : "");
+    (wantJson ? "\n\n---\nIMPORTANT: how to reply. Your reply is read by software, not a person.\n" +
+      "- Reply with ONE valid JSON " + (gc.responseSchema && String(gc.responseSchema.type).toUpperCase() === "ARRAY" ? "array" : "object") + " and nothing else: no introduction, no explanation, no markdown, no code fences.\n" +
+      "- Use straight double quotes (\") for every key and text value, never curly quotes (“ ”) or single quotes. Escape any double quote inside text as \\\".\n" +
+      "- No trailing commas and no comments. Use true, false and null in lower case.\n" +
+      (gc.responseSchema ? "- Follow this JSON schema exactly, using these key names:\n" + JSON.stringify(toOpenAISchema(gc.responseSchema)) + "\n" : "") +
+      "- If the reply is long, still return the complete JSON in one message." : "");
   return new Promise((resolve, reject) => {
     const ta = el("textarea", { readonly: true, "aria-label": "Prompt", style: "min-height:110px;font-size:.82rem;line-height:1.4" }); ta.value = prompt;
-    const reply = el("textarea", { "aria-label": "Reply", placeholder: "Paste the AI’s reply here", style: "min-height:130px;font-size:.88rem;line-height:1.4" });
+    const reply = el("textarea", { "aria-label": "Reply", placeholder: "Paste the AI’s reply here", autocorrect: "off", autocapitalize: "off", spellcheck: "false", style: "min-height:130px;font-size:.88rem;line-height:1.4" });
     const msg = el("p", { class: "hint", "aria-live": "polite" });
     const close = () => { box.remove(); document.removeEventListener("keydown", esc); CP.last = Date.now(); };
     const cancel = () => { close(); CP.cancelledAt = Date.now(); reject(Object.assign(new Error("Cancelled."), { cancelled: true })); };
@@ -3912,7 +3976,7 @@ function pasteGenerate(geminiBody){
     };
     const box = el("div", { class: "cp", role: "dialog", "aria-modal": "true", "aria-label": "Copy and paste" },
       el("div", { class: "cp-in" },
-        el("div", { class: "cp-head" }, el("h2", { text: "Copy & paste" + (CP.n > 1 ? " · request " + CP.n : "") }),
+        el("div", { class: "cp-head" }, el("h2", { text: "Copy & paste" }),
           el("button", { class: "btn quiet", text: "Cancel", onclick: cancel })),
         el("p", { class: "hint", text: "Copy the prompt into a new chat in Claude, ChatGPT or any AI" + (files.length ? ", attach the image" + (files.length > 1 ? "s" : "") : "") + ", then paste its whole reply below." }),
         ta,
