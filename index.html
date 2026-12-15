@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+l<!DOCTYPE html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
@@ -164,6 +164,9 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .cp-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .cp-head h2{margin:0;font-size:1.2rem}
 .cp textarea{width:100%}
+/* Past questions catalogue */
+.ask-item{padding:10px 0;border-top:1px solid var(--line)}
+.ask-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
@@ -1236,7 +1239,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 104;
+const APP_VERSION = 105;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -5389,7 +5392,7 @@ async function askLibrary(question, prev, onStatus){
     read: readCount, titleOnly: titleOnly.length, failedPdfs: failedPdfs
   };
   const hist = (await DB.get("askhist").catch(() => null)) || [];
-  hist.unshift(result); await DB.set("askhist", hist.slice(0, 40)).catch(() => {});
+  hist.unshift(result); await DB.set("askhist", hist.slice(0, ASK_KEEP)).catch(() => {});
   return result;
 }
 /** Turns [P1, p. 4] citations in an answer into links. Stray codes outside brackets (P6) become links too. */
@@ -5451,7 +5454,12 @@ function showAnswer(r){
           "\n\nSources:\n" + r.sources.map(s => { const d = S.lib.get(s.id); return d ? "- " + shortCite(d) + ". " + (d.title || "") + (s.pages.length ? " (pp. " + s.pages.join(", ") + ")" : "") : ""; }).filter(Boolean).join("\n");
         toast(await copyTextSafe(plain) ? "Copied." : "Couldn’t copy. Your browser blocked it.");
       }}),
-      el("button", { class: "btn line", text: "New question", onclick: () => openAsk() }))));
+      el("button", { class: "btn line", text: "New question", onclick: () => openAsk() })),
+      // Delete this question from the catalogue (tap twice)
+      el("div", { class: "actions" }, (b => b)(el("button", { class: "btn quiet small", text: "Delete this question", onclick: async ev => {
+        if (!confirmTwice(ev.currentTarget)) return;
+        await deleteAsk(r); toast("Deleted."); openAskCatalogue();
+      } })))));
 }
 /** An answer as plain text, with citation codes turned into names and years. */
 function plainAnswer(r){
@@ -5549,6 +5557,59 @@ async function runAsk(question, prev){
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => runAsk(question, prev) }), el("button", { class: "btn line", text: "Back", onclick: () => openAsk() })));
   }
 }
+/* ----- Catalogue of past questions -----
+   Every Ask my library question and answer is kept on this device (and in backups), newest first.
+   The catalogue searches them by keywords (in the question, the answer and the cited papers' titles and authors)
+   and can delete them. */
+// How many past questions are kept.
+const ASK_KEEP = 1000;
+/** The words of one past answer, for keyword search: question, answer and the cited papers. */
+function askHay(h){
+  const ids = [...(h.sources || []), ...(h.also || [])].map(x => x.id);
+  return norm([h.question, h.prev || "", h.answer || "", ...ids.map(id => { const d = S.lib.get(id); return d ? (d.title || "") + " " + (d.authors || []).map(a => a.last_name).join(" ") : ""; })].join(" "));
+}
+/** Deletes one past question (matched by when it was asked and its wording). */
+async function deleteAsk(h){
+  const hist = (await DB.get("askhist").catch(() => null)) || [];
+  await DB.set("askhist", hist.filter(x => !(x.made === h.made && x.question === h.question))).catch(() => {});
+}
+/** The catalogue screen: all past questions, searchable by keywords, each with Delete. */
+async function openAskCatalogue(q){
+  navEnter(openAskCatalogue, [q], "Past questions");
+  sheetId = null; sheetMode = "ask";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const hist = (await DB.get("askhist").catch(() => null)) || [];
+  const hays = hist.map(askHay);
+  const search = el("input", { class: "search", type: "search", placeholder: "Search by keywords", "aria-label": "Search past questions", autocomplete: "off" });
+  search.value = q || "";
+  const list = el("div", {}), count = el("p", { class: "hint", "aria-live": "polite" });
+  const draw = () => {
+    const words = norm(search.value) ? norm(search.value).split(" ") : [];
+    const shown = hist.map((h, i) => [h, i]).filter(([h, i]) => words.every(w => hays[i].includes(w)));
+    count.textContent = words.length ? shown.length + " of " + hist.length + " questions" : hist.length + " question" + (hist.length === 1 ? "" : "s");
+    setKids(list, ...shown.map(([h]) => {
+      const n = new Set([...(h.sources || []), ...(h.also || [])].map(x => x.id)).size;
+      const del = el("button", { class: "btn quiet small", text: "Delete", "aria-label": "Delete: " + h.question, onclick: async () => {
+        if (!confirmTwice(del)) return;
+        await deleteAsk(h); toast("Deleted."); NAV.replaying = true; openAskCatalogue(search.value);
+      } });
+      return el("div", { class: "ask-item" },
+        el("button", { class: "src-title", style: "text-align:left", onclick: () => showAnswer(h) }, h.question),
+        el("div", { class: "ask-meta" },
+          el("span", { class: "hint", text: new Date(h.made).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + (n ? " · " + n + " paper" + (n === 1 ? "" : "s") : "") }),
+          del));
+    }));
+    if (!shown.length) setKids(list, el("p", { class: "hint", text: hist.length ? "No questions match." : "No questions yet." }));
+  };
+  search.addEventListener("input", draw);
+  draw();
+  quizBody(
+    el("h2", { text: "Past questions" }),
+    search, count, list,
+    el("div", { class: "actions" }, el("button", { class: "btn line", text: "New question", onclick: () => openAsk() })));
+  if (q) search.focus();
+}
 /** Ask my library screen: question box, past questions and index status. */
 async function openAsk(startIndexing){
   navEnter(openAsk, [], "Ask my library");
@@ -5584,13 +5645,14 @@ async function openAsk(startIndexing){
     cb.addEventListener("change", () => { const set = new Set(gem().deepFolders || []); if (cb.checked) set.add(x.f.id); else set.delete(x.f.id); lsSet(GEM_KEY, Object.assign(gem(), { deepFolders: Array.from(set) })); });
     return el("label", { style: "padding-left:" + (x.depth * 18) + "px" }, cb, el("span", { text: x.f.name }));
   });
-  const hist = ((await DB.get("askhist").catch(() => null)) || []).slice(0, 12);
+  const allHist = (await DB.get("askhist").catch(() => null)) || [], hist = allHist.slice(0, 5);
   quizBody(
     el("h2", { text: "Ask my library" }),
     el("p", { text: "Ask a question in your own words. The app finds the most relevant papers, the AI reads the best of them in full, and you get an answer that points to the papers and pages." }),
     qIn, el("div", { class: "actions" }, go),
     hist.length ? el("div", { class: "section" }, el("h3", { text: "Recent questions" }),
-      ...hist.map(h => el("button", { class: "src-title", style: "display:block;padding:8px 0;border-top:1px solid var(--line);width:100%", onclick: () => showAnswer(h) }, h.question))) : null,
+      ...hist.map(h => el("button", { class: "src-title", style: "display:block;padding:8px 0;border-top:1px solid var(--line);width:100%", onclick: () => showAnswer(h) }, h.question)),
+      el("div", { class: "actions" }, el("button", { class: "btn line", text: "All past questions (" + allHist.length + ")", onclick: () => openAskCatalogue() }))) : null,
     el("div", { class: "section" }, el("h3", { text: "Library index" }), idxStatus, el("div", { class: "actions" }, idxBtn),
       el("p", { class: "hint", text: "Indexing sends each paper’s details, abstract, notes and highlights to Gemini once, to make a meaning fingerprint that’s stored on this device. Only new or changed papers are sent next time. Keep this screen open while it runs." }),
       el("p", { class: "hint" }, "Already indexed in Safari or on another device? ", el("button", { class: "btn quiet small", style: "padding:0", text: "Move it here with Backup and restore", onclick: openBackup }))),
@@ -5719,7 +5781,7 @@ async function restoreBackup(file, onStatus, pass, skipKeys){
     if (k === "askhist"){
       const mine = (await DB.get("askhist").catch(() => null)) || [];
       const seen = new Set(mine.map(h => h.made + "|" + h.question));
-      v = mine.concat((v || []).filter(h => !seen.has(h.made + "|" + h.question))).sort((a, b) => b.made - a.made).slice(0, 60);
+      v = mine.concat((v || []).filter(h => !seen.has(h.made + "|" + h.question))).sort((a, b) => b.made - a.made).slice(0, ASK_KEEP);
     } else if (/^(quiz:|impl:)/.test(k)){
       const mine = await DB.get(k).catch(() => null);
       if (mine && mine.made && v && v.made && mine.made > v.made) continue;
