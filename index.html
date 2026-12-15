@@ -1,4 +1,4 @@
-l<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
@@ -1239,7 +1239,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 105;
+const APP_VERSION = 106;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1702,11 +1702,14 @@ function openEdit(id, focusField){
   const f = {
     title: el("input", { type: "text" }), authors: el("textarea", { style: "min-height:90px" }), year: el("input", { type: "number", inputmode: "numeric" }),
     source: el("input", { type: "text" }), volume: el("input", { type: "text" }), issue: el("input", { type: "text" }), pages: el("input", { type: "text" }), doi: el("input", { type: "text", autocapitalize: "off" }),
+    // Web addresses (Mendeley keeps a list): one per line
+    url: el("textarea", { rows: 2, style: "min-height:0;line-height:1.45", autocapitalize: "off", autocorrect: "off", spellcheck: "false", inputmode: "url", placeholder: "https://…" }),
     abstract: el("textarea", { style: "min-height:160px;line-height:1.5", placeholder: "Paste or type the abstract here" })
   };
   f.abstract.value = d.abstract || "";
   f.title.value = d.title || ""; f.year.value = d.year || ""; f.source.value = d.source || ""; f.volume.value = d.volume || ""; f.issue.value = d.issue || ""; f.pages.value = d.pages || "";
   f.doi.value = (d.identifiers && d.identifiers.doi) || "";
+  f.url.value = (d.websites || []).join("\n");
   f.authors.value = (d.authors || []).map(a => [a.last_name, a.first_name].filter(Boolean).join(", ")).join("\n");
   $("#sheetRight").replaceChildren(el("button", { class: "btn", text: "Save", onclick: () => {
     const data = {};
@@ -1714,6 +1717,9 @@ function openEdit(id, focusField){
     const y = parseInt(f.year.value, 10); if ((y || null) !== (d.year || null) && y) data.year = y;
     ["source", "volume", "issue", "pages"].forEach(k => { const v = f[k].value.trim(); if (v !== (d[k] || "")) data[k] = v; });
     const doi = f.doi.value.trim(); if (doi !== ((d.identifiers && d.identifiers.doi) || "")) data.identifiers = Object.assign({}, d.identifiers || {}, { doi: doi });
+    // Web addresses: one per line; "www.example.org" gets https:// added
+    const urls = f.url.value.split(/\s*\n\s*/).map(u => u.trim()).filter(Boolean).map(u => /^[a-z][a-z0-9+.-]*:/i.test(u) ? u : "https://" + u);
+    if (JSON.stringify(urls) !== JSON.stringify(d.websites || [])) data.websites = urls;
     const ab = f.abstract.value.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim().replace(/^abstract\s*[:.\-–—]?\s*/i, "");
     if (ab !== (d.abstract || "").trim()) data.abstract = ab;
     const authors = f.authors.value.split("\n").map(l => l.trim()).filter(Boolean).map(l => { const [last, ...rest] = l.split(","); return { last_name: last.trim(), first_name: rest.join(",").trim() }; });
@@ -1738,6 +1744,7 @@ function openEdit(id, focusField){
     L("Title", f.title), L("Authors (one per line, like: Smith, Jane A.)", f.authors), L("Year", f.year), L("Journal or source", f.source),
     el("div", { style: "display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px" }, L("Volume", f.volume), L("Issue", f.issue), L("Pages", f.pages)),
     L("DOI", f.doi),
+    L("URL (one per line)", f.url),
     L("Abstract", f.abstract),
     el("p", { class: "hint", style: "margin-top:-6px", text: "Pasting from a PDF is fine: line breaks and a leading “Abstract” are tidied up when you save." }),
     el("button", { class: "btn line", text: "Cancel", onclick: navBack }));
