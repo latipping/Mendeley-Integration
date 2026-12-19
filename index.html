@@ -1239,7 +1239,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 106;
+const APP_VERSION = 107;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -3874,78 +3874,117 @@ async function openaiGenerate(geminiBody, timeoutMs){
    unchanged. Requests that need structured data ask for JSON, and the pasted reply is checked before use. */
 // Remembers a recent Cancel, so loops (such as analysing every paper) stop asking.
 const CP = { last: 0, cancelledAt: 0 };
-/** Repairs common slips in JSON pasted from a chat: curly or single quotes, unescaped quotes or line breaks inside
-    text, trailing commas, comments, unquoted keys and Python-style True/False/None. Returns the repaired text. */
+/** Reads JSON pasted from a chat even when it has slips, and returns it as valid JSON text (or null).
+    It splits the text into pieces (text, numbers, words, brackets) and rebuilds the structure, tolerating:
+    curly, straight or single quotes, mixed together; quotes and line breaks inside text; markdown escapes such as \[ ;
+    missing or extra commas; comments; unquoted keys and words; Python-style True/False/None; a list written with
+    { } instead of [ ]; several values after one key with no [ ] around them; and a reply cut off before its end. */
 function repairJson(src){
-  const s = String(src).replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\u00a0/g, " ");
+  const s = String(src).replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\u00a0/g, " ").replace(/\\([\[\]_*#>`~|])/g, "$1");
   const DQ = "\"“”„‟″〝〞＂", SQ = "'‘’‚‛′";
   const sigAt = i => { while (i < s.length && /\s/.test(s[i])) i++; return i; };
-  const nextSig = i => s[sigAt(i)];
   // A quote ends the text only if what follows fits JSON: : } ] or the end, or a comma followed by another value
   const closesHere = i => {
     const j = sigAt(i + 1), n = s[j];
     if (n === undefined || ":}]".includes(n)) return true;
+    // A missing comma before the next key or value: "a": "x" "b": … or ["p" "q"]
+    if (DQ.includes(n)) return /^.[^"“”\n]{0,300}["“”]\s*[:,\]}]/.test(s.slice(j, j + 310));
     if (n !== ",") return false;
     const m = s[sigAt(j + 1)];
     return m === undefined || (DQ + SQ + "{[-}]").includes(m) || /[0-9tfnTFN]/.test(m);
   };
-  let out = "", i = 0;
+  // 1. Pieces
+  const toks = []; let i = 0;
   while (i < s.length){
     const c = s[i];
-    // A string: opened by any double quote (or a single quote), closed only by a quote followed by , : } ] or the end,
-    // so quotes inside the text (straight or curly) are kept as part of it
-    if (DQ.includes(c) || SQ.includes(c)){
+    if (/\s/.test(c)){ i++; continue; }
+    if (DQ.includes(c) || (SQ.includes(c) && /[\s{\[,:]/.test(s[i - 1] || " "))){
       const pool = DQ.includes(c) ? DQ : SQ; let str = ""; i++;
       while (i < s.length){
         const d = s[i];
-        if (d === "\\" && i + 1 < s.length){ str += s[i + 1] === "'" ? "'" : d + s[i + 1]; i += 2; continue; }
-        if (pool.includes(d) && closesHere(i)) break;
-        if (pool.includes(d)){ str += d === "\"" ? "\\\"" : d; i++; continue; }
-        if (d === "\n"){ str += "\\n"; i++; continue; }
+        if (d === "\\" && i + 1 < s.length){
+          const e = s[i + 1], map = { n: "\n", t: "\t", r: "", "\"": "\"", "\\": "\\", "/": "/", b: "", f: "" };
+          if (e === "u" && /^[0-9a-f]{4}$/i.test(s.slice(i + 2, i + 6))){ str += String.fromCharCode(parseInt(s.slice(i + 2, i + 6), 16)); i += 6; continue; }
+          str += e in map ? map[e] : e; i += 2; continue;
+        }
+        if (pool.includes(d) && closesHere(i)){ i++; break; }
         if (d === "\r"){ i++; continue; }
-        if (d === "\t"){ str += "\\t"; i++; continue; }
-        if (pool === SQ && d === "\""){ str += "\\\""; i++; continue; }
         str += d; i++;
       }
-      out += "\"" + str + "\""; i++; continue;
+      toks.push({ t: "s", v: str }); continue;
     }
-    // Comments
+    if ("{}[]:,".includes(c)){ toks.push({ t: c }); i++; continue; }
     if (c === "/" && s[i + 1] === "/"){ while (i < s.length && s[i] !== "\n") i++; continue; }
     if (c === "/" && s[i + 1] === "*"){ const e = s.indexOf("*/", i + 2); i = e < 0 ? s.length : e + 2; continue; }
-    // Bare words: Python literals, or an unquoted key
-    if (/[A-Za-z_$]/.test(c)){
-      let w = ""; while (i < s.length && /[\w$]/.test(s[i])) w += s[i++];
-      if (nextSig(i) === ":") out += JSON.stringify(w);
-      else out += { True: "true", False: "false", None: "null", undefined: "null", NaN: "null" }[w] || w;
-      continue;
-    }
-    out += c; i++;
+    const num = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i, i + 40));
+    if (num && !/[A-Za-z_]/.test(s[i + num[0].length] || "")){ toks.push({ t: "v", v: Number(num[0]) }); i += num[0].length; continue; }
+    // A bare word or phrase, up to the next bracket, colon or comma
+    let w = ""; while (i < s.length && !"{}[]:,\n".includes(s[i]) && !DQ.includes(s[i])) w += s[i++];
+    w = w.trim(); if (!w) { i++; continue; }
+    const lit = { true: true, True: true, false: false, False: false, null: null, None: null, undefined: null, NaN: null };
+    toks.push(w in lit ? { t: "v", v: lit[w] } : { t: "s", v: w });
   }
-  return out.replace(/,(\s*[}\]])/g, "$1");
+  // 2. Structure
+  let p = 0;
+  const peek = (k = 0) => toks[p + k];
+  const isKey = k => peek(k) && peek(k).t === "s" && peek(k + 1) && peek(k + 1).t === ":";
+  function value(){
+    const t = toks[p++];
+    if (!t) return null;
+    if (t.t === "{") return object();
+    if (t.t === "[") return array("]");
+    if (t.t === "s" || t.t === "v") return t.v;
+    return value();
+  }
+  function array(close){
+    const out = [];
+    while (p < toks.length){
+      const t = peek();
+      if (t.t === close || t.t === "]" || t.t === "}"){ p++; break; }
+      if (t.t === "," || t.t === ":"){ p++; continue; }
+      out.push(value());
+    }
+    return out;
+  }
+  function object(){
+    // { { … }, { … } } is really a list
+    if (peek() && (peek().t === "{" || peek().t === "[")) return array("}");
+    const out = {};
+    while (p < toks.length){
+      const t = peek();
+      if (t.t === "}" || t.t === "]"){ p++; break; }
+      if (t.t === ","){ p++; continue; }
+      if (t.t !== "s" && t.t !== "v"){ value(); continue; }
+      p++; const key = String(t.v);
+      if (peek() && peek().t === ":") p++;
+      let v = value();
+      // "key": "a", "b", "c" (several values without [ ]): gather them into a list
+      const more = [];
+      while (peek() && peek().t === "," && peek(1) && (peek(1).t === "s" || peek(1).t === "v" || peek(1).t === "{") && !isKey(1)){ p++; more.push(value()); }
+      if (more.length) v = [v].concat(more);
+      out[key] = v;
+    }
+    return out;
+  }
+  const a = toks.findIndex(t => t.t === "{" || t.t === "[");
+  if (a < 0) return null;
+  p = a;
+  try { return JSON.stringify(value()); } catch (e) { return null; }
 }
-/** Pulls JSON out of a pasted chat reply (which may have code fences, a sentence around it, or small formatting slips).
+/** Pulls JSON out of a pasted chat reply (which may have code fences, a sentence around it, or formatting slips).
     Returns valid JSON text or null. */
 function extractJson(t){
   const s = String(t || "").replace(/```(?:json|javascript|js)?/gi, "").trim();
   const ok = x => { try { JSON.parse(x); return true; } catch (e) { return false; } };
   if (ok(s)) return s;
-  // The outermost object or array, as pasted, then repaired
+  // The outermost object or array, exactly as pasted
   const starts = [s.indexOf("{"), s.indexOf("[")].filter(i => i >= 0);
   if (!starts.length) return null;
-  const a = Math.min(...starts), close = s[a] === "{" ? "}" : "]";
-  for (let b = s.lastIndexOf(close); b > a; b = s.lastIndexOf(close, b - 1)){
-    const x = s.slice(a, b + 1);
-    if (ok(x)) return x;
-    const r = repairJson(x); if (ok(r)) return r;
-  }
-  // A reply cut off before its closing brackets: close what's open
-  const r = repairJson(s.slice(a)); const stack = [];
-  let inStr = false;
-  for (let k = 0; k < r.length; k++){ const ch = r[k];
-    if (inStr){ if (ch === "\\") k++; else if (ch === "\"") inStr = false; continue; }
-    if (ch === "\"") inStr = true; else if (ch === "{" || ch === "[") stack.push(ch === "{" ? "}" : "]"); else if (ch === "}" || ch === "]") stack.pop(); }
-  const closed = (inStr ? r + "\"" : r).replace(/[,:\s]+$/, "") + stack.reverse().join("");
-  return ok(closed) ? closed : null;
+  const a = Math.min(...starts), close = s[a] === "{" ? "}" : "]", b = s.lastIndexOf(close);
+  if (b > a && ok(s.slice(a, b + 1))) return s.slice(a, b + 1);
+  // Otherwise rebuild it, tolerating slips
+  const r = repairJson(s.slice(a));
+  return r && ok(r) && r !== "{}" && r !== "[]" ? r : null;
 }
 /** Shares or downloads one attachment of a request (a page image), so it can be added to the chat. */
 async function cpSaveAttachment(part, i){
