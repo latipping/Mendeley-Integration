@@ -1239,7 +1239,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 107;
+const APP_VERSION = 108;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -3957,7 +3957,8 @@ function repairJson(src){
       if (t.t !== "s" && t.t !== "v"){ value(); continue; }
       p++; const key = String(t.v);
       if (peek() && peek().t === ":") p++;
-      let v = value();
+      // "key": , (no value at all) counts as empty
+      let v = !peek() || peek().t === "," || peek().t === "}" ? null : value();
       // "key": "a", "b", "c" (several values without [ ]): gather them into a list
       const more = [];
       while (peek() && peek().t === "," && peek(1) && (peek(1).t === "s" || peek(1).t === "v" || peek(1).t === "{") && !isKey(1)){ p++; more.push(value()); }
@@ -3970,6 +3971,37 @@ function repairJson(src){
   if (a < 0) return null;
   p = a;
   try { return JSON.stringify(value()); } catch (e) { return null; }
+}
+/** Bends parsed JSON to the shape the app asked for, so near misses still work: a single item where a list was
+    wanted becomes a one-item list, a missing or empty list becomes [], a list where text was wanted is joined,
+    and numbers or true/false written as text are read as such. schema is in Gemini's form (type in capitals). */
+function coerceToSchema(v, schema){
+  if (!schema || !schema.type) return v;
+  const type = String(schema.type).toUpperCase();
+  if (type === "ARRAY"){
+    if (v === null || v === undefined || v === "") return [];
+    const arr = Array.isArray(v) ? v : [v];
+    return arr.map(x => coerceToSchema(x, schema.items));
+  }
+  if (type === "OBJECT"){
+    if (Array.isArray(v)) v = v.find(x => x && typeof x === "object" && !Array.isArray(x)) || {};
+    if (!v || typeof v !== "object") return {};
+    const out = Object.assign({}, v);
+    Object.entries(schema.properties || {}).forEach(([k, sub]) => { if (k in out) out[k] = coerceToSchema(out[k], sub); });
+    return out;
+  }
+  if (type === "STRING"){
+    if (v === null || v === undefined) return "";
+    if (Array.isArray(v)) return v.map(x => typeof x === "object" ? JSON.stringify(x) : String(x)).join("; ");
+    return typeof v === "object" ? Object.values(v).join(" ") : String(v);
+  }
+  if (type === "INTEGER" || type === "NUMBER"){
+    if (typeof v === "number") return v;
+    const n = parseFloat(String(v == null ? "" : v).replace(/[^\d.\-]/g, ""));
+    return isNaN(n) ? null : (type === "INTEGER" ? Math.round(n) : n);
+  }
+  if (type === "BOOLEAN") return typeof v === "boolean" ? v : /^(true|yes|1)$/i.test(String(v));
+  return v;
 }
 /** Pulls JSON out of a pasted chat reply (which may have code fences, a sentence around it, or formatting slips).
     Returns valid JSON text or null. */
@@ -4020,7 +4052,10 @@ function pasteGenerate(geminiBody){
     const use = () => {
       let t = reply.value.trim();
       if (!t){ msg.textContent = "Paste the reply first."; return; }
-      if (wantJson){ const j = extractJson(t); if (!j){ msg.textContent = "That doesn’t look like the JSON the app asked for. Check you copied the whole reply, or ask the AI to reply with only the JSON."; return; } t = j; }
+      if (wantJson){
+        const j = extractJson(t); if (!j){ msg.textContent = "That doesn’t look like the JSON the app asked for. Check you copied the whole reply, or ask the AI to reply with only the JSON."; return; }
+        t = gc.responseSchema ? JSON.stringify(coerceToSchema(JSON.parse(j), gc.responseSchema)) : j;
+      }
       close(); resolve({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: t }] } }] });
     };
     const box = el("div", { class: "cp", role: "dialog", "aria-modal": "true", "aria-label": "Copy and paste" },
@@ -7372,7 +7407,8 @@ async function geminiReadsDetails(d, onStatus){
   if (isAllCaps(out.title)) out.title = titleCase(out.title); if (isAllCaps(out.source)) out.source = titleCase(out.source);
   if (g.type && MENDELEY_TYPES.includes(g.type)) out.type = g.type;
   if (g.year && g.year > 1500 && g.year <= new Date().getFullYear() + 1) out.year = g.year;
-  const people = a => (a || []).map(x => ({ first_name: keep(x.first_name) || "", last_name: keep(x.last_name) || "" })).filter(x => x.last_name);
+  // A single person (not in a list) is accepted too
+  const people = a => [].concat(a || []).filter(x => x && typeof x === "object").map(x => ({ first_name: keep(x.first_name) || "", last_name: keep(x.last_name) || "" })).filter(x => x.last_name);
   if (people(g.authors).length) out.authors = people(g.authors);
   if (people(g.editors).length) out.editors = people(g.editors);
   const ids = {};
