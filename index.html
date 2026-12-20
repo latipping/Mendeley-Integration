@@ -216,6 +216,15 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .info-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin:8px 0}
 .info-thumb{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:6px;text-align:left;font-size:.8rem;font-weight:600;color:var(--ink)}
 .info-thumb img{width:100%;aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:9px;background:var(--bg)}
+/* Barcode scanner */
+.scan{position:fixed;inset:0;z-index:60;background:#000;color:#fff;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 0 calc(env(safe-area-inset-bottom,0px) + 16px)}
+.scan-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px}
+.scan-head .btn{color:#fff}
+.scan-view{position:relative;flex:1;min-height:0;overflow:hidden}
+.scan-video{width:100%;height:100%;object-fit:cover;background:#111}
+.scan-frame{position:absolute;left:10%;right:10%;top:35%;height:30%;border:3px solid rgba(255,255,255,.9);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
+.scan-msg{text-align:center;padding:12px 18px 4px;margin:0;color:#fff}
+.scan .btn.line{color:#fff;border-color:rgba(255,255,255,.6);background:transparent}
 .iv{position:fixed;inset:0;z-index:60;background:var(--surface);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
 .iv-bar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line);min-height:54px}
 .iv-title{font-weight:700;font-size:.95rem;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -1116,6 +1125,7 @@ const ICONS = {
   research: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
   graph: '<circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.4 7.1l7.2-.6M7.3 9.2l3.5 6.6M16.9 8.3l-3.7 7.4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M11 8v8M14 8v8M17 8v8"/>',
   sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
   shuffle: '<path d="M3 7h3.5c2 0 3.3 1 4.4 2.6l2.2 3.3C14.2 14.6 15.5 17 17.5 17H21M3 17h3.5c1.4 0 2.4-.6 3.3-1.6M14.2 8.6c.9-1 1.9-1.6 3.3-1.6H21M18 4l3 3-3 3M18 14l3 3-3 3"/>',
   dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/>',
@@ -1239,7 +1249,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 108;
+const APP_VERSION = 109;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1758,15 +1768,18 @@ function openAdd(){
   navEnter(openAdd, arguments, "Add a paper");
   if (!tokenValid()){ toast("Sign in again to add papers."); return; }
   sheetId = null; sheetMode = "add";
-  const doiIn = el("input", { type: "text", autocapitalize: "off", autocorrect: "off", placeholder: "10.1038/nature14539", enterkeyhint: "go" });
-  const go = async () => { b.disabled = true; const id = await addByDoi(doiIn.value); b.disabled = false; if (id) openSheet(id); };
-  const b = el("button", { class: "btn", text: "Add by DOI", onclick: go });
+  const doiIn = el("input", { type: "text", autocapitalize: "off", autocorrect: "off", placeholder: "10.1038/nature14539 or 978…", enterkeyhint: "go" });
+  // A DOI or an ISBN (typed or scanned): looked up, then added to Mendeley
+  const go = async () => { b.disabled = true; const id = await addById(doiIn.value); b.disabled = false; if (id) openSheet(id); };
+  const b = el("button", { class: "btn", text: "Add", onclick: go });
+  const scan = el("button", { class: "btn line", style: "display:inline-flex;align-items:center;gap:8px", onclick: () => openScanner(isbn => { doiIn.value = isbn; go(); }) }, ic("scan"), el("span", { text: "Scan a book’s barcode" }));
   doiIn.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); go(); } });
   $("#sheetRight").replaceChildren();
   const folderName = S.view.folder && (S.folders.find(f => f.id === S.view.folder) || {}).name;
   $("#sheetBody").replaceChildren(...[el("h2", { text: "Add a paper" }),
     folderName ? el("p", { class: "hint", text: "It will also go into the folder “" + folderName + "”." }) : null,
-    el("label", { class: "field" }, el("span", { text: "DOI or doi.org link" }), doiIn), b,
+    el("label", { class: "field" }, el("span", { text: "DOI or ISBN" }), doiIn),
+    el("div", { class: "actions" }, b, scan),
     el("div", { class: "section" }, el("h3", { text: "Or from a PDF" }),
       el("p", { class: "hint", text: "Mendeley reads the title, authors and journal from the file and keeps the PDF with the paper." }),
       el("div", { class: "actions" }, el("button", { class: "btn line", text: "Choose PDF", onclick: () => $("#newPdfIn").click() })))].filter(Boolean));
@@ -1774,6 +1787,131 @@ function openAdd(){
   setTimeout(() => doiIn.focus(), 250);
 }
 $("#newPdfIn").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f){ closeSheet(); addFromPdf(f); } });
+
+/* ================= Add by ISBN, with a barcode scanner ================= */
+/** Adds a paper or book from a DOI or ISBN: Mendeley's catalogue first, then Crossref and others (DOIs) or
+    Open Library and Google Books (ISBNs). Returns the new paper's id, or false. */
+async function addById(raw){
+  const id = lookupKind(raw);
+  if (!id){ toast("Enter a DOI (starts with 10.) or a 10 or 13 digit ISBN."); return false; }
+  if (id.kind === "isbn" && !isbnValid(id.value)){ toast("That ISBN doesn’t check out. Check the digits."); return false; }
+  toast("Looking up " + (id.kind === "doi" ? id.value : "ISBN " + id.value) + "…", 20000);
+  let src;
+  try { src = await lookupIdentifier(id.value); }
+  catch (e) { toast(e.code === "auth" ? e.message : (e.message || "No record found."), 6000); return false; }
+  const body = {}; DOC_FIELDS.forEach(k => { if (src[k] !== undefined && src[k] !== null && src[k] !== "") body[k] = src[k]; });
+  body.type = body.type || (id.kind === "isbn" ? "book" : "journal"); body.title = body.title || id.value;
+  body.identifiers = Object.assign({}, body.identifiers || {}, id.kind === "doi" ? { doi: id.value } : { isbn: id.value });
+  try {
+    const d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify(body) });
+    S.lib.set(d.id, d); DB.put(d);
+    if (S.view.folder) setFolder(S.view.folder, d.id, true);
+    toast("Added to Mendeley (from " + (src.source_db || "the catalogue") + ")."); render(); return d.id;
+  } catch (e) { toast(e.message, 6000); return false; }
+}
+/** True when an ISBN-10 or ISBN-13 has a correct check digit (catches mistyped or misread digits). */
+function isbnValid(v){
+  const s = cleanIsbn(v);
+  if (s.length === 10){ let t = 0; for (let i = 0; i < 10; i++) t += (s[i] === "X" ? 10 : +s[i]) * (10 - i); return /^\d{9}[\dX]$/.test(s) && t % 11 === 0; }
+  if (s.length === 13){ if (!/^\d{13}$/.test(s)) return false; let t = 0; for (let i = 0; i < 13; i++) t += +s[i] * (i % 2 ? 3 : 1); return t % 10 === 0; }
+  return false;
+}
+// Where the barcode reader (ZXing, open source) is loaded from, only when first needed
+const ZXING_URL = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
+/** Loads a script once; resolves when it's ready. */
+function loadScript(url){
+  loadScript.p = loadScript.p || {};
+  return loadScript.p[url] = loadScript.p[url] || new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = url; s.async = true;
+    s.onload = res; s.onerror = () => { delete loadScript.p[url]; rej(new Error("Couldn’t load the barcode reader. Check your connection.")); };
+    document.head.append(s);
+  });
+}
+/** A barcode reader for book barcodes (EAN-13, plus the older formats some books use). Returns a function that
+    reads a canvas and gives the code's digits, or null when it finds none. */
+async function barcodeReader(){
+  await loadScript(ZXING_URL);
+  const Z = window.ZXing, hints = new Map();
+  hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A]);
+  hints.set(Z.DecodeHintType.TRY_HARDER, true);
+  const r = new Z.MultiFormatReader(); r.setHints(hints);
+  return canvas => {
+    try { return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText(); }
+    catch (e) { return null; }
+    finally { r.reset(); }
+  };
+}
+/** Draws an image or video frame onto a canvas, scaled so its longer side is at most max pixels. */
+function toCanvas(src, w, h, max){
+  const k = Math.min(1, max / Math.max(w, h)), c = document.createElement("canvas");
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d", { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
+  return c;
+}
+/** Turns a scanned code into an ISBN: book barcodes are EAN-13 numbers starting 978 or 979. Returns the ISBN or null. */
+function isbnFromBarcode(code){ const c = String(code || "").replace(/\D/g, ""); return /^97[89]\d{10}$/.test(c) && isbnValid(c) ? c : null; }
+/** Full-screen barcode scanner using the camera. Calls onIsbn(isbn) with the first book barcode it reads.
+    If the camera can't be used, it offers to read a photo of the barcode instead. */
+async function openScanner(onIsbn){
+  let read = null, done = false, stream = null, timer = 0;
+  const video = el("video", { class: "scan-video", playsinline: "", muted: "", autoplay: "" });
+  video.setAttribute("playsinline", ""); video.muted = true;
+  const msg = el("p", { class: "scan-msg", "aria-live": "polite", text: "Starting the camera…" });
+  const photoIn = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
+  const close = () => {
+    done = true; clearTimeout(timer);
+    if (stream) stream.getTracks().forEach(t => t.stop()); // turns the camera off
+    box.remove(); document.removeEventListener("keydown", esc);
+  };
+  const esc = e => { if (e.key === "Escape") close(); };
+  const found = code => {
+    if (done) return;
+    const isbn = isbnFromBarcode(code);
+    if (!isbn){ msg.textContent = "That barcode isn’t a book’s ISBN (it should start 978 or 979). Try the barcode on the back cover."; return; }
+    if (navigator.vibrate) try { navigator.vibrate(60); } catch (e) {}
+    close(); onIsbn(isbn);
+  };
+  // Photo fallback: read the barcode from a picture
+  photoIn.addEventListener("change", async () => {
+    const f = photoIn.files && photoIn.files[0]; photoIn.value = ""; if (!f) return;
+    msg.textContent = "Reading the photo…";
+    try {
+      read = read || await barcodeReader();
+      const url = URL.createObjectURL(f), img = new Image();
+      try { img.src = url; await img.decode(); } finally { URL.revokeObjectURL(url); }
+      // Try at a couple of sizes, as very large photos can hide a small barcode's detail
+      const code = read(toCanvas(img, img.naturalWidth, img.naturalHeight, 1600)) || read(toCanvas(img, img.naturalWidth, img.naturalHeight, 900));
+      if (code) found(code); else throw new Error("none");
+    } catch (e) { msg.textContent = /load the barcode/.test(e.message || "") ? e.message : "Couldn’t find a barcode in that photo. Try again, closer and in good light, or type the ISBN."; }
+  });
+  const box = el("div", { class: "scan", role: "dialog", "aria-modal": "true", "aria-label": "Scan a barcode" },
+    el("div", { class: "scan-head" }, el("button", { class: "btn quiet", text: "Cancel", onclick: close }), el("b", { text: "Scan the ISBN barcode" }), el("span", { style: "width:64px" })),
+    el("div", { class: "scan-view" }, video, el("div", { class: "scan-frame", "aria-hidden": "true" })),
+    msg,
+    el("div", { class: "actions", style: "justify-content:center" }, el("button", { class: "btn line", text: "Use a photo instead", onclick: () => photoIn.click() })),
+    photoIn);
+  document.body.append(box); document.addEventListener("keydown", esc);
+  try {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("no camera");
+    read = await barcodeReader();
+    if (done) return;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    if (done){ stream.getTracks().forEach(t => t.stop()); return; }
+    video.srcObject = stream; await video.play().catch(() => {});
+    msg.textContent = "Hold the barcode inside the box.";
+    // Read a frame about three times a second until a book barcode turns up
+    const tick = () => {
+      if (done) return;
+      if (video.videoWidth){ const code = read(toCanvas(video, video.videoWidth, video.videoHeight, 1280)); if (code){ found(code); if (done) return; } }
+      timer = setTimeout(tick, 300);
+    };
+    tick();
+  } catch (e) {
+    if (done) return;
+    msg.textContent = /load the barcode/.test(e.message || "") ? e.message
+      : "The camera isn’t available" + (e && e.name === "NotAllowedError" ? " (permission was declined)" : "") + ". Use a photo instead, or type the ISBN.";
+  }
+}
 
 /* ================= Update details from DOI or ISBN ================= */
 /** Replaces a node's children, skipping null and false. */
@@ -1875,6 +2013,24 @@ async function lookupIdentifier(raw){
           if (b.publishers && b.publishers[0]) out.publisher = b.publishers[0].name;
           if (b.publish_places && b.publish_places[0]) out.city = b.publish_places[0].name;
           if (b.number_of_pages) out.pages = String(b.number_of_pages);
+          out.identifiers = { isbn: id.value };
+          return out;
+        }
+      }
+    } catch (e) {}
+  }
+  // 4. Google Books for ISBNs (no key needed), which often has UK and recent titles that Open Library lacks
+  if (id.kind === "isbn"){
+    try {
+      const r = await fetch("https://www.googleapis.com/books/v1/volumes?q=isbn:" + id.value);
+      if (r.ok){
+        const v = (((await r.json()).items || [])[0] || {}).volumeInfo;
+        if (v && v.title){
+          const out = { source_db: "Google Books", type: "book", title: v.subtitle ? v.title + ": " + v.subtitle : v.title };
+          if (v.authors) out.authors = v.authors.map(n => { const p = String(n).trim().split(/\s+/); const last = p.pop() || ""; return { first_name: p.join(" "), last_name: last }; }).filter(a => a.last_name);
+          const y = /\d{4}/.exec(v.publishedDate || ""); if (y) out.year = Number(y[0]);
+          if (v.publisher) out.publisher = v.publisher;
+          if (v.description) out.abstract = stripHtml(v.description).replace(/\s+/g, " ").trim();
           out.identifiers = { isbn: id.value };
           return out;
         }
