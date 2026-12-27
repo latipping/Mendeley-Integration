@@ -59,6 +59,12 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .btn:disabled{opacity:.5;cursor:default}
 .icon{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:1.2rem;line-height:1}
 .search{margin-top:12px;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:11px 14px;font-size:16px}
+/* Search box with an × to clear it (the browser's own clear button is hidden so there's only one) */
+.search-wrap{position:relative}
+.search-wrap .search{padding-right:44px}
+.search-wrap input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
+.search-x{position:absolute;right:4px;bottom:0;height:45px;width:40px;border:0;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0}
+.search-x span{width:22px;height:22px;border-radius:50%;background:var(--line);color:var(--ink);display:grid;place-items:center;font-size:15px;line-height:1}
 .filters{display:flex;gap:8px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .filters::-webkit-scrollbar{display:none}
 .chip{flex:none;border:1px solid var(--line);background:transparent;border-radius:999px;padding:6px 12px;font-size:.88rem;color:var(--muted)}
@@ -1013,7 +1019,7 @@ function buildLibraryShell(app){
           iconBtn("plus", "Add a paper", openAdd, "solid"))
       ),
       el("div", { id: "bannerBox" }),
-      search,
+      withClear(search),
       el("div", { class: "filters", role: "group", "aria-label": "Filter" }, ...chips),
       el("div", { class: "selects" },
         el("select", { id: "folderSel", "aria-label": "Folder", onchange: e => {
@@ -1061,6 +1067,15 @@ function venue(d){
   if (d.volume) v += (v ? " " : "") + d.volume + (d.issue ? "(" + d.issue + ")" : "");
   if (d.pages) v += (v ? ", " : "") + d.pages;
   return v;
+}
+/** Wraps a search box with an × button that clears it (shown only when there's text), keeping focus in the box. */
+function withClear(input){
+  const x = el("button", { type: "button", class: "search-x", "aria-label": "Clear search", hidden: true, onclick: () => {
+    input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus();
+  } }, el("span", { "aria-hidden": "true", text: "×" }));
+  const sync = () => { x.hidden = !input.value; };
+  input.addEventListener("input", sync); setTimeout(sync, 0);
+  return el("div", { class: "search-wrap" }, input, x);
 }
 /** Papers matching the library screen's search, filter, folder and tag, in the chosen order. */
 function visible(){
@@ -1205,6 +1220,19 @@ function goTab(t){
   renderTabbar();
 }
 
+/* Tap the top bar to scroll back to the top, like iOS apps.
+   Works on the library's header, any screen's bar (and the strip above it) and the reader's toolbar.
+   Taps on buttons, boxes, chips and links do their own thing instead. */
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (!(t instanceof Element) || t.closest("button,a,input,textarea,select,label,summary,[role=button],[role=menu],.chip,.rs-wrap,.filters")) return;
+  const smooth = { top: 0, behavior: "smooth" };
+  const sheet = $("#sheet"), sbar = sheet && sheet.querySelector(".sheet-bar");
+  if (t.closest(".sheet-bar") || (t === sheet && sbar && e.clientY <= sbar.getBoundingClientRect().bottom)){ sheet.scrollTo(smooth); return; }
+  if (t.closest(".rd-top")){ const sc = document.querySelector(".rd-scroll"); if (sc) sc.scrollTo(smooth); return; }
+  if (t.closest("header.top") && !sheet.classList.contains("open")) window.scrollTo(smooth);
+});
+
 /* Menu drawer (three lines) */
 /** Opens the three-line menu drawer with secondary features and settings. */
 function openMenu(){
@@ -1249,7 +1277,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 109;
+const APP_VERSION = 111;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -5843,7 +5871,7 @@ async function openAskCatalogue(q){
   draw();
   quizBody(
     el("h2", { text: "Past questions" }),
-    search, count, list,
+    withClear(search), count, list,
     el("div", { class: "actions" }, el("button", { class: "btn line", text: "New question", onclick: () => openAsk() })));
   if (q) search.focus();
 }
