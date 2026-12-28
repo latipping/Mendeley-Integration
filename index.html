@@ -61,6 +61,9 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .search{margin-top:12px;width:100%;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:11px 14px;font-size:16px}
 /* Search box with an × to clear it (the browser's own clear button is hidden so there's only one) */
 .search-wrap{position:relative}
+.in-text{font-size:.85rem;color:var(--muted);margin-top:4px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.in-text b{color:var(--accent);font-weight:600}
+.fts-note{list-style:none;padding:2px 2px 8px;font-size:.88rem}
 .search-wrap .search{padding-right:44px}
 .search-wrap input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
 .search-x{position:absolute;right:4px;bottom:0;height:45px;width:40px;border:0;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0}
@@ -173,6 +176,12 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 /* Past questions catalogue */
 .ask-item{padding:10px 0;border-top:1px solid var(--line)}
 .ask-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px}
+/* Remove a research question from one paper */
+.rq-remove-row{display:flex;justify-content:flex-end;margin-top:8px}
+.rq-remove{font-size:.82rem;font-weight:500;color:var(--muted)}
+.rq-remove[data-armed="1"]{color:var(--danger,#b42318)}
+.impl-rq.has-tick{display:flex;flex-direction:column}
+.impl-rq.has-tick > .rq-remove-top{order:99}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
@@ -999,7 +1008,7 @@ let built = false;
 /** Builds the library screen's fixed parts: header with menu, sync, random and add buttons; search; filters; folder, tag and sort pickers. */
 function buildLibraryShell(app){
   const v = S.view;
-  const search = el("input", { class: "search", id: "search", type: "search", placeholder: "Search titles, authors, abstracts, tags", "aria-label": "Search library", autocomplete: "off" });
+  const search = el("input", { class: "search", id: "search", type: "search", placeholder: "Search papers, or \"exact text\"", "aria-label": "Search library", autocomplete: "off" });
   let st; search.addEventListener("input", () => { clearTimeout(st); st = setTimeout(() => { v.q = search.value; v.shown = 150; drawList(); }, 120); });
   const chips = [["all", "All"], ["unread", "Unread"], ["toread", "To read"], ["read", "Read"], ["starred", "Starred"], ["pdf", "With PDF"], ["recent", "Added this month"]].map(([k, t]) =>
     el("button", { class: "chip", "data-f": k, "aria-pressed": String(v.f === k), text: t, onclick: e => {
@@ -1068,6 +1077,74 @@ function venue(d){
   if (d.pages) v += (v ? ", " : "") + d.pages;
   return v;
 }
+/* ----- Searching inside papers -----
+   The library search also looks through the full text of PDFs whose text is on this device (read in the
+   reader, or prepared for Ask my library or for search). Each paper's plain text is kept as "fts:<paper id>"
+   and loaded into memory the first time a search is typed. "Read the rest" downloads and reads any PDFs
+   not yet on the device, with no AI involved. */
+// In memory: paper id → { t: plain text, n: normalised text for matching }. stale means newly read text may be waiting.
+const FTS = { map: new Map(), loaded: false, loading: null, stale: false, prep: null };
+/** Loads the saved texts, and makes texts for any papers whose PDF text is already cached but not yet saved for search. */
+function ftsLoad(){
+  if (FTS.loading) return FTS.loading;
+  FTS.loading = (async () => {
+    if (!FTS.loaded){
+      for (const [k, v] of await kvEntries("fts:").catch(() => [])){
+        if (v && v.t) FTS.map.set(k.slice(4), { t: v.t, n: norm(v.t), fid: v.fid });
+      }
+    }
+    FTS.loaded = true; FTS.stale = false;
+    // Backfill from text read earlier (reader, Ask index, e-book), without downloading anything
+    for (const d of S.lib.values()){
+      if (!d.file_attached || FTS.map.has(d.id)) continue;
+      const c = await cachedModelFor(d.id);
+      if (c && c.m) await ftsPut(d.id, c.fid, c.m);
+    }
+  })().finally(() => { FTS.loading = null; });
+  return FTS.loading;
+}
+/** Saves one paper's text for search (from its text model). */
+async function ftsPut(docId, fid, model){
+  const t = modelText(model).replace(/^#### /gm, "");
+  if (!t) return;
+  FTS.map.set(docId, { t: t, n: norm(t), fid: fid });
+  await DB.set("fts:" + docId, { fid: fid, t: t }).catch(() => {});
+}
+/** A short extract around the first search word found in a paper's text, or "". */
+function ftsSnippet(docId, words){
+  const e = FTS.map.get(docId); if (!e) return "";
+  for (const term of words){
+    // Exact phrases: the words in order with any punctuation or spacing between them, as whole words
+    const rx = new RegExp((term.exact ? "(?<![A-Za-z0-9])" : "") + term.s.split(" ").map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^A-Za-z0-9]+") + (term.exact ? "(?![A-Za-z0-9])" : ""), "i");
+    const m = rx.exec(e.t); if (!m) continue;
+    const i = m.index, w = m[0];
+    // About 60 characters before and 90 after, trimmed to whole words
+    let a = Math.max(0, i - 60), b = Math.min(e.t.length, i + w.length + 90);
+    if (a > 0){ const sp = e.t.indexOf(" ", a); if (sp > 0 && sp < i) a = sp + 1; }
+    if (b < e.t.length){ const sp = e.t.lastIndexOf(" ", b); if (sp > i + w.length) b = sp; }
+    return (a ? "…" : "") + e.t.slice(a, b).replace(/\s+/g, " ").trim() + (b < e.t.length ? "…" : "");
+  }
+  return "";
+}
+/** Papers with a PDF whose text isn't yet searchable. */
+function ftsMissing(){ return Array.from(S.lib.values()).filter(d => d.file_attached && !FTS.map.has(d.id)); }
+/** Downloads and reads every PDF not yet searchable (no AI), redrawing the list as it goes. Tap again to stop. */
+async function ftsPrepare(){
+  if (FTS.prep){ FTS.prep.stop = true; return; }
+  const todo = ftsMissing(), job = FTS.prep = { stop: false, done: 0, total: todo.length };
+  drawList();
+  for (const d of todo){
+    if (job.stop) break;
+    try {
+      const src = await exportSource(d, false, () => {});
+      if (src && src.m){ const f = await fileMetaFor(d.id).catch(() => null); await ftsPut(d.id, f && f.id, src.m); }
+    } catch (e) {}
+    job.done++;
+    if (job.done % 3 === 0 || job.done === job.total) drawList();
+  }
+  FTS.prep = null; drawList();
+  toast(job.stop ? "Stopped. Papers read so far are searchable." : "Done. The text of your PDFs is now searchable.");
+}
 /** Wraps a search box with an × button that clears it (shown only when there's text), keeping focus in the box. */
 function withClear(input){
   const x = el("button", { type: "button", class: "search-x", "aria-label": "Clear search", hidden: true, onclick: () => {
@@ -1077,9 +1154,26 @@ function withClear(input){
   input.addEventListener("input", sync); setTimeout(sync, 0);
   return el("div", { class: "search-wrap" }, input, x);
 }
+/** Splits a search into terms. Text in quotes (straight or curly) is an exact phrase, matched as whole words in that
+    order; other words match anywhere, even inside longer words. Returns [{ s: normalised text, exact }]. */
+function searchTerms(q){
+  const out = [];
+  const rest = String(q || "").replace(/["“”„‟«»]([^"“”„‟«»]+)["“”„‟«»]?/g, (m, ph) => { const n = norm(ph); if (n) out.push({ s: n, exact: true }); return " "; });
+  norm(rest).split(" ").filter(Boolean).forEach(w => out.push({ s: w, exact: false }));
+  return out;
+}
+/** True when one search term is in some normalised text. */
+function termIn(t, text){ return t.exact ? (" " + text + " ").includes(" " + t.s + " ") : text.includes(t.s); }
+/** Notes that new paper text has been read, so the next search picks it up. Returns undefined. */
+function ftsStaleSet(){ FTS.stale = true; }
+// Papers in the current results that matched only through their full text (they show an extract)
+const inText = new Set();
 /** Papers matching the library screen's search, filter, folder and tag, in the chosen order. */
 function visible(){
-  const v = S.view, words = norm(v.q) ? norm(v.q).split(" ") : [];
+  const v = S.view, words = searchTerms(v.q);
+  inText.clear();
+  // First search of the session (or after new text was read): load the paper texts, then search again
+  if (words.length && (!FTS.loaded || FTS.stale) && !FTS.loading) ftsLoad().then(() => { if (norm(S.view.q)) drawList(); });
   const inFolder = v.folder ? new Set(S.members[v.folder] || []) : null;
   const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString();
   const arr = Array.from(S.lib.values()).filter(d => {
@@ -1091,7 +1185,11 @@ function visible(){
     if (v.tag && !(d.tags || []).includes(v.tag)) return false;
     if (words.length){
       const hay = norm([d.title, fullAuthors(d.authors), d.source, d.year, d.abstract, (d.tags || []).join(" "), (d.keywords || []).join(" "), d.identifiers && d.identifiers.doi].join(" "));
-      return words.every(w => hay.includes(w));
+      if (words.every(w => termIn(w, hay))) return true;
+      // Otherwise the paper's full text, if it's on the device (each word in the details or the text)
+      const ft = FTS.map.get(d.id);
+      if (ft && words.every(w => termIn(w, hay) || termIn(w, ft.n))){ inText.add(d.id); return true; }
+      return false;
     }
     return true;
   });
@@ -1122,8 +1220,18 @@ function drawList(){
         el("p", { class: "title", text: d.title || "Untitled" }),
         authorLine(d.authors) ? el("div", { class: "authors", text: authorLine(d.authors) }) : null,
         d.source ? el("div", { class: "venue", text: d.source }) : null,
+        inText.has(d.id) ? el("div", { class: "in-text" }, el("b", { text: "In the text: " }), ftsSnippet(d.id, searchTerms(S.view.q))) : null,
         marks.childNodes.length ? marks : null));
   }));
+  // While searching: how much of the library's text was searched, with a way to read the rest
+  if (norm(S.view.q)){
+    const miss = FTS.loaded ? ftsMissing().length : 0, pdfs = Array.from(S.lib.values()).filter(d => d.file_attached).length;
+    const line = FTS.prep ? "Reading PDFs for search… " + FTS.prep.done + " of " + FTS.prep.total + ". "
+      : !FTS.loaded ? "Searching inside papers…"
+      : miss ? "Searched inside " + (pdfs - miss) + " of " + pdfs + " PDFs. " : "";
+    if (line) list.prepend(el("li", { class: "hint fts-note" }, line,
+      FTS.loaded && (miss || FTS.prep) ? el("button", { class: "linkish", text: FTS.prep ? "Stop" : "Read the rest", onclick: e => { e.stopPropagation(); ftsPrepare(); } }) : null));
+  }
   const foot = $("#listFoot"); foot.replaceChildren();
   if (items.length > shown.length) foot.append(el("button", { class: "btn line more", text: "Show more (" + (items.length - shown.length) + " left)", onclick: () => { S.view.shown += 300; drawList(); } }));
   if (!items.length){
@@ -1277,7 +1385,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 111;
+const APP_VERSION = 114;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -2523,7 +2631,7 @@ async function buildModel(buf, f, gen){
   const pdf = await loadPdfDoc(buf);
   const model = await extractModel(pdf, (n, t) => { if (gen === R.gen) $("#rdText").replaceChildren(el("p", { class: "rd-msg", text: "Preparing text… page " + n + " of " + t })); });
   pdf.destroy();
-  DB.set("txt:" + f.id, model).catch(() => {});
+  ftsStaleSet() || DB.set("txt:" + f.id, model).catch(() => {});
   return gen === R.gen ? model : null;
 }
 /** Shows a problem in the reader, optionally with a Choose PDF button. */
@@ -3709,7 +3817,7 @@ async function exportSource(d, needPdf, onStatus){
       const pdf = await loadPdfDoc(buf);
       m = await extractModel(pdf);
       pdf.destroy();
-      DB.set("txt:" + f.id, m).catch(() => {});
+      ftsStaleSet() || DB.set("txt:" + f.id, m).catch(() => {});
     } catch (e) { m = null; }
   }
   return m || buf ? { m: m, buf: buf } : null;
@@ -4790,6 +4898,27 @@ async function implGet(docId, projId){
   const leg = await DB.get("impl:" + docId).catch(() => null);
   return leg && leg.rqs && rqLegacyOwner(leg) === projId ? leg : null;
 }
+/** Removes one research question from a paper's analysis (for when the AI judged it relevant but you disagree).
+    The rest of the analysis stays; Redo would assess that question again. */
+async function implRemoveRq(docId, projId, rqId){
+  for (const k of [implKey(docId, projId), "impl:" + docId]){
+    const r = await DB.get(k).catch(() => null);
+    if (!r || !r.rqs || (k !== implKey(docId, projId) && rqLegacyOwner(r) !== projId)) continue;
+    r.rqs = r.rqs.filter(x => x.id !== rqId);
+    await DB.set(k, r).catch(() => {});
+    return true;
+  }
+  return false;
+}
+/** A small "Remove" link that needs a second tap, then removes a question from a paper's analysis and calls after(). */
+function removeRqButton(docId, projId, rqId, after){
+  const b = el("button", { class: "linkish rq-remove", text: "Remove " + rqId, "aria-label": "Remove " + rqId + " from this paper", onclick: async e => {
+    e.stopPropagation();
+    if (b.dataset.armed !== "1"){ b.dataset.armed = "1"; b.textContent = "Tap again to remove"; setTimeout(() => { if (b.isConnected){ b.dataset.armed = ""; b.textContent = "Remove " + rqId; } }, 4000); return; }
+    await implRemoveRq(docId, projId, rqId); toast("Removed " + rqId + " from this paper."); after();
+  } });
+  return b;
+}
 /** All analyses for a project, with whether each used an earlier version. */
 async function allAnalyses(projId){
   const p = rqProject(projId); if (!p) return [];
@@ -5300,7 +5429,8 @@ function showImplications(d, r, p){
         el("span", { class: "impl-tag lvl-" + x.relevance, text: LEVEL_LABEL[x.relevance] + (x.role && x.role !== "not relevant" && !quiet ? ", " + x.role : "") })),
       q ? el("p", { class: "impl-q", text: q.text }) : null,
       el("p", { class: "impl-body", text: x.implications }),
-      x.evidence.length ? el("ul", { class: "impl-ev" }, ...x.evidence.map(e => el("li", { text: e.point + (e.page ? " (p. " + e.page + ")" : "") }))) : null);
+      x.evidence.length ? el("ul", { class: "impl-ev" }, ...x.evidence.map(e => el("li", { text: e.point + (e.page ? " (p. " + e.page + ")" : "") }))) : null,
+      quiet ? null : el("div", { class: "rq-remove-row" }, removeRqButton(d.id, p.id, x.id, () => { NAV.replaying = true; keepScroll(() => openImplications(d.id, p.id)); })));
   };
   quizBody(
     el("h2", { text: "Implications for your research" }),
@@ -5850,8 +5980,8 @@ async function openAskCatalogue(q){
   search.value = q || "";
   const list = el("div", {}), count = el("p", { class: "hint", "aria-live": "polite" });
   const draw = () => {
-    const words = norm(search.value) ? norm(search.value).split(" ") : [];
-    const shown = hist.map((h, i) => [h, i]).filter(([h, i]) => words.every(w => hays[i].includes(w)));
+    const words = searchTerms(search.value);
+    const shown = hist.map((h, i) => [h, i]).filter(([h, i]) => words.every(w => termIn(w, hays[i])));
     count.textContent = words.length ? shown.length + " of " + hist.length + " questions" : hist.length + " question" + (hist.length === 1 ? "" : "s");
     setKids(list, ...shown.map(([h]) => {
       const n = new Set([...(h.sources || []), ...(h.also || [])].map(x => x.id)).size;
@@ -6462,6 +6592,7 @@ async function openRqList(rqId, level, role, sort, reshuffle){
     rankBox(),
     rows.length && !todo.length ? el("p", { class: "impl-q", style: "color:var(--ink)", text: "All considered." }) : null,
     ...todo.map(x => el("div", { class: "impl-rq has-tick" }, tickBox(x, false),
+      el("div", { class: "rq-remove-row rq-remove-top" }, removeRqButton(x.d.id, P.id, rqId, redraw)),
       // Score out of 100 with a bar, when ranked
       score(x) ? el("div", { class: "rank-row", "aria-label": "Relevance score " + score(x) + " out of 100" },
         el("span", { class: "rank-num", text: String(score(x)) }),
@@ -7945,7 +8076,7 @@ async function runOcr(box){
       const done = Object.keys(saved.pages).length;
       if (gen !== R.gen) return;
       const model = modelFromOcr(saved.pages);
-      if (done >= pdf.numPages){ await DB.set("txt:" + fid, model).catch(() => {}); DB.tx("kv", "readwrite", st => st.delete("ocrp:" + fid)).catch(() => {}); toast("The whole paper has been read. It’s saved, so it opens straight away next time."); }
+      if (done >= pdf.numPages){ ftsStaleSet(); await DB.set("txt:" + fid, model).catch(() => {}); DB.tx("kv", "readwrite", st => st.delete("ocrp:" + fid)).catch(() => {}); toast("The whole paper has been read. It’s saved, so it opens straight away next time."); }
       else toast(done + " of " + pdf.numPages + " pages read so far. Open it again later to carry on.", 6000);
       R.model = model; R.partialOcr = done < pdf.numPages ? { done: done, total: pdf.numPages } : null;
       renderText();
