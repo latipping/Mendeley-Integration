@@ -182,6 +182,11 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .rq-remove[data-armed="1"]{color:var(--danger,#b42318)}
 .impl-rq.has-tick{display:flex;flex-direction:column}
 .impl-rq.has-tick > .rq-remove-top{order:99}
+/* Ask about this paper */
+.pq-item{padding:12px 0;border-top:1px solid var(--line)}
+.pq-q{font-weight:700;margin:0 0 6px}
+.pq-answer p{margin:0 0 8px;line-height:1.55}
+.pq-page{border:0;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:0 5px;font:inherit;font-size:.9em;cursor:pointer}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
@@ -1385,7 +1390,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 115;
+const APP_VERSION = 116;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1736,6 +1741,7 @@ function fillSheet(){
       el("div", { class: "group" },
         card("research", "My research", P ? "How it bears on " + P.name + "’s questions" : "Judge it against your research questions", () => openImplications(d.id)),
         card("summary", "Summarise", "Plain-English summary and key points", () => openSummary(d.id)),
+        card("ask", "Ask about it", "Ask the AI a question about this paper", () => openPaperAsk(d.id)),
         card("quiz", "Quiz me", "Questions to check your understanding", () => openQuiz(d.id)),
         card("listen", "Podcast", "A prompt for NotebookLM or a chat AI to make a lecture", () => openPodcast(d.id)),
         card("graph", "Infographic", "A prompt for Claude or ChatGPT to picture the key concepts", () => openInfographic(d.id)),
@@ -6067,7 +6073,7 @@ async function openAsk(startIndexing){
 }
 
 /* ================= Backup and restore (moves on-device data between Safari, the home-screen app and other devices) ================= */
-const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:", "rank:"];
+const BK_PREFIXES = ["emb:", "chk:", "quiz:", "impl:", "tr:", "trd:", "absx:", "sum:", "ocrp:", "rank:", "pq:"];
 // Single device-store keys included in backups.
 const BK_SINGLE = ["embmeta", "askhist"];
 // localStorage keys included in backups.
@@ -7868,6 +7874,121 @@ async function newSummary(d){
     quizBody(el("h2", { text: "Couldn’t summarise the paper" }), el("p", { class: "banner", text: e.message }),
       el("div", { class: "actions" }, el("button", { class: "btn", text: "Try again", onclick: () => newSummary(d) }), el("button", { class: "btn line", text: "AI settings", onclick: () => openGeminiSettings(() => openSummary(d.id)) })));
   }
+}
+
+/* ================= Ask about this paper =================
+   A question about one paper, answered by the AI from that paper's text (or its abstract), with page references.
+   Each question and answer is kept on this device as "pq:<paper id>" (newest first, included in backups) and can be
+   deleted. The last few questions are sent along with a new one, so follow-up questions make sense. */
+/** The saved questions and answers for a paper, newest first. */
+async function paperQs(docId){ return (await DB.get("pq:" + docId).catch(() => null)) || []; }
+/** Asks the AI one question about a paper and saves the answer. Returns the saved entry. */
+async function makePaperAnswer(d, question, onStatus){
+  onStatus("Reading the paper…");
+  const src = await exportSource(d, false, onStatus);
+  const m = src && src.m;
+  const full = m ? quizSourceText(m).slice(0, 600000) : "";
+  if (!full && !d.abstract) throw new Error("There’s nothing to answer from. The paper needs a readable PDF or at least an abstract.");
+  const prev = (await paperQs(d.id)).slice(0, 3).reverse();
+  const prompt = [
+    "You are helping a doctoral researcher understand one academic paper. Answer their question using only this paper.",
+    "- Be accurate and specific. If the paper doesn’t address the question, say so plainly, and say what it does cover that comes closest.",
+    "- Keep it concise: usually under 250 words, in short paragraphs or a few bullet points if that’s clearer. Plain British English.",
+    full ? "- Give page numbers for the points you make, as (p. N), using the [Page N] markers in the text. Quote exactly if you quote, and keep quotes short." : "- Only the abstract is available, so say that your answer is based on the abstract.",
+    "- Don’t invent findings, figures or references that aren’t in the paper.",
+    "- Reply with just the answer, with no heading.",
+    "",
+    "Title: " + (d.title || "Untitled"),
+    d.authors && d.authors.length ? "Authors: " + fullAuthors(d.authors) : "",
+    d.year ? "Year: " + d.year : "",
+    d.abstract ? "Abstract: " + d.abstract : "",
+    prev.length ? "\nEarlier questions about this paper (for context, in case this is a follow-up):\n" + prev.map(x => "Q: " + x.q + "\nA: " + x.a).join("\n\n") : "",
+    "",
+    full ? "Full text:\n" + full : "",
+    "",
+    "Question: " + question
+  ].filter(x => x !== "").join("\n");
+  const model = aiModel();
+  onStatus("The AI is reading and answering. This usually takes 15 to 40 seconds…");
+  const body = await gemFetch("/models/" + encodeURIComponent(model) + ":generateContent", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2 } })
+  }, 150000);
+  const cand = body && body.candidates && body.candidates[0];
+  const a = ((cand && cand.content && cand.content.parts) || []).filter(p => !p.thought && typeof p.text === "string").map(p => p.text).join("").trim();
+  if (!a) throw new Error("The AI didn’t give an answer. Try again.");
+  const entry = { q: question, a: a, made: Date.now(), model: model, fromAbstract: !full };
+  const list = await paperQs(d.id); list.unshift(entry);
+  await DB.set("pq:" + d.id, list.slice(0, 200)).catch(() => {});
+  return entry;
+}
+/** Deletes one saved question and answer for a paper. */
+async function deletePaperQ(docId, entry){
+  const list = (await paperQs(docId)).filter(x => !(x.made === entry.made && x.q === entry.q));
+  await DB.set("pq:" + docId, list).catch(() => {});
+}
+/** An answer's text with (p. N) references turned into buttons that open the reader at that page. */
+function answerWithPages(d, text){
+  const box = el("div", { class: "pq-answer" });
+  String(text).split(/\n{2,}/).forEach(par => {
+    const p = el("p", {});
+    // Plain text, markdown bold markers dropped, page references made tappable when there's a PDF
+    par.replace(/\*\*/g, "").split(/(\(pp?\.\s*\d+(?:\s*[–-]\s*\d+)?\))/).forEach(bit => {
+      const m = /^\(pp?\.\s*(\d+)/.exec(bit);
+      if (m && d.file_attached) p.append(el("button", { class: "pq-page", text: bit, "aria-label": "Open page " + m[1], onclick: () => openReaderAt(d.id, Number(m[1])) }));
+      else p.append(document.createTextNode(bit));
+    });
+    box.append(p);
+  });
+  return box;
+}
+/** The Ask about this paper screen: a question box, then the saved questions and answers, newest first. */
+async function openPaperAsk(docId, pending){
+  const d = S.lib.get(docId); if (!d) return;
+  sheetId = null; sheetMode = "pq";
+  navEnter(openPaperAsk, [docId], "Ask about this paper");
+  $("#sheetRight").replaceChildren(el("button", { class: "btn quiet", text: "AI", onclick: () => openGeminiSettings(() => openPaperAsk(docId)) }));
+  $("#sheet").classList.add("open");
+  if (!aiKeyReady()){ openGeminiSettings(() => openPaperAsk(docId)); return; }
+  const list = await paperQs(docId);
+  const qIn = el("textarea", { rows: 3, placeholder: "e.g. How do the authors define sensemaking?", "aria-label": "Your question", style: "min-height:0" });
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  const askBtn = el("button", { class: "btn", text: "Ask", onclick: async () => {
+    const q = qIn.value.trim(); if (!q){ qIn.focus(); return; }
+    askBtn.disabled = true; qIn.disabled = true;
+    const tk = screenToken();
+    try {
+      await runJob("pq:" + d.id + ":" + q, say => makePaperAnswer(d, q, say), t => status.textContent = t);
+      if (onScreen(tk) && sheetMode === "pq"){ NAV.replaying = true; openPaperAsk(docId); }
+    } catch (e) {
+      if (!onScreen(tk) || sheetMode !== "pq") return;
+      askBtn.disabled = false; qIn.disabled = false;
+      status.textContent = e.cancelled ? "" : "Couldn’t get an answer: " + e.message;
+    }
+  } });
+  if (pending) qIn.value = pending;
+  const item = x => {
+    const del = el("button", { class: "btn quiet small", text: "Delete", "aria-label": "Delete: " + x.q, onclick: async () => {
+      if (!confirmTwice(del)) return;
+      await deletePaperQ(docId, x); toast("Deleted."); NAV.replaying = true; keepScroll(() => openPaperAsk(docId, qIn.value));
+    } });
+    return el("div", { class: "pq-item" },
+      el("p", { class: "pq-q", text: x.q }),
+      answerWithPages(d, x.a),
+      el("div", { class: "ask-meta" },
+        el("span", { class: "hint", text: new Date(x.made).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + (x.fromAbstract ? " · from the abstract" : "") }),
+        el("span", {},
+          el("button", { class: "btn quiet small", text: "Copy", onclick: async () => toast(await copyTextSafe("Q: " + x.q + "\n\n" + x.a + "\n\n(" + shortCite(d) + ")") ? "Copied." : "Couldn’t copy.") }),
+          del)));
+  };
+  quizBody(
+    el("h2", { text: "Ask about this paper" }),
+    el("p", { class: "meta", text: (d.title || "") + (d.year ? " (" + d.year + ")" : "") }),
+    qIn,
+    el("div", { class: "actions" }, askBtn),
+    status,
+    list.length ? el("div", { class: "section" }, el("h3", { text: "Your questions (" + list.length + ")" }), ...list.map(item)) : null,
+    el("p", { class: "hint", text: "Answers come from this paper only. Check page references before citing." }));
 }
 
 /* ================= Tidy up: papers with titles that look wrong or details missing ================= */
