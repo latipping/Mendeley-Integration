@@ -1385,7 +1385,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 114;
+const APP_VERSION = 115;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -2425,6 +2425,10 @@ function buildSettings(){
         opt("Narrow", w === "narrow", () => RS.width = "narrow"),
         opt("Wide", w === "wide", () => RS.width = "wide"),
         opt("Fit screen", w === "full", () => RS.width = "full")); })(),
+    // Highlighting on when a paper opens (the default), or off until the highlighter button is tapped
+    el("div", { class: "grp" }, el("span", { class: "lab", text: "Auto-highlight" }),
+      opt("On", RS.hlAuto !== false, () => RS.hlAuto = true),
+      opt("Off", RS.hlAuto === false, () => RS.hlAuto = false)),
     el("div", { class: "grp" }, el("span", { class: "lab", text: "Background" }),
       opt("Cream", RS.theme === "cream", () => RS.theme = "cream"),
       opt("White", RS.theme === "white", () => RS.theme = "white"),
@@ -2596,6 +2600,7 @@ async function openReader(docId){
   const d = S.lib.get(docId); if (!d) return;
   const gen = ++R.gen;
   R.docId = docId; R.model = null; R.anns = []; R.spanEls = []; R.touched = []; R.file = null;
+  if (R.tapMode) setTapMode(false); // each paper starts afresh
   R.title = d.title || "Paper"; $("#rdTitle").textContent = R.title; $("#rdTitle").classList.remove("hint");
   applyReaderSettings();
   $("#rdSet").hidden = true; $("#rdSetBtn").setAttribute("aria-expanded", "false");
@@ -2625,7 +2630,11 @@ async function openReader(docId){
   if (R.file && !model.ocr){ const part = await DB.get("ocrp:" + R.file.id).catch(() => null); if (part && Object.keys(part.pages || {}).length){ R.model = modelFromOcr(part.pages); R.partialOcr = { done: Object.keys(part.pages).length, total: part.total || Object.keys(part.pages).length }; } }
   renderText();
   loadAnns(docId);
+  autoTapMode();
 }
+/** Switches highlighting on when a paper opens, unless turned off in Aa settings (scanned papers can't be highlighted).
+    Tap the highlighter button to turn it off for this paper. */
+function autoTapMode(){ const m = R.model; if (RS.hlAuto !== false && m && !m.ocr && m.paras.length && !modelLooksScanned(m) && !R.partialOcr && !R.translated) setTapMode(true); }
 /** Downloads, caches and extracts a paper's text model. gen guards against a newer request finishing first. */
 async function buildModel(buf, f, gen){
   const pdf = await loadPdfDoc(buf);
@@ -2659,7 +2668,7 @@ $("#rdPick").addEventListener("change", async e => {
     if (R.file.filehash && h !== R.file.filehash) toast("This isn’t exactly the file Mendeley has, so highlights may land in slightly the wrong place.", 7000);
   } catch (err) {}
   await cachePdf(R.file.id, buf);
-  try { const model = await buildModel(buf, R.file, gen); if (!model) return; R.model = model; renderText(); loadAnns(R.docId); }
+  try { const model = await buildModel(buf, R.file, gen); if (!model) return; R.model = model; renderText(); loadAnns(R.docId); autoTapMode(); }
   catch (err) { readerError("That file couldn’t be read as a PDF.", true); }
 });
 
