@@ -183,8 +183,12 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .impl-rq.has-tick{display:flex;flex-direction:column}
 .impl-rq.has-tick > .rq-remove-top{order:99}
 /* Ask about this paper */
-.pq-item{padding:12px 0;border-top:1px solid var(--line)}
-.pq-q{font-weight:700;margin:0 0 6px}
+.pq-item{padding:0;border-top:1px solid var(--line)}
+.pq-q{font-weight:700;margin:0;padding:12px 30px 12px 0;list-style:none;cursor:pointer;position:relative}
+.pq-q::-webkit-details-marker{display:none}
+.pq-q::after{content:"";position:absolute;right:6px;top:50%;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg);transition:transform .15s}
+.pq-item[open] > .pq-q::after{transform:translateY(-30%) rotate(-135deg)}
+.pq-item[open]{padding-bottom:10px}
 .pq-answer p{margin:0 0 8px;line-height:1.55}
 .pq-page{border:0;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:0 5px;font:inherit;font-size:.9em;cursor:pointer}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
@@ -370,6 +374,11 @@ body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
   --rd-bg:#FAF4E4;--rd-ink:#2A2620;--rd-muted:#7A715F;--rd-line:#E4DAC2;--rd-bar:#F2EAD4;--rd-accent:#4338A8;--rd-hl-a:.75;
   background:var(--rd-bg);color:var(--rd-ink)}
 .rd.open{display:flex}
+/* While the reader is open the page behind it is frozen and hidden, so dragging a highlight past the end of the
+   screen can't scroll or select the library underneath (iOS would otherwise slide the reader up and show the list) */
+html.rd-lock,html.rd-lock body{overflow:hidden;overscroll-behavior:none}
+html.rd-lock body{position:fixed;left:0;right:0;width:100%}
+html.rd-lock #app,html.rd-lock #sheet,html.rd-lock #tabbar{visibility:hidden;-webkit-user-select:none;user-select:none}
 .rd[data-theme="white"]{--rd-bg:#FFFFFF;--rd-ink:#1E1E1E;--rd-muted:#6B6B6B;--rd-line:#E2E2E2;--rd-bar:#F4F4F4;--rd-accent:#4338A8;--rd-hl-a:.75}
 .rd[data-theme="dark"]{--rd-bg:#16191D;--rd-ink:#E2E4E6;--rd-muted:#9AA3AD;--rd-line:#2C3238;--rd-bar:#1E2227;--rd-accent:#A39BF4;--rd-hl-a:.32}
 .rd-top{position:relative;z-index:5;flex:none;display:flex;align-items:center;gap:4px;padding:calc(env(safe-area-inset-top,0px) + 6px) 6px 6px;background:var(--rd-bar);border-bottom:1px solid var(--rd-line)}
@@ -389,7 +398,9 @@ body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
 .rd-speaking{background:rgba(255,214,102,.25)}
 .rd-tb[aria-expanded="true"]{background:var(--rd-line)}
 .rd-title{flex:1;min-width:0;font-family:var(--serif);font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--rd-muted);text-align:center}
-.rd-prog{flex:none;height:3px;background:var(--rd-line)}
+.rd-prog{flex:none;height:4px;background:var(--rd-line);position:relative;z-index:4}
+/* How far through the paper, as a small label just under the bar on the right */
+.rd-pct{position:absolute;right:10px;top:8px;font-size:.75rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--rd-ink);background:var(--rd-bar);border:1px solid var(--rd-line);border-radius:999px;padding:2px 8px;opacity:.85;pointer-events:none}
 .rd-prog div{height:100%;width:0;background:var(--rd-accent)}
 .rd-set{flex:none;background:var(--rd-bar);border-bottom:1px solid var(--rd-line);padding:10px 14px 14px}
 .rd-set .grp{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
@@ -470,7 +481,7 @@ body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
   </div>
   <div class="rd-player" id="rdPlayer" hidden></div>
   <div class="rd-find" id="rdFind" hidden></div>
-  <div class="rd-prog"><div id="rdProg"></div></div>
+  <div class="rd-prog"><div id="rdProg"></div><span class="rd-pct" id="rdPct" aria-live="off">0%</span></div>
   <div class="rd-set" id="rdSet" hidden></div>
   <div class="rd-scroll" id="rdScroll"><article class="rd-text" id="rdText"></article><article class="rd-text" id="rdTrans" hidden></article></div>
   <div class="rd-panel" id="rdPanel" hidden></div>
@@ -1390,7 +1401,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 116;
+const APP_VERSION = 119;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -2612,8 +2623,8 @@ async function openReader(docId){
   $("#rdSet").hidden = true; $("#rdSetBtn").setAttribute("aria-expanded", "false");
   ttsReset(); if (FIND.on) setFind(false); R.translated = false; TR.queue.clear(); TR.stopped = false; if (TR.io) TR.io.disconnect(); $("#rdTrBtn").setAttribute("aria-pressed", "false"); $("#rdText").hidden = false; $("#rdTrans").hidden = true; $("#rdTrans").replaceChildren(); hidePanel(); R.tapMode = false; $("#rdTapBtn").setAttribute("aria-pressed", "false"); $("#rd").classList.remove("tapmode"); R.lastRange = null; R.tapAnchor = null; clearPreview(); hideBar();
   $("#rdText").replaceChildren(el("p", { class: "rd-msg", text: "Getting the PDF…" }));
-  $("#rdProg").style.width = "0";
-  $("#rd").classList.add("open"); document.body.style.overflow = "hidden";
+  $("#rdProg").style.width = "0"; $("#rdPct").textContent = "0%";
+  $("#rd").classList.add("open"); readerLock(true);
   let f;
   try { f = await fileMetaFor(docId); }
   catch (e) { return readerError(e.code === "auth" ? "Sign in again to fetch this paper." : "Couldn’t reach Mendeley to find this paper’s PDF.", false); }
@@ -2641,6 +2652,25 @@ async function openReader(docId){
 /** Switches highlighting on when a paper opens, unless turned off in Aa settings (scanned papers can't be highlighted).
     Tap the highlighter button to turn it off for this paper. */
 function autoTapMode(){ const m = R.model; if (RS.hlAuto !== false && m && !m.ocr && m.paras.length && !modelLooksScanned(m) && !R.partialOcr && !R.translated) setTapMode(true); }
+/** Freezes the page behind the reader (on true), keeping its scroll position to restore when the reader closes. */
+function readerLock(on){
+  const h = document.documentElement;
+  if (on){
+    if (h.classList.contains("rd-lock")) return;
+    readerLock.y = window.scrollY;
+    document.body.style.top = -readerLock.y + "px";
+    h.classList.add("rd-lock");
+  } else {
+    if (!h.classList.contains("rd-lock")) return;
+    h.classList.remove("rd-lock"); document.body.style.top = "";
+    window.scrollTo(0, readerLock.y || 0);
+  }
+}
+// If iOS still nudges the screen while a selection is dragged, put it back
+if (window.visualViewport) visualViewport.addEventListener("scroll", () => {
+  if (document.documentElement.classList.contains("rd-lock") && visualViewport.scale <= 1.01 && (visualViewport.offsetTop > 0 || window.scrollY)) window.scrollTo(0, 0);
+});
+window.addEventListener("scroll", () => { if (document.documentElement.classList.contains("rd-lock") && window.scrollY) window.scrollTo(0, 0); }, { passive: true });
 /** Downloads, caches and extracts a paper's text model. gen guards against a newer request finishing first. */
 async function buildModel(buf, f, gen){
   const pdf = await loadPdfDoc(buf);
@@ -2715,6 +2745,7 @@ function updateProgress(){
   const sc = $("#rdScroll"); const max = sc.scrollHeight - sc.clientHeight;
   const f = max > 0 ? sc.scrollTop / max : 0;
   $("#rdProg").style.width = (f * 100).toFixed(1) + "%";
+  $("#rdPct").textContent = Math.round(f * 100) + "%";
   return f;
 }
 $("#rdScroll").addEventListener("scroll", () => {
@@ -2725,7 +2756,7 @@ $("#rdScroll").addEventListener("scroll", () => {
 /** Closes the reader, stopping read-aloud, search and translation. */
 function closeReader(){
   ttsReset(); if (FIND.on) setFind(false); R.translated = false; TR.queue.clear(); if (TR.io) TR.io.disconnect(); $("#rdText").hidden = false; $("#rdTrans").hidden = true; $("#rdTrans").replaceChildren(); R.gen++; hidePanel(); R.lastRange = null; R.tapAnchor = null; clearPreview(); hideBar();
-  $("#rd").classList.remove("open"); document.body.style.overflow = "";
+  $("#rd").classList.remove("open"); readerLock(false);
   $("#rdText").replaceChildren(); R.model = null; R.spanEls = [];
 }
 $("#rdClose").addEventListener("click", closeReader);
@@ -7942,8 +7973,9 @@ function answerWithPages(d, text){
   });
   return box;
 }
-/** The Ask about this paper screen: a question box, then the saved questions and answers, newest first. */
-async function openPaperAsk(docId, pending){
+/** The Ask about this paper screen: a question box, then the saved questions, newest first. Only the questions show,
+    each opening to its answer; openMade (when the answer was made) opens the one just asked. */
+async function openPaperAsk(docId, pending, openMade){
   const d = S.lib.get(docId); if (!d) return;
   sheetId = null; sheetMode = "pq";
   navEnter(openPaperAsk, [docId], "Ask about this paper");
@@ -7958,8 +7990,8 @@ async function openPaperAsk(docId, pending){
     askBtn.disabled = true; qIn.disabled = true;
     const tk = screenToken();
     try {
-      await runJob("pq:" + d.id + ":" + q, say => makePaperAnswer(d, q, say), t => status.textContent = t);
-      if (onScreen(tk) && sheetMode === "pq"){ NAV.replaying = true; openPaperAsk(docId); }
+      const entry = await runJob("pq:" + d.id + ":" + q, say => makePaperAnswer(d, q, say), t => status.textContent = t);
+      if (onScreen(tk) && sheetMode === "pq"){ NAV.replaying = true; openPaperAsk(docId, "", entry && entry.made); }
     } catch (e) {
       if (!onScreen(tk) || sheetMode !== "pq") return;
       askBtn.disabled = false; qIn.disabled = false;
@@ -7970,16 +8002,19 @@ async function openPaperAsk(docId, pending){
   const item = x => {
     const del = el("button", { class: "btn quiet small", text: "Delete", "aria-label": "Delete: " + x.q, onclick: async () => {
       if (!confirmTwice(del)) return;
-      await deletePaperQ(docId, x); toast("Deleted."); NAV.replaying = true; keepScroll(() => openPaperAsk(docId, qIn.value));
+      await deletePaperQ(docId, x); toast("Deleted."); NAV.replaying = true; keepScroll(() => openPaperAsk(docId, qIn.value, openMade));
     } });
-    return el("div", { class: "pq-item" },
-      el("p", { class: "pq-q", text: x.q }),
+    // The question is the heading; tap it to show or hide the answer
+    const box = el("details", { class: "pq-item" },
+      el("summary", { class: "pq-q" }, el("span", { text: x.q })),
       answerWithPages(d, x.a),
       el("div", { class: "ask-meta" },
         el("span", { class: "hint", text: new Date(x.made).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + (x.fromAbstract ? " · from the abstract" : "") }),
         el("span", {},
           el("button", { class: "btn quiet small", text: "Copy", onclick: async () => toast(await copyTextSafe("Q: " + x.q + "\n\n" + x.a + "\n\n(" + shortCite(d) + ")") ? "Copied." : "Couldn’t copy.") }),
           del)));
+    if (x.made === openMade) box.open = true;
+    return box;
   };
   quizBody(
     el("h2", { text: "Ask about this paper" }),
