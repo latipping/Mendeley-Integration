@@ -1406,7 +1406,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 120;
+const APP_VERSION = 121;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -3755,6 +3755,20 @@ async function renameFolder(id, name){
   const f = await api("PATCH", "/folders/" + id, { type: MT.folder, accept: MT.folder, body: JSON.stringify({ name: name }) });
   const cur = S.folders.find(x => x.id === id); if (cur) cur.name = (f && f.name) || name; saveFolders();
 }
+/** Moves a Mendeley folder inside another (or to the top level when parentId is empty). Its subfolders move with it. */
+async function moveFolder(id, parentId){
+  if (parentId && folderDescendants(id).has(parentId)) throw new Error("A folder can’t go inside itself or one of its own subfolders.");
+  const f = await api("PATCH", "/folders/" + id, { type: MT.folder, accept: MT.folder, body: JSON.stringify({ parent_id: parentId || null }) });
+  const cur = S.folders.find(x => x.id === id);
+  if (cur){ if (parentId) cur.parent_id = parentId; else delete cur.parent_id; if (f && "parent_id" in f && (f.parent_id || "") !== (parentId || "")) cur.parent_id = f.parent_id; }
+  saveFolders();
+}
+/** A folder's id with the ids of every folder inside it, at any depth. */
+function folderDescendants(id){
+  const out = new Set([id]); let grew = true;
+  while (grew){ grew = false; S.folders.forEach(f => { if (f.parent_id && out.has(f.parent_id) && !out.has(f.id)){ out.add(f.id); grew = true; } }); }
+  return out;
+}
 /** Deletes a Mendeley folder (papers stay in the library). */
 async function deleteFolder(id){
   await api("DELETE", "/folders/" + id);
@@ -3802,6 +3816,18 @@ function openFolders(){
           row.replaceChildren(inp, el("button", { class: "btn small", text: "Save", onclick: save }), el("button", { class: "btn line small", text: "Cancel", onclick: show }));
           setTimeout(() => inp.focus(), 50);
         }}),
+        // Move: pick where the folder goes (anywhere except inside itself); subfolders come with it
+        el("button", { class: "btn line small", text: "Move", onclick: () => {
+          const inside = folderDescendants(x.f.id);
+          const dests = [["", "Top level"]].concat(tree.filter(y => !inside.has(y.f.id)).map(y => [y.f.id, folderLabel(y.f, y.depth)]));
+          const picker = pickMenu("Move into", dests, x.f.parent_id || "", async v => {
+            if ((v || "") === (x.f.parent_id || "")){ show(); return; }
+            try { await moveFolder(x.f.id, v); toast("Moved “" + x.f.name + "” " + (v ? "into “" + (S.folders.find(y => y.id === v) || {}).name + "”." : "to the top level.")); openFolders(); render(); }
+            catch (e) { toast(folderErr(e), 6000); }
+          });
+          row.replaceChildren(el("span", { style: "flex:none;font-size:.92rem", text: "Move into" }), picker, el("button", { class: "btn line small", text: "Cancel", onclick: show }));
+          setTimeout(() => { const b = picker.querySelector("button"); if (b) b.click(); }, 50);
+        }}),
         del);
     };
     show();
@@ -3815,7 +3841,7 @@ function openFolders(){
       tree.length ? el("label", { class: "field" }, el("span", { text: "Inside" }), parentSel) : null,
       el("div", { class: "actions" }, make)),
     el("div", { class: "section" }, el("h3", { text: tree.length ? "Your folders" : "You don’t have any folders yet" }),
-      tree.length ? el("p", { class: "hint", text: "Tap a folder to show its papers. Deleting a folder doesn’t delete the papers in it." }) : null,
+      tree.length ? el("p", { class: "hint", text: "Tap a folder to show its papers. Move puts a folder inside another, with its subfolders. Deleting a folder doesn’t delete the papers in it." }) : null,
       ...rows));
   $("#sheet").classList.add("open"); $("#sheet").scrollTop = 0;
 }
