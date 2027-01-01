@@ -191,6 +191,11 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .pq-item[open]{padding-bottom:10px}
 .pq-answer p{margin:0 0 8px;line-height:1.55}
 .pq-page{border:0;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:0 5px;font:inherit;font-size:.9em;cursor:pointer}
+/* Update details: each found value in an editable box under the current one */
+.lk-row{padding:8px 0;border-top:1px solid var(--line)}
+.lk-label{font-size:.82rem;color:var(--muted)}
+.lk-old{text-decoration:line-through;color:var(--muted);font-size:.9rem;margin:2px 0 4px}
+.lk-row input,.lk-row textarea{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;font-size:16px;line-height:1.45;color:inherit;font-family:inherit}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .top-row{align-items:center}
 .brand{display:flex;align-items:center;gap:4px;min-width:0}
@@ -1401,7 +1406,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 119;
+const APP_VERSION = 120;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -2252,7 +2257,11 @@ function openLookup(docId){
   input.addEventListener("keydown", e => { if (e.key === "Enter"){ e.preventDefault(); find(); } });
   $("#sheetRight").replaceChildren();
   const cands = el("div", {});
+  // The AI's reading shows here, just under the buttons, instead of at the bottom of the screen
+  const aiBox = el("div", {});
+  let aiUsed = false;
   const showCands = (list, intro, extra) => {
+    if (aiUsed) return; // the AI was asked, so title-search results arriving later aren't shown
     if (!list.length){ setKids(cands, el("p", { class: "banner", text: intro || "No matches found." }), extra || null); return; }
     const label = c => c.verdict ? { match: ["lvl-high", "Matches this PDF"], partial: ["lvl-medium", "Partly matches this PDF"], nomatch: ["lvl-low", "Doesn’t match this PDF"] }[c.verdict]
       : (c.score >= 80 ? ["lvl-high", "Close match"] : c.score >= 55 ? ["lvl-medium", "Possible match"] : ["lvl-low", "Weak match"]);
@@ -2267,6 +2276,7 @@ function openLookup(docId){
       extra || null);
   };
   const fromPdf = async () => {
+    aiUsed = false; aiBox.replaceChildren();
     pbtn.disabled = true; pbtn.textContent = "Checking the PDF…";
     setKids(cands, el("p", { class: "hint", text: "Reading the first pages of the PDF…" }));
     try {
@@ -2303,15 +2313,17 @@ function openLookup(docId){
   const gbtn = el("button", { class: "btn line", text: "Read details from the PDF (AI)" });
   gbtn.addEventListener("click", async () => {
     if (!aiKeyReady()){ openGeminiSettings(() => openLookup(d.id)); return; }
-    gbtn.disabled = true; cands.replaceChildren(); result.replaceChildren(el("p", { class: "hint", text: "Reading the PDF…" }));
+    aiUsed = true; gbtn.disabled = true; cands.replaceChildren(); result.replaceChildren(); aiBox.replaceChildren(el("p", { class: "hint", text: "Reading the PDF…" }));
     try {
-      const f = await geminiReadsDetails(d, t => { result.replaceChildren(el("p", { class: "hint", text: t })); });
-      showLookupResult(d, f, result);
-      result.prepend(el("p", { class: "hint", text: "The AI read these from the PDF itself, using only what’s printed there. Check each one before applying, especially names and page numbers." + (f._warning ? " " + f._warning : "") }));
-    } catch (e) { result.replaceChildren(el("p", { class: "banner", text: e.message })); }
+      const f = await geminiReadsDetails(d, t => { aiBox.replaceChildren(el("p", { class: "hint", text: t })); });
+      showLookupResult(d, f, aiBox);
+      aiBox.prepend(el("p", { class: "hint", text: "The AI read these from the PDF itself, using only what’s printed there. Check each one before applying, especially names and page numbers." + (f._warning ? " " + f._warning : "") }));
+    } catch (e) { aiBox.replaceChildren(el("p", { class: "banner", text: e.message })); }
     gbtn.disabled = false;
+    aiBox.scrollIntoView({ block: "start", behavior: "smooth" });
   });
   const search = async () => {
+    aiUsed = false; aiBox.replaceChildren();
     sbtn.disabled = true; sbtn.textContent = "Searching…"; cands.replaceChildren(el("p", { class: "hint", text: "Searching Crossref, OpenAlex and Open Library by the title, first author and year…" }));
     try {
       const list = await findIdentifierCandidates(d);
@@ -2345,50 +2357,66 @@ function openLookup(docId){
     capsBox || "", // replaceChildren would print a bare null as text
     el("div", { class: "section" }, el("h3", { text: "Don’t know it?" }),
       el("p", { class: "hint", text: "The app can search for “" + ((d.title || "").length > 70 ? d.title.slice(0, 68) + "…" : (d.title || "")) + "” and show you the likely matches." }),
-      el("div", { class: "actions" }, sbtn, d.file_attached ? pbtn : null, d.file_attached ? gbtn : null), cands),
+      el("div", { class: "actions" }, sbtn, d.file_attached ? pbtn : null, d.file_attached ? gbtn : null), aiBox, cands),
     el("label", { class: "field" }, el("span", { text: "DOI or ISBN" }), input),
     el("div", { class: "actions" }, btn, el("button", { class: "btn line", text: "Cancel", onclick: navBack })),
     result);
   $("#sheet").scrollTop = 0;
   if (!pre) search();
 }
-/** Shows the differences between found details and the paper, with Apply to Mendeley. */
+/** Shows the differences between found details and the paper, with Apply to Mendeley. Every new value is in an editable
+    box, so details found by a catalogue or read by the AI can be corrected first. Clearing a box leaves that field as it is. */
 function showLookupResult(d, f, box){
   // Catalogues sometimes hold old titles in capitals as well, so convert those rather than copying the capitals back
   if (isAllCaps(f.title)) f.title = titleCase(f.title);
   if (isAllCaps(f.source)) f.source = titleCase(f.source);
+  // People are edited as "Last, First; Last, First" so multi-part names stay clear
+  const peopleText = a => (a || []).map(x => x.last_name + (x.first_name ? ", " + x.first_name : "")).join("; ");
+  const parsePeople = t => t.split(/\s*;\s*/).map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf(","); return i < 0 ? { first_name: "", last_name: x } : { first_name: x.slice(i + 1).trim(), last_name: x.slice(0, i).trim() }; }).filter(p => p.last_name);
+  // Each row: [field, label, current value shown, new value as text, box height]
   const rows = [];
-  const add = (label, oldV, newV) => { if (newV === undefined || newV === null || newV === "") return; if (String(oldV || "") === String(newV)) return; rows.push([label, String(oldV || "–"), String(newV)]); };
-  add("Title", d.title, f.title);
-  add("Authors", fullAuthors(d.authors), f.authors ? fullAuthors(f.authors) : "");
-  add("Year", d.year, f.year);
-  add("Journal or source", d.source, f.source);
-  add("Volume", d.volume, f.volume); add("Issue", d.issue, f.issue); add("Pages", d.pages, f.pages);
-  add("Publisher", d.publisher, f.publisher);
-  add("Place", d.city, f.city);
-  add("Institution", d.institution, f.institution);
-  add("Edition", d.edition, f.edition);
-  add("Editors", fullAuthors(d.editors), f.editors ? fullAuthors(f.editors) : "");
-  add("Type", (d.type || "").replace(/_/g, " "), (f.type || "").replace(/_/g, " "));
-  add("DOI", d.identifiers && d.identifiers.doi, f.identifiers && f.identifiers.doi);
-  add("ISBN", d.identifiers && d.identifiers.isbn, f.identifiers && f.identifiers.isbn);
-  if (f.abstract && f.abstract !== d.abstract) rows.push(["Abstract", d.abstract ? "(replaced)" : "–", f.abstract.length > 220 ? f.abstract.slice(0, 220) + "…" : f.abstract]);
-  if (!rows.length){ setKids(box, el("p", { class: "banner", text: "Found it in " + f.source_db + ", and the details already match." })); return; }
-  const keepAbstract = el("input", { type: "checkbox" });
-  setKids(box, 
+  const add = (key, label, oldV, newV, lines) => { if (newV === undefined || newV === null || newV === "") return; if (String(oldV || "") === String(newV)) return; rows.push([key, label, String(oldV || "–"), String(newV), lines || 1]); };
+  add("title", "Title", d.title, f.title, 3);
+  if (f.authors && f.authors.length && fullAuthors(f.authors) !== fullAuthors(d.authors)) rows.push(["authors", "Authors (Last, First; …)", fullAuthors(d.authors) || "–", peopleText(f.authors), 2]);
+  add("year", "Year", d.year, f.year);
+  add("source", "Journal or source", d.source, f.source, 2);
+  add("volume", "Volume", d.volume, f.volume); add("issue", "Issue", d.issue, f.issue); add("pages", "Pages", d.pages, f.pages);
+  add("publisher", "Publisher", d.publisher, f.publisher);
+  add("city", "Place", d.city, f.city);
+  add("institution", "Institution", d.institution, f.institution);
+  add("edition", "Edition", d.edition, f.edition);
+  if (f.editors && f.editors.length && fullAuthors(f.editors) !== fullAuthors(d.editors)) rows.push(["editors", "Editors (Last, First; …)", fullAuthors(d.editors) || "–", peopleText(f.editors), 2]);
+  const typeChange = f.type && f.type !== d.type;
+  add("doi", "DOI", d.identifiers && d.identifiers.doi, f.identifiers && f.identifiers.doi);
+  add("isbn", "ISBN", d.identifiers && d.identifiers.isbn, f.identifiers && f.identifiers.isbn);
+  if (f.abstract && f.abstract !== d.abstract) rows.push(["abstract", "Abstract", d.abstract ? (d.abstract.length > 160 ? d.abstract.slice(0, 160) + "…" : d.abstract) : "–", f.abstract, 6]);
+  if (!rows.length && !typeChange){ setKids(box, el("p", { class: "banner", text: "Found it in " + f.source_db + ", and the details already match." })); return; }
+  const inputs = {};
+  const rowEl = ([key, label, oldV, newV, lines]) => {
+    const inp = lines > 1 ? el("textarea", { rows: lines, style: "min-height:0;line-height:1.45", autocapitalize: "off", spellcheck: "false" }) : el("input", { type: "text", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+    inp.value = newV; inp.setAttribute("aria-label", label); inputs[key] = inp;
+    return el("div", { class: "lk-row" },
+      el("div", { class: "lk-label", text: label }),
+      el("div", { class: "lk-old", text: oldV }),
+      inp);
+  };
+  setKids(box,
     el("div", { class: "section" }, el("h3", { text: "Found in " + f.source_db + ". These will change:" }),
-      ...rows.map(([l, o, n]) => el("div", { style: "padding:8px 0;border-top:1px solid var(--line)" },
-        el("div", { style: "font-size:.82rem;color:var(--muted)", text: l }),
-        el("div", { style: "text-decoration:line-through;color:var(--muted);font-size:.9rem", text: o }),
-        el("div", { text: n })))),
-    d.abstract && f.abstract ? el("label", { style: "display:flex;gap:8px;align-items:center;margin-top:10px;font-size:.9rem" }, keepAbstract, "Keep my current abstract") : null,
+      el("p", { class: "hint", text: "Edit anything that’s wrong. Clear a box to leave that field as it is." }),
+      typeChange ? el("div", { class: "lk-row" }, el("div", { class: "lk-label", text: "Type" }), el("div", { class: "lk-old", text: (d.type || "–").replace(/_/g, " ") }), el("div", { text: f.type.replace(/_/g, " ") })) : null,
+      ...rows.map(rowEl)),
     el("div", { class: "actions" }, el("button", { class: "btn", text: "Apply to Mendeley", onclick: () => {
-      const data = {};
-      if (f.editors && f.editors.length) data.editors = f.editors;
-      ["title", "type", "year", "source", "volume", "issue", "pages", "publisher", "city", "edition", "institution"].forEach(k => { if (f[k] !== undefined && f[k] !== "" && String(f[k]) !== String(d[k] || "")) data[k] = f[k]; });
-      if (f.authors && f.authors.length) data.authors = f.authors;
-      if (f.abstract && !(keepAbstract.checked)) data.abstract = f.abstract;
-      data.identifiers = Object.assign({}, d.identifiers || {}, f.identifiers || {});
+      const data = {}, val = k => inputs[k] ? inputs[k].value.trim() : "";
+      if (typeChange) data.type = f.type;
+      ["title", "source", "volume", "issue", "pages", "publisher", "city", "edition", "institution", "abstract"].forEach(k => { const v = val(k); if (v && v !== String(d[k] || "")) data[k] = v; });
+      const y = val("year"); if (y && /^\d{4}$/.test(y) && +y !== d.year) data.year = +y;
+      if (val("authors")){ const p = parsePeople(val("authors")); if (p.length) data.authors = p; }
+      if (val("editors")){ const p = parsePeople(val("editors")); if (p.length) data.editors = p; }
+      const ids = Object.assign({}, d.identifiers || {});
+      if (val("doi")) ids.doi = val("doi").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
+      if (val("isbn")) ids.isbn = cleanIsbn(val("isbn"));
+      if (val("doi") || val("isbn")) data.identifiers = ids;
+      if (!Object.keys(data).length){ toast("Nothing to change."); return; }
       edit(d.id, data);
       navBack(); toast("Details updated in Mendeley.");
     }}))
