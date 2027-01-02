@@ -78,6 +78,9 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .sheet.vroot .sheet-bar{display:none}
 .sheet.vroot .sheet-body{max-width:720px;padding:0 16px 48px}
 .sheet.vroot .top{top:0}
+/* In-app YouTube player on a video's screen */
+.vplayer{margin:10px 0 12px}
+.vplayer iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;display:block;background:#000}
 .selects select{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 10px;font-size:.88rem;color:var(--muted)}
 .banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:10px 14px;margin:10px 0 0;font-size:.9rem;display:flex;gap:10px;align-items:center;justify-content:space-between}
 /* ---- Library list ---- */
@@ -405,7 +408,7 @@ body.has-tabs .med{bottom:calc(var(--tabh) + 12px)}
 /* While the reader is open the page behind it is frozen and hidden, so dragging a highlight past the end of the
    screen can't scroll or select the library underneath (iOS would otherwise slide the reader up and show the list) */
 html.rd-lock,html.rd-lock body{overflow:hidden;overscroll-behavior:none}
-html.rd-lock body{position:fixed;left:0;right:0;width:100%}
+html.rd-lock body{position:fixed;inset:0;width:100%;height:100%}
 html.rd-lock #app,html.rd-lock #sheet,html.rd-lock #tabbar{visibility:hidden;-webkit-user-select:none;user-select:none}
 .rd[data-theme="white"]{--rd-bg:#FFFFFF;--rd-ink:#1E1E1E;--rd-muted:#6B6B6B;--rd-line:#E2E2E2;--rd-bar:#F4F4F4;--rd-accent:#4338A8;--rd-hl-a:.75}
 .rd[data-theme="dark"]{--rd-bg:#16191D;--rd-ink:#E2E4E6;--rd-muted:#9AA3AD;--rd-line:#2C3238;--rd-bar:#1E2227;--rd-accent:#A39BF4;--rd-hl-a:.32}
@@ -1436,7 +1439,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 129;
+const APP_VERSION = 131;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1866,20 +1869,27 @@ function folderSection(d){
     el("div", { class: "tags", style: "margin-top:10px" }, nameIn, el("button", { class: "btn line small", text: "Add", onclick: add })));
 }
 /** Notes box for a paper, saved as its Mendeley note. */
-function noteSection(d){
+function noteSection(d, withTime){
+  const what = isVideo(d) ? "video" : "paper";
   const ta = el("textarea", { "aria-label": "Notes", placeholder: "Loading note…", disabled: true });
   const btn = el("button", { class: "btn line small", text: "Save note", disabled: true });
-  const hint = el("p", { class: "hint", text: "Saved as the paper’s note in Mendeley." });
+  const hint = el("p", { class: "hint", text: "Saved as the " + what + "’s note in Mendeley." });
+  // Stamps the player's current time into the note where the cursor is, such as "[12:34] "
+  const stamp = withTime ? el("button", { class: "btn line small", text: "+ Time", "aria-label": "Add the video’s current time", onclick: () => {
+    const tag = "[" + fmtTime(VP.time) + "] ", a = ta.selectionStart ?? ta.value.length, b = ta.selectionEnd ?? a;
+    const before = ta.value.slice(0, a), lead = before && !/\n$/.test(before) ? "\n" : "";
+    ta.value = before + lead + tag + ta.value.slice(b); ta.focus(); const at = (before + lead + tag).length; ta.setSelectionRange(at, at);
+  } }) : null;
   loadNote(d.id).then(n => {
     if (!ta.isConnected) return;
-    ta.value = n.text; ta.disabled = false; ta.placeholder = "Your notes on this paper"; btn.disabled = false;
+    ta.value = n.text; ta.disabled = false; ta.placeholder = "Your notes on this " + what; btn.disabled = false;
   }).catch(e => { ta.placeholder = e.code === "auth" ? "Sign in again to load notes." : "Couldn’t load the note: " + e.message; });
   btn.addEventListener("click", async () => {
     btn.disabled = true; btn.textContent = "Saving…";
     try { await saveNote(d.id, ta.value); btn.textContent = "Saved"; setTimeout(() => { if (btn.isConnected){ btn.textContent = "Save note"; btn.disabled = false; } }, 1500); }
     catch (e) { toast(e.code === "auth" ? "Sign in again to save notes." : "Note not saved: " + e.message, 6000); btn.textContent = "Save note"; btn.disabled = false; }
   });
-  return el("div", { class: "section" }, el("h3", { text: "Notes" }), ta, el("div", { class: "actions", style: "margin-top:8px" }, btn), hint);
+  return el("div", { class: "section" }, el("h3", { text: "Notes" }), ta, el("div", { class: "actions", style: "margin-top:8px" }, btn, stamp), hint);
 }
 /** Move to trash button that needs a second tap. */
 function deleteButton(d){
@@ -2755,7 +2765,9 @@ async function openVideoText(id, at){
 function readerTimeTap(e){
   const tm = e.target.closest && e.target.closest(".rd-time");
   if (!tm) return false;
-  if (R.vurl) window.open(videoLinkAt(R.vurl, +tm.dataset.sec), "_blank", "noopener");
+  const t = +tm.dataset.sec;
+  if (playerShowing(R.docId)){ closeReader(); seekPlayer(t); $("#sheet").scrollTo({ top: Math.max(0, VP.node.offsetTop - 60), behavior: "smooth" }); }
+  else if (R.vurl) window.open(videoLinkAt(R.vurl, t), "_blank", "noopener");
   return true;
 }
 /** Switches highlighting on when a paper opens, unless turned off in Aa settings (scanned papers can't be highlighted).
@@ -2766,12 +2778,13 @@ function readerLock(on){
   const h = document.documentElement;
   if (on){
     if (h.classList.contains("rd-lock")) return;
+    // The page behind is hidden while reading, so it's pinned to fill the screen rather than shifted by the scroll
+    // position: iPhones only allow text selection over the area the page covers.
     readerLock.y = window.scrollY;
-    document.body.style.top = -readerLock.y + "px";
     h.classList.add("rd-lock");
   } else {
     if (!h.classList.contains("rd-lock")) return;
-    h.classList.remove("rd-lock"); document.body.style.top = "";
+    h.classList.remove("rd-lock");
     window.scrollTo(0, readerLock.y || 0);
   }
 }
@@ -8487,7 +8500,11 @@ function fillVideo(){
   refreshSheetBar(d, true);
   if (PTAB.id !== d.id) PTAB = { id: d.id, tab: "overview" };
   const url = videoUrl(d), th = videoThumb(d);
-  const watch = () => { if (url) window.open(url, "_blank", "noopener"); else toast("This video has no link. Add one in Edit details."); };
+  const player = videoPlayer(d);
+  const watch = () => {
+    if (player){ seekPlayer(); $("#sheet").scrollTo({ top: Math.max(0, player.offsetTop - 60), behavior: "smooth" }); return; }
+    if (url) window.open(url, "_blank", "noopener"); else toast("This video has no link. Add one in Edit details.");
+  };
   const tabs = [["overview", "Overview"], ["ai", "AI"], ["notes", "Notes"], ["more", "More"]];
   const seg = el("div", { class: "seg", role: "tablist", "aria-label": "Video sections" }, ...tabs.map(([k, t]) =>
     el("button", { class: "seg-btn", role: "tab", "aria-selected": String(PTAB.tab === k), onclick: () => {
@@ -8503,7 +8520,8 @@ function fillVideo(){
         tile("read", "Transcript", () => openVideoText(d.id)),
         tile("send", "Share", async () => { if (!url){ watch(); return; } if (navigator.share){ try { await navigator.share({ title: d.title || "", url: url }); } catch (e) {} } else toast(await copyTextSafe(url) ? "Link copied." : "Couldn’t copy."); }),
         tile("edit", "Edit", () => openVideoEdit(d.id))),
-      th ? el("div", { class: "section" }, el("button", { class: "vhero-btn", "aria-label": "Watch", onclick: watch }, el("img", { class: "vhero", src: th, alt: "" }), el("span", { class: "vplay", "aria-hidden": "true" }, ic("play")))) : null,
+      th && !player ? el("div", { class: "section" }, el("button", { class: "vhero-btn", "aria-label": "Watch", onclick: watch }, el("img", { class: "vhero", src: th, alt: "" }), el("span", { class: "vplay", "aria-hidden": "true" }, ic("play")))) : null,
+      noteSection(d, !!player),
       d.abstract ? el("div", { class: "section" }, el("h3", { text: "Description" }), el("p", { class: "abstract vabout", text: d.abstract })) : null,
       url ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: url, target: "_blank", rel: "noopener noreferrer", text: url })) : null];
   } else if (PTAB.tab === "ai"){
@@ -8529,13 +8547,22 @@ function fillVideo(){
         menuRow("edit", "Edit details", "Title, channel, date, site, link, description", () => openVideoEdit(d.id))),
       el("div", { class: "section" }, deleteButton(d))];
   }
-  $("#sheetBody").replaceChildren(...[
+  const kids = [
     el("h2", { text: d.title || "Untitled video" }),
     videoBy(d) ? el("p", { class: "meta authors", text: videoBy(d) }) : null,
     el("p", { class: "meta venue", text: [d.source || videoPlatform(url), videoDate(d), videoLength(d)].filter(Boolean).join(", ") || "Video" }),
+    player,
     seg,
     el("div", { role: "tabpanel", "aria-label": tabs.find(t => t[0] === PTAB.tab)[1] }, ...content.filter(Boolean))
-  ].filter(Boolean));
+  ].filter(Boolean);
+  replaceKeeping($("#sheetBody"), kids, player);
+}
+/** Replaces an element's children without taking out keep (an iframe reloads if it's removed, even for a moment). */
+function replaceKeeping(parent, kids, keep){
+  if (!keep || keep.parentNode !== parent){ parent.replaceChildren(...kids); return; }
+  Array.from(parent.childNodes).forEach(n => { if (n !== keep) n.remove(); });
+  const at = kids.indexOf(keep);
+  kids.forEach((n, i) => { if (i < at) parent.insertBefore(n, keep); else if (i > at) parent.append(n); });
 }
 /** Edit a video's details (title, channel or presenter, date, site, link, description). */
 function openVideoEdit(id){
@@ -8666,6 +8693,34 @@ function openRef(d, page){ if (isVideo(d)) openVideoText(d.id, page); else openR
 const canOpenRef = d => isVideo(d) || d.file_attached;
 
 /* The transcript screen: ways to fetch, paste, copy or replace a video's transcript. Reading it happens in the reader. */
+/* In-app YouTube player. One player element is kept per video and reused when the screen redraws, so saving a note
+   or switching tabs doesn't restart the video. It reports its current time, for stamping times into notes. */
+const VP = { id: null, node: null, frame: null, time: 0 };
+/** The player for a YouTube video (created once, then reused). Returns null for other sites. */
+function videoPlayer(d){
+  const yid = youtubeId(videoUrl(d)); if (!yid) return null;
+  if (VP.id === d.id && VP.node) return VP.node;
+  VP.id = d.id; VP.time = 0;
+  VP.frame = el("iframe", { src: "https://www.youtube-nocookie.com/embed/" + yid + "?enablejsapi=1&playsinline=1&rel=0&modestbranding=1&origin=" + encodeURIComponent(location.origin), title: "Video player", allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: "" });
+  // Ask the player to send its progress (it replies with infoDelivery messages holding currentTime)
+  VP.frame.addEventListener("load", () => { try { VP.frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: "papers" }), "*"); } catch (e) {} });
+  VP.node = el("div", { class: "vplayer" }, VP.frame);
+  return VP.node;
+}
+window.addEventListener("message", e => {
+  if (!VP.frame || e.source !== VP.frame.contentWindow) return;
+  try { const m = typeof e.data === "string" ? JSON.parse(e.data) : e.data; if (m && m.info && typeof m.info.currentTime === "number") VP.time = m.info.currentTime; } catch (err) {}
+});
+/** Plays the in-app player from a time (or from where it is, without one). */
+function seekPlayer(t){
+  if (!VP.frame) return;
+  try {
+    if (t !== undefined) VP.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "seekTo", args: [t, true] }), "*");
+    VP.frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*");
+  } catch (e) {}
+}
+/** True when the in-app player for this video is on screen. */
+const playerShowing = id => VP.id === id && VP.node && VP.node.isConnected;
 /** A button that copies a video's link, for adding it to NotebookLM or a chat AI. */
 function videoLinkButton(d){
   const url = videoUrl(d); if (!url) return null;
