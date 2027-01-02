@@ -211,7 +211,7 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .vh{margin-top:4px}
 .vlabel{display:inline-block;font-family:var(--sans,inherit);font-size:.7rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:2px}
 /* Transcript screen: the player stays at the top while the transcript scrolls */
-.vplayer{position:sticky;top:0;z-index:5;background:var(--surface);padding:6px 0 8px;margin:0 0 6px}
+.vplayer{position:sticky;top:54px;z-index:1;background:var(--surface);padding:6px 0 8px;margin:0 0 6px}
 .vplayer iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;display:block;background:#000}
 .vtr-p{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line);line-height:1.6;font-size:1.02rem}
 .vtr-p.vtr-here{background:var(--accent-soft);border-radius:8px}
@@ -1432,7 +1432,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 124;
+const APP_VERSION = 125;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -8567,7 +8567,11 @@ async function openTranscript(id, at){
     const info = await helperVideo(url);
     if (info && info.transcript && info.transcript.length){ await saveTranscript(d, info.transcript, "youtube"); toast("Transcript saved."); NAV.replaying = true; openTranscript(id); return; }
     fetchBtn.disabled = false;
-    status.textContent = (info && info.note) || (info ? "No transcript came back." : "The helper didn’t answer. It may need updating to version 4.") + " You can paste one instead.";
+    // A short reason, with the helper's details (what YouTube sent back) folded away for troubleshooting
+    const note = (info && info.note) || (info ? "No transcript came back." : "The helper didn’t answer. It may need updating to version 4.1.");
+    const cut = note.indexOf(" Details: ");
+    setKids(status, (cut > 0 ? note.slice(0, cut) : note) + " You can paste the transcript instead.",
+      cut > 0 ? el("details", { style: "margin-top:6px" }, el("summary", { text: "What YouTube said" }), el("p", { style: "font-size:.8rem;word-break:break-word", text: note.slice(cut + 10) })) : null);
     pasteBox.open = true;
   } });
   quizBody(player, el("h2", { text: d.title || "Untitled video" }), el("p", { class: "hint", text: "Loading the transcript…" }));
