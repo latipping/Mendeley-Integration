@@ -209,6 +209,14 @@ body.has-tabs .toast{bottom:calc(var(--tabh) + 12px)}
 .vplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:58px;height:58px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;display:grid;place-items:center;padding-left:3px}
 .vplay svg.i{width:26px;height:26px}
 .vh{margin-top:4px}
+.vlabel{display:inline-block;font-family:var(--sans,inherit);font-size:.7rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:2px}
+/* Transcript screen: the player stays at the top while the transcript scrolls */
+.vplayer{position:sticky;top:0;z-index:5;background:var(--surface);padding:6px 0 8px;margin:0 0 6px}
+.vplayer iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;display:block;background:#000}
+.vtr-p{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line);line-height:1.6;font-size:1.02rem}
+.vtr-p.vtr-here{background:var(--accent-soft);border-radius:8px}
+.vtr-t{border:0;background:var(--accent-soft);color:var(--accent);font:inherit;font-size:.82rem;font-weight:700;font-variant-numeric:tabular-nums;border-radius:6px;padding:2px 7px;height:fit-content;cursor:pointer}
+.vtr mark{background:#ffe58a;color:inherit;border-radius:3px;padding:0 1px}
 .vcite{font-size:.85rem;margin:8px 0 0;word-break:break-word}
 .vabout{white-space:pre-line;line-height:1.5}
 .linkish{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
@@ -1132,7 +1140,7 @@ function ftsLoad(){
     FTS.loaded = true; FTS.stale = false;
     // Backfill from text read earlier (reader, Ask index, e-book), without downloading anything
     for (const d of S.lib.values()){
-      if (!d.file_attached || FTS.map.has(d.id)) continue;
+      if (!d.file_attached || FTS.map.has(d.id) || isVideo(d)) continue;
       const c = await cachedModelFor(d.id);
       if (c && c.m) await ftsPut(d.id, c.fid, c.m);
     }
@@ -1163,7 +1171,7 @@ function ftsSnippet(docId, words){
   return "";
 }
 /** Papers with a PDF whose text isn't yet searchable. */
-function ftsMissing(){ return Array.from(S.lib.values()).filter(d => d.file_attached && !FTS.map.has(d.id)); }
+function ftsMissing(){ return Array.from(S.lib.values()).filter(d => d.file_attached && !isVideo(d) && !FTS.map.has(d.id)); }
 /** Downloads and reads every PDF not yet searchable (no AI), redrawing the list as it goes. Tap again to stop. */
 async function ftsPrepare(){
   if (FTS.prep){ FTS.prep.stop = true; return; }
@@ -1262,7 +1270,7 @@ function drawList(){
   }));
   // While searching: how much of the library's text was searched, with a way to read the rest
   if (norm(S.view.q)){
-    const miss = FTS.loaded ? ftsMissing().length : 0, pdfs = Array.from(S.lib.values()).filter(d => d.file_attached).length;
+    const miss = FTS.loaded ? ftsMissing().length : 0, pdfs = Array.from(S.lib.values()).filter(d => d.file_attached && !isVideo(d)).length;
     const line = FTS.prep ? "Reading PDFs for search… " + FTS.prep.done + " of " + FTS.prep.total + ". "
       : !FTS.loaded ? "Searching inside papers…"
       : miss ? "Searched inside " + (pdfs - miss) + " of " + pdfs + " PDFs. " : "";
@@ -1424,7 +1432,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 123;
+const APP_VERSION = 124;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -3915,6 +3923,8 @@ const xhtmlDoc = (title, body) => '<?xml version="1.0" encoding="UTF-8"?>\n<!DOC
 
 /** Text model and highlights of a paper for the e-book. */
 async function exportSource(d, needPdf, onStatus){
+  // Videos: the transcript stands in for the PDF's text
+  if (isVideo(d)){ const segs = await loadTranscript(d); return segs ? { m: transcriptModel(segs), video: true } : null; }
   if (!d.file_attached) return null;
   let f = null;
   try { f = await fileMetaFor(d.id); } catch (e) { return null; }
@@ -4030,6 +4040,12 @@ function chapterXhtml(d, m, anns, opts, figs){
   if (pub) out.push('<p class="meta"><i>' + xesc(pub) + "</i></p>");
   if (d.identifiers && d.identifiers.doi) out.push('<p class="meta">DOI ' + xesc(d.identifiers.doi) + "</p>");
   const hls = anns.filter(a => a.type === "highlight");
+  // A video's chapter is its transcript, each part headed by its time
+  if (m && m.video){
+    if (videoUrl(d)) out.push('<p class="meta">' + xesc(videoUrl(d)) + "</p>");
+    m.items.forEach(it => out.push("<p><b>" + fmtTime(it.p) + "</b> " + xesc(it.s) + "</p>"));
+    return xhtmlDoc(d.title || "Untitled", out.join("\n"));
+  }
   if (m && m.paras.length){
     const cover = opts.marks ? coverMap(m, hls) : new Map();
     const itemHtml = i => {
@@ -4500,6 +4516,10 @@ async function openaiModels(key){
 
 /** Calls the Gemini API (or OpenAI, when chosen) with a timeout and clear errors. */
 async function gemFetch(path, init, timeoutMs){
+  // Prompts carrying a video transcript are reworded for a video (times rather than pages)
+  if (/:generateContent$/.test(path) && init && typeof init.body === "string" && init.body.includes("[Time ")){
+    try { const b = JSON.parse(init.body); (b.contents || []).forEach(c => (c.parts || []).forEach(pt => { if (typeof pt.text === "string") pt.text = adaptVideoPrompt(pt.text); })); init = Object.assign({}, init, { body: JSON.stringify(b) }); } catch (e) {}
+  }
   if (/:generateContent$/.test(path) && aiProvider() === "openai") return openaiGenerate(JSON.parse(init.body), timeoutMs);
   if (/:generateContent$/.test(path) && aiProvider() === "paste") return pasteGenerate(JSON.parse(init.body));
   const g = gem(); if (!g.key) throw new Error("Add your Gemini API key first.");
@@ -4524,6 +4544,7 @@ async function gemModels(){
 }
 /** Paper text with page markers, trimmed to fit the AI's limits. */
 function quizSourceText(m){
+  if (m.video) return m.vtext.slice(0, 400000);
   let out = "", page = 0;
   m.paras.forEach(p => {
     const first = p.t.find(t => t !== " "); const pg = first !== undefined ? m.items[first].p : page;
@@ -4817,7 +4838,7 @@ function runQuiz(d, quiz, only){
         setKids(fb,
           el("p", { class: "quiz-fb " + (ok ? "ok" : "no"), text: ok ? "Correct." : "Not quite. The answer is " + "ABCD"[correctPos] + "." }),
           q.explanation ? el("p", { class: dys ? "dys" : "", text: q.explanation }) : null,
-          q.page ? el("p", { class: "hint", text: "See page " + q.page + " of the paper." }) : null,
+          q.page ? el("p", { class: "hint", text: isVideo(d) ? "See " + fmtTime(q.page) + " in the video." : "See page " + q.page + " of the paper." }) : null,
           el("div", { class: "actions" }, el("button", { class: "btn", text: st.i + 1 < st.order.length ? "Next question" : "See results", onclick: () => { st.i++; if (st.i < st.order.length) show(); else results(); } })));
       });
       return b;
@@ -5374,7 +5395,7 @@ async function makeImplications(d, onStatus, projId){
   const src = await exportSource(d, false, onStatus);
   const m = src && src.m;
   const full = m ? quizSourceText(m) : "";
-  if (!full && !d.abstract) throw new Error("There’s no text to analyse. The paper needs a readable PDF or at least an abstract.");
+  if (!full && !d.abstract) throw new Error(isVideo(d) ? "There’s nothing to analyse yet. Get the video’s transcript first (Transcript, on its Overview tab)." : "There’s no text to analyse. The paper needs a readable PDF or at least an abstract.");
   const prompt = [
     "You are assisting a researcher. Judge what the paper below means for their research, question by question.",
     "",
@@ -5439,7 +5460,7 @@ function implText(d, r, p){
     const q = p ? rqQuestion(p, x.id, f.v) : null;
     L.push(x.id + " (" + x.relevance + (x.role && x.role !== "not relevant" ? ", " + x.role : "") + ")" + (q ? ": " + q.text : ""));
     L.push(x.implications);
-    x.evidence.forEach(e => L.push("  - " + e.point + (e.page ? " (p. " + e.page + ")" : "")));
+    x.evidence.forEach(e => L.push("  - " + e.point + (e.page ? " (" + refLabel(d, e.page) + ")" : "")));
     L.push("");
   });
   if (r.cross) L.push("Across the questions: " + r.cross, "");
@@ -5550,7 +5571,7 @@ function showImplications(d, r, p){
         el("span", { class: "impl-tag lvl-" + x.relevance, text: LEVEL_LABEL[x.relevance] + (x.role && x.role !== "not relevant" && !quiet ? ", " + x.role : "") })),
       q ? el("p", { class: "impl-q", text: q.text }) : null,
       el("p", { class: "impl-body", text: x.implications }),
-      x.evidence.length ? el("ul", { class: "impl-ev" }, ...x.evidence.map(e => el("li", { text: e.point + (e.page ? " (p. " + e.page + ")" : "") }))) : null,
+      x.evidence.length ? el("ul", { class: "impl-ev" }, ...x.evidence.map(e => el("li", { text: e.point + (e.page ? " (" + refLabel(d, e.page) + ")" : "") }))) : null,
       quiet ? null : el("div", { class: "rq-remove-row" }, removeRqButton(d.id, p.id, x.id, () => { NAV.replaying = true; keepScroll(() => openImplications(d.id, p.id)); })));
   };
   quizBody(
@@ -5560,7 +5581,7 @@ function showImplications(d, r, p){
     el("p", {}, el("span", { class: "impl-tag lvl-" + r.overall, text: "Overall: " + LEVEL_LABEL[r.overall] })),
     el("p", { class: "hint", text: verLine }),
     stale && cur ? el("p", { class: "banner", text: "Version " + rqNo(p, cur) + " of these questions is now current. Tap Redo to update this analysis." }) : null,
-    r.fromAbstract ? el("p", { class: "hint", text: "Based on the abstract only, as the PDF couldn’t be read." }) : null,
+    r.fromAbstract ? el("p", { class: "hint", text: isVideo(d) ? "Based on the description only, as there’s no transcript yet." : "Based on the abstract only, as the PDF couldn’t be read." }) : null,
     el("p", { class: "impl-summary", text: r.summary }),
     ...r.rqs.slice().sort((a, b) => LEVELS.indexOf(a.relevance) - LEVELS.indexOf(b.relevance)).map(rqBlock),
     r.cross ? el("div", { class: "section" }, el("h3", { text: "Across the questions" }), el("p", { text: r.cross })) : null,
@@ -5744,7 +5765,7 @@ async function updateIndex(onStatus){
     onStatus("Checking which papers need indexing…");
     const todo = [];
     const inAnyFolder = new Set(); Object.values(S.members || {}).forEach(ids => ids.forEach(id => inAnyFolder.add(id)));
-    for (const d of S.lib.values()){ const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h, pri: (d.starred ? 4 : 0) + (annsBy.has(d.id) ? 3 : 0) + (inAnyFolder.has(d.id) ? 2 : 0) + (readStatus(d.id) !== "unread" ? 1 : 0), mod: d.last_modified || "" }); }
+    for (const d of S.lib.values()){ if (isVideo(d)) continue; const t = await docIndexText(d, annsBy.get(d.id)); const h = strHash(t); if (have.get(d.id) !== h) todo.push({ id: d.id, t: t, h: h, pri: (d.starred ? 4 : 0) + (annsBy.has(d.id) ? 3 : 0) + (inAnyFolder.has(d.id) ? 2 : 0) + (readStatus(d.id) !== "unread" ? 1 : 0), mod: d.last_modified || "" }); }
     todo.sort((a, b) => b.pri - a.pri || b.mod.localeCompare(a.mod));
     for (let i = 0; i < todo.length; i += 100){
       if (IDX.stop) break;
@@ -5758,7 +5779,7 @@ async function updateIndex(onStatus){
     const deepFolders = new Set(gem().deepFolders || []);
     const inFolders = new Set(); deepFolders.forEach(fid => (S.members[fid] || []).forEach(id => inFolders.add(id)));
     const haveChunks = new Map((await kvPrefix("chk:")).map(c => [c.id, c.h]));
-    const docs = Array.from(S.lib.values()).filter(d => d.file_attached);
+    const docs = Array.from(S.lib.values()).filter(d => d.file_attached && !isVideo(d));
     for (let k = 0; k < docs.length; k++){
       if (IDX.stop) break;
       const d = docs[k];
@@ -5808,7 +5829,7 @@ async function retrieve(query){
   const scores = new Map();
   embs.forEach(e => { const d = S.lib.get(e.id); if (!d) return; scores.set(e.id, { id: e.id, sem: vdot(qv, e.v), chunk: 0, pages: [], kw: keywordScore(d, words) }); });
   S.lib.forEach(d => {
-    if (scores.has(d.id)) return;
+    if (scores.has(d.id) || isVideo(d)) return; // Ask my library answers from papers only
     const kw = keywordScore(d, words);
     if (kw > 0) scores.set(d.id, { id: d.id, sem: 0.42 + 0.3 * kw, chunk: 0, pages: [], kw: kw, unindexed: true });
   });
@@ -6718,19 +6739,19 @@ async function openRqList(rqId, level, role, sort, reshuffle){
       score(x) ? el("div", { class: "rank-row", "aria-label": "Relevance score " + score(x) + " out of 100" },
         el("span", { class: "rank-num", text: String(score(x)) }),
         el("span", { class: "rank-bar", "aria-hidden": "true" }, el("span", { style: "width:" + score(x) + "%" }))) : null,
-      el("button", { class: "src-title", onclick: () => { randomPick = false; openSheet(x.d.id); } }, (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
+      el("button", { class: "src-title", onclick: () => { randomPick = false; openSheet(x.d.id); } }, isVideo(x.d) ? el("span", { class: "vlabel", text: "Video" }) : "", (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
       el("div", { class: "impl-head", style: "margin-top:6px" },
         el("span", { class: "impl-tag lvl-" + x.r.relevance, text: LEVEL_LABEL[x.r.relevance] + (x.r.role ? ", " + x.r.role : "") }),
         x.stale ? el("span", { class: "hint", text: (f => f.v ? "made with version " + rqNo(P, f.v) : "made with earlier questions")(rqFindVersion(x.r, P.id)) }) : null),
       el("p", { class: "impl-body", text: x.r.implications }),
-      x.r.evidence.some(e => e.page) && x.d.file_attached ? el("div", { class: "tags" }, ...Array.from(new Set(x.r.evidence.filter(e => e.page).map(e => e.page))).map(p => el("button", { class: "btn line small", text: "p. " + p, onclick: () => openReaderAt(x.d.id, p) }))) : null)),
+      x.r.evidence.some(e => e.page) && canOpenRef(x.d) ? el("div", { class: "tags" }, ...Array.from(new Set(x.r.evidence.filter(e => e.page).map(e => e.page))).map(p => el("button", { class: "btn line small", text: refLabel(x.d, p), onclick: () => openRef(x.d, p) }))) : null)),
     // The Considered list: compact rows with when each was marked, and a way to move it back
     doneRows.length ? el("div", { class: "section" },
       el("h3", { text: "Considered (" + doneRows.length + ")" }),
       ...doneRows.map(x => el("div", { class: "considered-item" },
         tickBox(x, true),
         el("div", { style: "flex:1;min-width:0" },
-          el("button", { class: "src-title", style: "font-size:.95rem", onclick: () => { randomPick = false; openSheet(x.d.id); } }, (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
+          el("button", { class: "src-title", style: "font-size:.95rem", onclick: () => { randomPick = false; openSheet(x.d.id); } }, isVideo(x.d) ? el("span", { class: "vlabel", text: "Video" }) : "", (x.d.title || "Untitled") + " (" + shortCite(x.d) + ")"),
           el("div", { class: "hint", text: LEVEL_LABEL[x.r.relevance] + (x.r.role ? ", " + x.r.role : "") + ". Considered " + new Date(consideredAt(P.id, rqId, x.d.id)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + "." }))))) : null,
     rows.length ? el("div", { class: "actions" },
       el("button", { class: "btn", text: "Copy list", onclick: copy }),
@@ -6870,11 +6891,11 @@ function paperNode(id, extra){ const d = S.lib.get(id); return Object.assign({ i
 /** Graph of papers around one paper. */
 async function graphAround(id){
   await loadEmbs();
-  const pool = Array.from(S.lib.keys());
+  const pool = Array.from(S.lib.keys()).filter(x => !isVideo(S.lib.get(x))); // videos stay out of the graph
   const nb = nearest(id, pool, 12);
   await loadCiteNet();
   const citeIds = G.citenet ? (G.citenet.refs[id] || []).slice(0, 10).concat(citedByInLib(G.citenet, id).slice(0, 10)) : [];
-  const ids = Array.from(new Set([id].concat(nb.map(x => x.id), citeIds.filter(x => S.lib.has(x)))));
+  const ids = Array.from(new Set([id].concat(nb.map(x => x.id), citeIds.filter(x => S.lib.has(x) && !isVideo(S.lib.get(x))))));
   const nodes = ids.map(x => paperNode(x, x === id ? { centre: true } : {})), links = [];
   nb.forEach(x => links.push({ source: id, target: x.id, kind: "sim", w: x.s }));
   nb.forEach(x => nearest(x.id, ids, 2).forEach(y => { if (y.id !== id && x.id < y.id) links.push({ source: x.id, target: y.id, kind: "sim", w: y.s }); }));
@@ -6886,7 +6907,7 @@ async function graphAround(id){
 /** Graph of a list of papers. */
 async function graphList(ids, title){
   await loadEmbs();
-  ids = ids.slice(0, 150);
+  ids = ids.filter(x => !isVideo(S.lib.get(x))).slice(0, 150);
   const nodes = ids.map(x => paperNode(x)), links = [], seen = new Set();
   ids.forEach(x => nearest(x, ids, 2).forEach(y => { const k = x < y.id ? x + "|" + y.id : y.id + "|" + x; if (!seen.has(k)){ seen.add(k); links.push({ source: x, target: y.id, kind: "sim", w: y.s }); } }));
   sharedNodes(ids, nodes, links, { minShared: Math.max(2, Math.round(ids.length / 40)), maxTags: 15, maxAuthors: 8, maxFolders: 8, rq: await rqLinks() });
@@ -7877,6 +7898,7 @@ function locateQuote(q, pages){
 // Works out the journal's printed page numbers from the page numbers in headers and footers (PDF page 3 might be printed page 247).
 /** Difference between PDF page numbers and printed page numbers. */
 function printedPageOffset(m){
+  if (m.video) return null;
   const byPage = new Map();
   m.items.forEach(it => { if (!byPage.has(it.p)) byPage.set(it.p, []); byPage.get(it.p).push(it); });
   const votes = new Map(); let pagesSeen = 0;
@@ -7897,7 +7919,7 @@ async function makeSummary(d, onStatus){
   const src = await exportSource(d, false, onStatus);
   const m = src && src.m;
   const full = m ? quizSourceText(m) : "";
-  if (!full && !d.abstract) throw new Error("There’s no text to summarise. The paper needs a readable PDF or at least an abstract.");
+  if (!full && !d.abstract) throw new Error(isVideo(d) ? "There’s nothing to summarise yet. Get the video’s transcript first (Transcript, on its Overview tab)." : "There’s no text to summarise. The paper needs a readable PDF or at least an abstract.");
   const prompt = [
     "Summarise this academic paper for a doctoral researcher.",
     "Give 6 to 10 key points as short, plain British English bullet points covering: what the paper sets out to do, its approach or method, its main findings or arguments, and its limitations. Each point should stand on its own and be one or two sentences.",
@@ -7937,21 +7959,22 @@ async function makeSummary(d, onStatus){
 /** A summary as plain text for copying. */
 function summaryText(d, r){
   return (d.title || "Untitled") + (d.year ? " (" + d.year + ")" : "") + "\n\nKey points\n" + r.points.map(p => "- " + p).join("\n") +
-    (r.quotes.length ? "\n\nKey quotes\n" + r.quotes.map(q => "“" + q.text + "” (" + shortCite(d) + ", p. " + (q.printed || q.page) + ")").join("\n") : "");
+    (r.quotes.length ? "\n\nKey quotes\n" + r.quotes.map(q => "“" + q.text + "” (" + shortCite(d) + ", " + (isVideo(d) ? fmtTime(q.page) : "p. " + (q.printed || q.page)) + ")").join("\n") : "");
 }
 /** Shows a summary. */
 function showSummary(d, r){
   quizBody(
     el("h2", { text: "Summary" }),
     el("p", { class: "meta", text: (d.title || "") + (d.year ? " (" + d.year + ")" : "") }),
-    r.fromAbstract ? el("p", { class: "hint", text: "Based on the abstract only, as the PDF couldn’t be read." }) : null,
+    r.fromAbstract ? el("p", { class: "hint", text: isVideo(d) ? "Based on the description only, as there’s no transcript yet." : "Based on the abstract only, as the PDF couldn’t be read." }) : null,
     el("div", { class: "section" }, el("h3", { text: "Key points" }), el("ul", { class: "impl-ev sum-points" }, ...r.points.map(p => el("li", { text: p })))),
     r.quotes.length ? el("div", { class: "section" }, el("h3", { text: "Key quotes" }),
       ...r.quotes.map(q => el("div", { class: "impl-rq" },
         el("blockquote", { class: "cite-ctx", style: "margin:0", text: "“" + q.text + "”" }),
         el("div", { class: "impl-head", style: "margin-top:6px" },
-          d.file_attached ? el("button", { class: "btn line small", text: "p. " + (q.printed || q.page), onclick: () => openReaderAt(d.id, q.page) }) : el("span", { class: "hint", text: "p. " + (q.printed || q.page) }),
+          canOpenRef(d) ? el("button", { class: "btn line small", text: isVideo(d) ? fmtTime(q.page) : "p. " + (q.printed || q.page), onclick: () => openRef(d, q.page) }) : el("span", { class: "hint", text: "p. " + (q.printed || q.page) }),
           q.why ? el("span", { class: "hint", text: q.why }) : null)))) : null,
+    (r.quotes.length || r.dropped) && isVideo(d) ? el("p", { class: "hint", text: "Every quote was checked word for word against the transcript, and its time taken from where it was found." + (r.dropped ? " " + r.dropped + " quote" + (r.dropped === 1 ? " wasn’t" : "s weren’t") + " found there, so " + (r.dropped === 1 ? "it was" : "they were") + " left out." : "") }) :
     r.quotes.length || r.dropped ? el("p", { class: "hint", text: "Every quote was checked word for word against the PDF, and its page number taken from where it was actually found. " + (r.offset !== null && r.offset !== undefined ? "Page numbers are the journal’s printed ones, read from the PDF’s headers and footers." : "Page numbers are the PDF’s own pages, as no printed page numbers could be read, so check them against the published version before citing.") + (r.dropped ? " " + r.dropped + " suggested quote" + (r.dropped === 1 ? " wasn’t" : "s weren’t") + " found exactly in the PDF, so " + (r.dropped === 1 ? "it was" : "they were") + " left out." : "") }) : null,
     el("p", { class: "hint", text: "Written by " + r.model + " on " + new Date(r.made).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + "." }),
     el("div", { class: "actions" },
@@ -7994,7 +8017,7 @@ async function makePaperAnswer(d, question, onStatus){
   const src = await exportSource(d, false, onStatus);
   const m = src && src.m;
   const full = m ? quizSourceText(m).slice(0, 600000) : "";
-  if (!full && !d.abstract) throw new Error("There’s nothing to answer from. The paper needs a readable PDF or at least an abstract.");
+  if (!full && !d.abstract) throw new Error(isVideo(d) ? "There’s nothing to answer from yet. Get the video’s transcript first (Transcript, on its Overview tab)." : "There’s nothing to answer from. The paper needs a readable PDF or at least an abstract.");
   const prev = (await paperQs(d.id)).slice(0, 3).reverse();
   const prompt = [
     "You are helping a doctoral researcher understand one academic paper. Answer their question using only this paper.",
@@ -8039,9 +8062,11 @@ function answerWithPages(d, text){
   String(text).split(/\n{2,}/).forEach(par => {
     const p = el("p", {});
     // Plain text, markdown bold markers dropped, page references made tappable when there's a PDF
-    par.replace(/\*\*/g, "").split(/(\(pp?\.\s*\d+(?:\s*[–-]\s*\d+)?\))/).forEach(bit => {
-      const m = /^\(pp?\.\s*(\d+)/.exec(bit);
-      if (m && d.file_attached) p.append(el("button", { class: "pq-page", text: bit, "aria-label": "Open page " + m[1], onclick: () => openReaderAt(d.id, Number(m[1])) }));
+    // Papers: (p. N) opens the reader. Videos: (m:ss) opens the transcript and player at that time
+    const rx = isVideo(d) ? /(\((?:\d+:)?\d{1,2}:\d{2}(?:\s*[–-]\s*(?:\d+:)?\d{1,2}:\d{2})?\))/ : /(\(pp?\.\s*\d+(?:\s*[–-]\s*\d+)?\))/;
+    par.replace(/\*\*/g, "").split(rx).forEach(bit => {
+      const m = isVideo(d) ? /^\(((?:\d+:)?\d{1,2}:\d{2})/.exec(bit) : /^\(pp?\.\s*(\d+)/.exec(bit);
+      if (m && canOpenRef(d)) p.append(el("button", { class: "pq-page", text: bit, "aria-label": "Open at " + m[1], onclick: () => openRef(d, isVideo(d) ? parseTime(m[1]) : Number(m[1])) }));
       else p.append(document.createTextNode(bit));
     });
     box.append(p);
@@ -8058,7 +8083,7 @@ async function openPaperAsk(docId, pending, openMade){
   $("#sheet").classList.add("open");
   if (!aiKeyReady()){ openGeminiSettings(() => openPaperAsk(docId)); return; }
   const list = await paperQs(docId);
-  const qIn = el("textarea", { rows: 3, placeholder: "e.g. How do the authors define sensemaking?", "aria-label": "Your question", style: "min-height:0" });
+  const qIn = el("textarea", { rows: 3, placeholder: isVideo(d) ? "e.g. What does the speaker mean by sensemaking?" : "e.g. How do the authors define sensemaking?", "aria-label": "Your question", style: "min-height:0" });
   const status = el("p", { class: "hint", "aria-live": "polite" });
   const askBtn = el("button", { class: "btn", text: "Ask", onclick: async () => {
     const q = qIn.value.trim(); if (!q){ qIn.focus(); return; }
@@ -8084,7 +8109,7 @@ async function openPaperAsk(docId, pending, openMade){
       el("summary", { class: "pq-q" }, el("span", { text: x.q })),
       answerWithPages(d, x.a),
       el("div", { class: "ask-meta" },
-        el("span", { class: "hint", text: new Date(x.made).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + (x.fromAbstract ? " · from the abstract" : "") }),
+        el("span", { class: "hint", text: new Date(x.made).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + (x.fromAbstract ? (isVideo(d) ? " · from the description" : " · from the abstract") : "") }),
         el("span", {},
           el("button", { class: "btn quiet small", text: "Copy", onclick: async () => toast(await copyTextSafe("Q: " + x.q + "\n\n" + x.a + "\n\n(" + shortCite(d) + ")") ? "Copied." : "Couldn’t copy.") }),
           del)));
@@ -8092,13 +8117,13 @@ async function openPaperAsk(docId, pending, openMade){
     return box;
   };
   quizBody(
-    el("h2", { text: "Ask about this paper" }),
+    el("h2", { text: isVideo(d) ? "Ask about this video" : "Ask about this paper" }),
     el("p", { class: "meta", text: (d.title || "") + (d.year ? " (" + d.year + ")" : "") }),
     qIn,
     el("div", { class: "actions" }, askBtn),
     status,
     list.length ? el("div", { class: "section" }, el("h3", { text: "Your questions (" + list.length + ")" }), ...list.map(item)) : null,
-    el("p", { class: "hint", text: "Answers come from this paper only. Check page references before citing." }));
+    el("p", { class: "hint", text: isVideo(d) ? "Answers come from this video’s transcript only. Check the times before quoting." : "Answers come from this paper only. Check page references before citing." }));
 }
 
 /* ================= Videos =================
@@ -8138,6 +8163,14 @@ function videoDate(d){
   if (d.month) return new Date(d.year, d.month - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
   return String(d.year);
 }
+/** A video's length, as "1 h 02 min" or "14 min", when known (kept on the device, as Mendeley has no field for it). */
+function videoLength(d){
+  const s = (lsGet("mfe-vlen", {})[d.id]) || 0; if (!s) return "";
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return h ? h + " h " + String(m).padStart(2, "0") + " min" : Math.max(1, m) + " min";
+}
+/** Remembers a video's length in seconds. */
+function setVideoLength(id, secs){ if (!secs) return; const m = lsGet("mfe-vlen", {}); m[id] = secs; lsSet("mfe-vlen", m); }
 /** The channel or presenter: a person as "First Last", a channel as its name. */
 const videoBy = d => fullAuthors(d.authors) || "";
 /** Details for a video link from the site itself, where it allows it: title, channel and thumbnail (via oEmbed). */
@@ -8199,9 +8232,28 @@ function openVideos(q){
   search.value = q || "";
   const list = el("ul", { class: "list" }), count = el("p", { class: "hint" }), empty = el("p", { class: "hint", hidden: true });
   const all = Array.from(S.lib.values()).filter(isVideo).sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")));
+  // Transcripts on this device are searched too, with an extract shown for matches found only there
+  const trs = new Map(), inTr = new Set();
+  Promise.all(all.map(d => DB.get("vtr:" + d.id).catch(() => null).then(v => { if (v && v.segs) { const t = v.segs.map(x => x.s).join(" "); trs.set(d.id, { t: t, n: norm(t) }); } })))
+    .then(() => { if (trs.size && search.value.trim() && list.isConnected) draw(); });
+  const trSnippet = (id, terms) => {
+    const e = trs.get(id); if (!e) return "";
+    for (const term of terms){
+      const rx = new RegExp(term.s.split(" ").map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^A-Za-z0-9]+"), "i"), m = rx.exec(e.t);
+      if (m){ const a = Math.max(0, m.index - 60), b = Math.min(e.t.length, m.index + m[0].length + 90); return (a ? "…" : "") + e.t.slice(a, b).trim() + (b < e.t.length ? "…" : ""); }
+    }
+    return "";
+  };
   const draw = () => {
     const terms = searchTerms(search.value);
-    const shown = all.filter(d => { const hay = norm([d.title, videoBy(d), d.source, d.year, d.abstract, (d.tags || []).join(" ")].join(" ")); return terms.every(t => termIn(t, hay)); });
+    inTr.clear();
+    const shown = all.filter(d => {
+      const hay = norm([d.title, videoBy(d), d.source, d.year, d.abstract, (d.tags || []).join(" ")].join(" "));
+      if (terms.every(t => termIn(t, hay))) return true;
+      const tr = trs.get(d.id);
+      if (tr && terms.every(t => termIn(t, hay) || termIn(t, tr.n))){ inTr.add(d.id); return true; }
+      return false;
+    });
     count.textContent = all.length ? (terms.length ? shown.length + " of " + all.length + " videos" : all.length + " video" + (all.length === 1 ? "" : "s")) : "";
     // Rows look like the Library's: year on the left, then title, channel and site, with status and star marks
     setKids(list, ...shown.map(d => {
@@ -8216,6 +8268,7 @@ function openVideos(q){
           el("p", { class: "title", text: d.title || "Untitled video" }),
           videoBy(d) ? el("div", { class: "authors", text: videoBy(d) }) : null,
           el("div", { class: "venue", text: d.source || videoPlatform(videoUrl(d)) || "Video" }),
+          inTr.has(d.id) ? el("div", { class: "in-text" }, el("b", { text: "In the transcript: " }), trSnippet(d.id, terms)) : null,
           marks.childNodes.length ? marks : null));
     }));
     list.hidden = !shown.length;
@@ -8241,9 +8294,13 @@ function openVideoAdd(url){
     const dup = Array.from(S.lib.values()).find(d => (d.websites || []).some(w => w === full || (youtubeId(w) && youtubeId(w) === youtubeId(full))));
     if (dup){ status.textContent = "That video is already in your library."; setKids(box, el("div", { class: "actions" }, el("button", { class: "btn", text: "Open it", onclick: () => openVideo(dup.id) }))); return; }
     status.textContent = "Getting the video’s details…"; box.replaceChildren();
-    const info = await fetchVideoDetails(full); thumb = info.thumb || "";
-    status.textContent = info.title ? "Check the details, add the upload date, then save." : "This site doesn’t share its details, so fill them in below.";
-    const form = videoForm({ url: full, title: info.title, by: info.channel, site: info.platform }, true); // the link box above is the link
+    // The helper reads the page (upload date, length, description and, for YouTube, the transcript); oEmbed is the fallback
+    const hv = await helperVideo(full);
+    const info = hv && hv.ok ? { title: hv.title, channel: hv.channel, platform: hv.platform || videoPlatform(full), thumb: hv.thumb, date: hv.date, about: hv.description } : await fetchVideoDetails(full);
+    thumb = info.thumb || "";
+    const tr = hv && hv.transcript && hv.transcript.length ? hv.transcript : null;
+    status.textContent = info.title ? "Check the details" + (info.date ? "" : ", add the upload date") + ", then save." + (tr ? " The transcript will be saved too." : youtubeId(full) && hv ? " " + (hv.note || "") : "") : "This site doesn’t share its details, so fill them in below.";
+    const form = videoForm({ url: full, title: info.title, by: info.channel, site: info.platform, date: info.date, about: info.about }, true); // the link box above is the link
     const save = el("button", { class: "btn", text: "Save to Mendeley", onclick: async () => {
       const data = form.read();
       if (!data.title){ toast("Give the video a title."); form.f.title.focus(); return; }
@@ -8256,6 +8313,8 @@ function openVideoAdd(url){
         catch (e) { if (e.code === "auth" || e.code === "network") throw e; delete body.accessed; d = await api("POST", "/documents", { type: MT.doc, accept: MT.doc, body: JSON.stringify(body) }); }
         S.lib.set(d.id, d); DB.put(d);
         if (thumb){ const t = lsGet("mfe-vthumb", {}); t[d.id] = thumb; lsSet("mfe-vthumb", t); }
+        if (hv && hv.seconds) setVideoLength(d.id, hv.seconds);
+        if (tr) saveTranscript(d, tr, "youtube", true);
         toast("Video added to Mendeley.");
         // Back from the new video goes to the Videos list, not the add form
         TAB = "videos"; NAV.stack = []; NAV.cur = null; openVideos(); openVideo(d.id); renderTabbar();
@@ -8290,7 +8349,6 @@ function fillVideo(){
   if (PTAB.id !== d.id) PTAB = { id: d.id, tab: "overview" };
   const url = videoUrl(d), th = videoThumb(d);
   const watch = () => { if (url) window.open(url, "_blank", "noopener"); else toast("This video has no link. Add one in Edit details."); };
-  const soon = () => toast("Transcripts are coming in the next update.");
   const tabs = [["overview", "Overview"], ["ai", "AI"], ["notes", "Notes"], ["more", "More"]];
   const seg = el("div", { class: "seg", role: "tablist", "aria-label": "Video sections" }, ...tabs.map(([k, t]) =>
     el("button", { class: "seg-btn", role: "tab", "aria-selected": String(PTAB.tab === k), onclick: () => {
@@ -8303,19 +8361,21 @@ function fillVideo(){
     content = [
       el("div", { class: "tiles" },
         tile("play", "Watch", watch, "go"),
-        tile("read", "Transcript", soon),
+        tile("read", "Transcript", () => openTranscript(d.id)),
         tile("send", "Share", async () => { if (!url){ watch(); return; } if (navigator.share){ try { await navigator.share({ title: d.title || "", url: url }); } catch (e) {} } else toast(await copyTextSafe(url) ? "Link copied." : "Couldn’t copy."); }),
         tile("edit", "Edit", () => openVideoEdit(d.id))),
       th ? el("div", { class: "section" }, el("button", { class: "vhero-btn", "aria-label": "Watch", onclick: watch }, el("img", { class: "vhero", src: th, alt: "" }), el("span", { class: "vplay", "aria-hidden": "true" }, ic("play")))) : null,
       d.abstract ? el("div", { class: "section" }, el("h3", { text: "Description" }), el("p", { class: "abstract vabout", text: d.abstract })) : null,
       url ? el("div", { class: "section" }, el("h3", { text: "Link" }), el("a", { class: "doi", href: url, target: "_blank", rel: "noopener noreferrer", text: url })) : null];
   } else if (PTAB.tab === "ai"){
+    const P = rqActive();
     content = [
       el("div", { class: "group" },
-        menuRow("research", "My research", "How it bears on your research questions", soon),
-        menuRow("summary", "Summarise", "Plain-English summary and key points", soon),
-        menuRow("ask", "Ask about it", "Ask the AI a question about this video", soon)),
-      el("p", { class: "hint", text: "The AI tools will read the video’s transcript. They arrive with transcripts in the next update." })];
+        menuRow("research", "My research", P ? "How it bears on " + P.name + "’s questions" : "Judge it against your research questions", () => openImplications(d.id)),
+        menuRow("summary", "Summarise", "Plain-English summary and key quotes", () => openSummary(d.id)),
+        menuRow("ask", "Ask about it", "Ask the AI a question about this video", () => openPaperAsk(d.id)),
+        menuRow("quiz", "Quiz me", "Questions to check your understanding", () => openQuiz(d.id))),
+      (() => { const h = el("p", { class: "hint", text: "The AI reads the video’s transcript." }); loadTranscript(d).then(segs => { if (!segs && h.isConnected) setKids(h, "There’s no transcript yet, so the AI can only use the description. ", el("button", { class: "linkish", text: "Get the transcript", onclick: () => openTranscript(d.id) })); }); return h; })()];
   } else if (PTAB.tab === "notes"){
     content = [(n => { const t = n.querySelector("textarea"); if (t) t.placeholder = "Your notes on this video"; return n; })(noteSection(d)), tagSection(d), folderSection(d)];
   } else {
@@ -8329,7 +8389,7 @@ function fillVideo(){
   $("#sheetBody").replaceChildren(...[
     el("h2", { text: d.title || "Untitled video" }),
     videoBy(d) ? el("p", { class: "meta authors", text: videoBy(d) }) : null,
-    el("p", { class: "meta venue", text: [d.source || videoPlatform(url), videoDate(d)].filter(Boolean).join(", ") || "Video" }),
+    el("p", { class: "meta venue", text: [d.source || videoPlatform(url), videoDate(d), videoLength(d)].filter(Boolean).join(", ") || "Video" }),
     seg,
     el("div", { role: "tabpanel", "aria-label": tabs.find(t => t[0] === PTAB.tab)[1] }, ...content.filter(Boolean))
   ].filter(Boolean));
@@ -8353,6 +8413,204 @@ function openVideoEdit(id){
   };
   $("#sheetRight").replaceChildren(el("button", { class: "btn small", text: "Save", onclick: save }));
   quizBody(el("h2", { text: "Edit video" }), form.el, el("div", { class: "actions" }, el("button", { class: "btn", text: "Save", onclick: save }), el("button", { class: "btn line", text: "Cancel", onclick: navBack })));
+}
+
+/* ----- Video transcripts -----
+   A transcript is a list of timed lines [{ t: seconds (or null when untimed), s: text }]. It comes from YouTube's
+   captions through the helper, or is pasted in. It's kept on the device as "vtr:<video id>" and also attached to the
+   video in Mendeley as a text file, so other devices can fetch it. For the AI it becomes a text model whose
+   paragraphs carry [Time m:ss = Ns] markers in place of page markers. */
+/** "m:ss" or "h:mm:ss" for a number of seconds. */
+function fmtTime(sec){
+  sec = Math.max(0, Math.round(+sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s).padStart(2, "0");
+}
+/** Seconds from "m:ss", "h:mm:ss" or "hh:mm:ss,mmm", or NaN. */
+function parseTime(t){
+  const m = /^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,]\d+)?$/.exec(String(t).trim());
+  return m ? (+m[1] || 0) * 3600 + (+m[2]) * 60 + (+m[3]) : NaN;
+}
+/** Asks the helper for a video's details and (for YouTube) transcript. Returns its answer, or null without a helper. */
+async function helperVideo(url){
+  const h = helperUrl(); if (!h) return null;
+  try { const r = await fetch(h + "/video?url=" + encodeURIComponent(url)); if (!r.ok) return null; return await r.json(); }
+  catch (e) { return null; }
+}
+/** Reads a transcript from pasted or saved text: "[12:34] text", YouTube's copied panel (time on its own line),
+    "0:05 text", SRT or WebVTT captions, or plain text without times. */
+function parseTranscriptText(txt){
+  const lines = String(txt || "").replace(/\r/g, "").split("\n").map(x => x.trim());
+  const out = []; let pendingT = null;
+  for (let i = 0; i < lines.length; i++){
+    let L = lines[i];
+    if (!L || /^WEBVTT/.test(L) || /^\d+$/.test(L) && /-->/.test(lines[i + 1] || "")) continue;
+    let m = /^(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?)\s*-->\s*\S+/.exec(L); // SRT / VTT cue timing
+    if (m){ pendingT = parseTime(m[1]); continue; }
+    m = /^\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*(.*)$/.exec(L);          // [12:34] text, 12:34 text, or a time alone
+    if (m && !isNaN(parseTime(m[1]))){
+      if (m[2]) out.push({ t: parseTime(m[1]), s: m[2].replace(/<[^>]+>/g, "") }); else pendingT = parseTime(m[1]);
+      continue;
+    }
+    L = L.replace(/<[^>]+>/g, "");
+    if (pendingT !== null){ out.push({ t: pendingT, s: L }); pendingT = null; }
+    else if (out.length && out[out.length - 1].t === null) out[out.length - 1].s += " " + L;
+    else out.push({ t: out.length ? null : 0, s: L });
+  }
+  return out.filter(x => x.s);
+}
+/** A transcript as text, one timed line each: "[m:ss] text". */
+function transcriptToText(segs){ return segs.map(x => (x.t !== null && x.t !== undefined ? "[" + fmtTime(x.t) + "] " : "") + x.s).join("\n"); }
+/** Groups timed lines into readable paragraphs of about 40 seconds, breaking at the end of a sentence where possible. */
+function transcriptParas(segs){
+  const out = []; let cur = null;
+  segs.forEach(x => {
+    const t = x.t === null || x.t === undefined ? (cur ? cur.t : 0) : x.t;
+    if (!cur || (t - cur.t > 40 && /[.?!]["”’)]?$/.test(cur.s)) || t - cur.t > 75) { cur = { t: t, s: x.s }; out.push(cur); }
+    else cur.s += " " + x.s;
+  });
+  out.forEach(p => { p.s = p.s.replace(/\s+/g, " ").replace(/\[(music|applause|laughter)\]/gi, "($1)").trim(); });
+  return out;
+}
+/** The saved transcript for a video, fetching it from Mendeley's attached text file on a new device. Returns lines or null. */
+async function loadTranscript(d){
+  const got = await DB.get("vtr:" + d.id).catch(() => null);
+  if (got && got.segs && got.segs.length) return got.segs;
+  if (!d.file_attached) return null;
+  try {
+    const fs = await filesFor(d.id);
+    const f = (fs || []).find(x => /text\/plain/.test(x.mime_type || "") || /\.txt$/i.test(x.file_name || ""));
+    if (!f) return null;
+    const txt = new TextDecoder().decode(await downloadPdf(f));
+    const segs = parseTranscriptText(txt.replace(/^Transcript[^\n]*\n+/, ""));
+    if (segs.length){ await DB.set("vtr:" + d.id, { segs: segs, source: "mendeley", made: Date.now() }).catch(() => {}); return segs; }
+  } catch (e) {}
+  return null;
+}
+/** Saves a transcript on the device and attaches it to the video in Mendeley (replacing an earlier transcript file). */
+async function saveTranscript(d, segs, source, quiet){
+  await DB.set("vtr:" + d.id, { segs: segs, source: source, made: Date.now() }).catch(() => {});
+  ftsStaleSet();
+  if (!tokenValid()) return;
+  try {
+    const old = ((await filesFor(d.id).catch(() => [])) || []).filter(x => /text\/plain/.test(x.mime_type || "") || /\.txt$/i.test(x.file_name || ""));
+    const body = new Blob(["Transcript of “" + (d.title || "video") + "”" + (videoUrl(d) ? " (" + videoUrl(d) + ")" : "") + "\n\n" + transcriptToText(segs)], { type: "text/plain" });
+    const f = await api("POST", "/files", { accept: MT.file, type: "text/plain", headers: { "Content-Disposition": 'attachment; filename="Transcript.txt"', "Link": "<" + API + "/documents/" + d.id + '>; rel="document"' }, body: body });
+    for (const o of old) await api("DELETE", "/files/" + o.id).catch(() => {});
+    S.files[d.id] = ((S.files[d.id] || []).filter(x => !old.some(o => o.id === x.id))).concat(f ? [f] : []);
+    const cur = S.lib.get(d.id); if (cur && !cur.file_attached){ const n = Object.assign({}, cur, { file_attached: true }); S.lib.set(d.id, n); DB.put(n); }
+  } catch (e) { if (!quiet) toast("Transcript saved on this device. It couldn’t be attached in Mendeley: " + e.message, 6000); }
+}
+/** The transcript as a text model for the AI features: paragraphs with [Time m:ss = Ns] markers. */
+function transcriptModel(segs){
+  const paras = transcriptParas(segs);
+  return { v: 2, video: true, paras: [], items: paras.map(p => ({ p: Math.round(p.t), s: p.s })),
+    vtext: paras.map(p => "[Time " + fmtTime(p.t) + " = " + Math.round(p.t) + "s]\n" + p.s).join("\n\n"),
+    plain: paras.map(p => p.s).join("\n\n") };
+}
+/** Rewords an AI prompt built for papers when its text is a video transcript (spotted by its [Time …] markers). */
+function adaptVideoPrompt(text){
+  if (!/\[Time \d+:\d{2}(?::\d{2})? = \d+s\]/.test(text)) return text;
+  return "Note: this source is a video. The text below is its transcript, with [Time m:ss = Ns] markers showing when each part is said. Wherever these instructions mention the paper, they mean the video; wherever they ask for a page number, give the time in seconds from the nearest marker before the point (the N in Ns).\n\n" +
+    text.replace(/\[Page N\] markers/g, "[Time m:ss = Ns] markers").replace(/\bthis paper\b/g, "this video").replace(/\bthe paper\b/g, "the video").replace(/\bThe paper\b/g, "The video")
+      .replace(/as \(p\. N\)/g, "as (m:ss), copying the m:ss from the markers").replace(/Full text:/g, "Transcript:");
+}
+/** How a reference into a source reads: a page for a paper, a time for a video. */
+function refLabel(d, page){ return isVideo(d) ? fmtTime(page) : "p. " + page; }
+/** Opens a source at a reference: the reader at a page, or the transcript at a time. */
+function openRef(d, page){ if (isVideo(d)) openTranscript(d.id, page); else openReaderAt(d.id, page); }
+/** True when a source has something to open at a reference (a PDF, or a video's transcript). */
+const canOpenRef = d => isVideo(d) || d.file_attached;
+
+/* The transcript screen: an in-app player for YouTube (timestamps jump it), the transcript in timed paragraphs with
+   search, and ways to fetch or paste a transcript when there isn't one yet. */
+/** Plays a YouTube video embedded on the page from a time (the player must allow script messages). */
+function seekPlayer(frame, t){
+  try {
+    frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "seekTo", args: [t, true] }), "*");
+    frame.contentWindow.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*");
+  } catch (e) {}
+}
+/** A link that opens a video at a time on its own site (YouTube and Vimeo understand times in links). */
+function videoLinkAt(url, t){
+  if (!url || !t) return url;
+  if (youtubeId(url)) return "https://www.youtube.com/watch?v=" + youtubeId(url) + "&t=" + Math.round(t) + "s";
+  if (/vimeo\.com/.test(url)) return url.replace(/#.*$/, "") + "#t=" + Math.round(t) + "s";
+  return url;
+}
+/** Opens a video's transcript, optionally jumping to a time. */
+async function openTranscript(id, at){
+  const d = S.lib.get(id); if (!d) return;
+  navEnter(openTranscript, [id], "Transcript");
+  sheetId = null; sheetMode = "vtr";
+  $("#sheetRight").replaceChildren();
+  $("#sheet").classList.add("open");
+  const url = videoUrl(d), yid = youtubeId(url);
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  // Player: YouTube plays inside the app; other sites open at the time tapped
+  let frame = null;
+  const player = yid ? el("div", { class: "vplayer" }, frame = el("iframe", { src: "https://www.youtube-nocookie.com/embed/" + yid + "?enablejsapi=1&playsinline=1&rel=0&modestbranding=1" + (at ? "&start=" + Math.round(at) : ""), title: "Video player", allow: "autoplay; encrypted-media; picture-in-picture; fullscreen", allowfullscreen: "", loading: "lazy" })) : null;
+  const jump = t => { if (frame){ seekPlayer(frame, t); $("#sheet").scrollTo({ top: 0, behavior: "smooth" }); } else if (url) window.open(videoLinkAt(url, t), "_blank", "noopener"); };
+  // Paste box: a backup for when the automatic fetch fails, or for sites without captions
+  const pasteIn = el("textarea", { rows: 6, placeholder: "Paste the transcript here. Times such as 1:23 are kept.", "aria-label": "Transcript text", style: "min-height:0" });
+  const pasteBox = el("details", { class: "section vpaste" }, el("summary", { class: "hint", text: "Paste a transcript instead" }),
+    el("p", { class: "hint", text: "On YouTube: … under the video, then Show transcript. Copy it all and paste it here. Caption files (.srt, .vtt) can be pasted too." }),
+    pasteIn,
+    el("div", { class: "actions" }, el("button", { class: "btn", text: "Save transcript", onclick: async () => {
+      const segs = parseTranscriptText(pasteIn.value);
+      if (!segs.length){ toast("Paste the transcript first."); return; }
+      await saveTranscript(d, segs, "pasted"); toast("Transcript saved."); NAV.replaying = true; openTranscript(id);
+    } })));
+  const fetchBtn = el("button", { class: "btn", text: "Get the transcript", onclick: async () => {
+    if (!helperUrl()){ toast("Set up the sending helper first (Menu, Sending helper)."); return; }
+    fetchBtn.disabled = true; status.textContent = "Asking " + (videoPlatform(url) || "the site") + " for the transcript…";
+    const info = await helperVideo(url);
+    if (info && info.transcript && info.transcript.length){ await saveTranscript(d, info.transcript, "youtube"); toast("Transcript saved."); NAV.replaying = true; openTranscript(id); return; }
+    fetchBtn.disabled = false;
+    status.textContent = (info && info.note) || (info ? "No transcript came back." : "The helper didn’t answer. It may need updating to version 4.") + " You can paste one instead.";
+    pasteBox.open = true;
+  } });
+  quizBody(player, el("h2", { text: d.title || "Untitled video" }), el("p", { class: "hint", text: "Loading the transcript…" }));
+  const segs = await loadTranscript(d);
+  if (!onScreenFn(openTranscript)) return;
+  if (!segs){
+    quizBody(player, el("h2", { text: "Transcript" }), el("p", { class: "meta", text: d.title || "" }),
+      el("p", { text: yid ? "There’s no transcript yet. The app can fetch YouTube’s captions." : "There’s no transcript yet. Automatic transcripts only work for YouTube, so paste one if the site offers it." }),
+      yid ? el("div", { class: "actions" }, fetchBtn) : null, status, pasteBox);
+    if (!yid) pasteBox.open = true;
+    return;
+  }
+  const paras = transcriptParas(segs), timed = segs.some(x => x.t);
+  const search = el("input", { class: "search", type: "search", placeholder: "Search the transcript", "aria-label": "Search the transcript", autocomplete: "off" });
+  const list = el("div", { class: "vtr" }), count = el("p", { class: "hint" });
+  const draw = () => {
+    const terms = searchTerms(search.value);
+    const shown = paras.filter(p => terms.every(t => termIn(t, norm(p.s))));
+    count.textContent = terms.length ? shown.length + " of " + paras.length + " parts" : "";
+    setKids(list, ...shown.map(p => el("div", { class: "vtr-p", "data-t": String(Math.round(p.t)) },
+      timed ? el("button", { class: "vtr-t", text: fmtTime(p.t), "aria-label": "Play from " + fmtTime(p.t), onclick: () => jump(p.t) }) : null,
+      markTerms(p.s, terms))));
+  };
+  search.addEventListener("input", draw); draw();
+  quizBody(player,
+    el("h2", { text: "Transcript" }), el("p", { class: "meta", text: d.title || "" }),
+    withClear(search), count, list,
+    el("div", { class: "actions", style: "margin-top:16px" },
+      el("button", { class: "btn line small", text: "Copy transcript", onclick: async () => toast(await copyTextSafe(transcriptToText(segs)) ? "Copied." : "Couldn’t copy.") }),
+      yid ? el("button", { class: "btn line small", text: "Fetch again", onclick: () => fetchBtn.click() }) : null),
+    status, pasteBox);
+  if (at){ const t = Math.round(at); const target = Array.from(list.children).reverse().find(x => +x.dataset.t <= t); if (target){ target.classList.add("vtr-here"); setTimeout(() => target.scrollIntoView({ block: "center" }), 80); } }
+}
+/** True while the given screen function is still the one showing (so slow loads don't draw over a newer screen). */
+function onScreenFn(fn){ return NAV.cur && NAV.cur.fn === fn; }
+/** Text with search terms marked. */
+function markTerms(text, terms){
+  const span = el("span", {});
+  const words = terms.map(t => t.s).filter(Boolean);
+  if (!words.length){ span.textContent = text; return span; }
+  const rx = new RegExp("(" + words.map(w => w.split(" ").map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^A-Za-z0-9]+")).join("|") + ")", "gi");
+  text.split(rx).forEach((bit, i) => span.append(i % 2 ? el("mark", { text: bit }) : document.createTextNode(bit)));
+  return span;
 }
 
 /* ================= Tidy up: papers with titles that look wrong or details missing ================= */
@@ -8388,6 +8646,7 @@ function tidyIssues(d){
 function tidyDuplicates(){
   const byKey = new Map();
   S.lib.forEach(d => {
+    if (isVideo(d)) return; // duplicate checks are for papers
     const keys = [];
     const doi = cleanDoi(d.identifiers && d.identifiers.doi); if (doi) keys.push("doi:" + doi);
     const t = norm(d.title); if (t.length > 25 && !titleProblem(d.title)) keys.push("t:" + t);
@@ -8415,7 +8674,7 @@ function openTidy(filter, shown){
   navEnter(openTidy, [filter || "all", shown || 40], "Tidy up");
   filter = filter || "all"; shown = shown || 40;
   const rows = [];
-  S.lib.forEach(d => { const iss = tidyIssues(d); if (iss.length) rows.push({ d: d, iss: iss, score: iss.reduce((a, i) => a + i.weight, 0) }); });
+  S.lib.forEach(d => { if (isVideo(d)) return; const iss = tidyIssues(d); if (iss.length) rows.push({ d: d, iss: iss, score: iss.reduce((a, i) => a + i.weight, 0) }); });
   const counts = {}; rows.forEach(r => r.iss.forEach(i => { counts[i.k] = (counts[i.k] || 0) + 1; }));
   const dups = tidyDuplicates();
   const chip = (k, label, n) => el("button", { class: "chip", "aria-pressed": String(filter === k), text: label + (n !== undefined ? " (" + n + ")" : ""), onclick: () => openTidy(k) });
@@ -8676,6 +8935,8 @@ function doiFromLink(u){
 /** Handles a link shared by the iPhone shortcut: finds the paper and offers to add it. */
 async function handleShare(link){
   localStorage.removeItem("mfe-share");
+  // A video link (YouTube and other video sites) goes to Add a video
+  const vm = /https?:\/\/\S+/.exec(link || ""); if (vm && videoPlatform(vm[0])){ TAB = "videos"; NAV.stack = []; NAV.cur = null; openVideos(); openVideoAdd(vm[0]); renderTabbar(); return; }
   sheetId = null; sheetMode = "share";
   navEnter(handleShare, [link], "Shared link");
   $("#sheetRight").replaceChildren();
@@ -9071,6 +9332,7 @@ function coverText(m, positions){
 }
 /** Whole text of a model. */
 function modelText(m){
+  if (m.video) return m.plain;
   return m.paras.map(p => {
     const t = p.t.map(x => x === " " ? " " : disp(m.items[x])).join("").replace(/\s+/g, " ").trim();
     return p.k === "h" ? "#### " + t : t;
