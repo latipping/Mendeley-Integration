@@ -73,7 +73,11 @@ h1{font-family:var(--serif);font-weight:600;font-size:2.1rem;line-height:1;margi
 .chip{flex:none;border:1px solid var(--line);background:transparent;border-radius:999px;padding:6px 12px;font-size:.88rem;color:var(--muted)}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .selects{display:flex;gap:8px;margin-top:8px}
-.vsel{flex-wrap:wrap;margin-bottom:6px}
+/* The Videos tab, drawn like the Library page rather than as a screen with a Back bar */
+.sheet.vroot{background:var(--bg)}
+.sheet.vroot .sheet-bar{display:none}
+.sheet.vroot .sheet-body{max-width:720px;padding:0 16px 48px}
+.sheet.vroot .top{top:0}
 .selects select{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 10px;font-size:.88rem;color:var(--muted)}
 .banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:12px;padding:10px 14px;margin:10px 0 0;font-size:.9rem;display:flex;gap:10px;align-items:center;justify-content:space-between}
 /* ---- Library list ---- */
@@ -997,7 +1001,7 @@ async function saveNote(id, text){
 
 /* ================= Rendering: shell ================= */
 /** Sets the small status line under the app title. */
-function setStatus(t){ const s = $("#statusLine"); if (s) s.textContent = t; }
+function setStatus(t){ document.querySelectorAll("#statusLine, #vStatusLine").forEach(s => { s.textContent = t; }); }
 /** Builds the status line text: syncing, offline, waiting changes or last sync time. */
 function statusText(){
   if (S.syncing) return "Syncing with Mendeley…";
@@ -1383,7 +1387,7 @@ document.addEventListener("click", e => {
   const sheet = $("#sheet"), sbar = sheet && sheet.querySelector(".sheet-bar");
   if (t.closest(".sheet-bar") || (t === sheet && sbar && e.clientY <= sbar.getBoundingClientRect().bottom)){ sheet.scrollTo(smooth); return; }
   if (t.closest(".rd-top")){ const sc = document.querySelector(".rd-scroll"); if (sc) sc.scrollTo(smooth); return; }
-  if (t.closest("header.top") && !sheet.classList.contains("open")) window.scrollTo(smooth);
+  if (t.closest("header.top")){ if (sheet.classList.contains("open")) sheet.scrollTo(smooth); else window.scrollTo(smooth); }
 });
 
 /* Menu drawer (three lines) */
@@ -1392,14 +1396,16 @@ function openMenu(){
   const dr = $("#drawer"), back = $("#drawerBack");
   const go = fn => () => { closeMenu(); fn(); };
   const n = S.outbox.length;
-  const listDocs = () => { const docs = visible(); if (!docs.length){ toast("The list is empty."); return; } const f = S.view.folder && S.folders.find(x => x.id === S.view.folder); openEbook(docs, f ? f.name : (S.view.tag ? S.view.tag : "My papers")); };
+  const onVideos = TAB === "videos" && sheetMode === "videos";
+  const listDocs = () => { if (onVideos){ if (!VCUR.length){ toast("The list is empty."); return; } openEbook(VCUR, "Videos"); return; } const docs = visible(); if (!docs.length){ toast("The list is empty."); return; } const f = S.view.folder && S.folders.find(x => x.id === S.view.folder); openEbook(docs, f ? f.name : (S.view.tag ? S.view.tag : "My papers")); };
   setKids(dr,
     el("div", { class: "drawer-head" },
       el("div", {}, el("p", { class: "drawer-title", text: "Papers" }), el("p", { class: "hint", style: "margin:2px 0 0", text: S.lib.size + " papers" + (S.meta.lastSyncAt ? ". Synced " + ago(S.meta.lastSyncAt) : "") })),
       iconBtn("plus", "Close menu", closeMenu, "close-x")),
     el("h4", { text: "Explore" }),
     menuRow("ask", "Ask my library", "Answers drawn from your papers", go(() => openAsk())),
-    menuRow("dice", "Random paper", "From the list on the library screen", go(openRandom)),
+    onVideos ? menuRow("dice", "Random video", "From the list on the Videos screen", go(() => { const b = $("#sheetBody [aria-label='Random video']"); if (b) b.click(); }))
+      : menuRow("dice", "Random paper", "From the list on the library screen", go(openRandom)),
     menuRow("ebook", "E-book of this list", "For the Kindle or Boox", go(listDocs)),
     menuRow("export", "Export for Claude", "A file of your library for an AI chat", go(openExport)),
     el("h4", { text: "Research" }),
@@ -1430,7 +1436,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 127;
+const APP_VERSION = 128;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -1593,6 +1599,7 @@ function navEnter(fn, args, label, transient){
   else if (NAV.stack.length && NAV.stack[NAV.stack.length - 1].fn === fn && ((NAV.cur && NAV.cur.transient) || navSame(NAV.stack[NAV.stack.length - 1].args, args))){ NAV.stack.pop(); }
   else if (NAV.cur && NAV.cur.fn !== fn && !NAV.cur.transient){ NAV.stack.push(NAV.cur); if (NAV.stack.length > 30) NAV.stack.shift(); }
   NAV.cur = { fn: fn, args: Array.from(args || []), label: label, transient: !!transient };
+  $("#sheet").classList.toggle("vroot", fn === openVideos); // the Videos tab is drawn like the Library
   setTimeout(navRender, 0);
 }
 /** True when two argument lists describe the same screen. */
@@ -8290,6 +8297,8 @@ const videoDateText = d => d.year ? d.year + (d.month ? "-" + String(d.month).pa
 const VVIEW_KEY = "mfe-vview";
 /** The Videos tab's saved view settings. */
 const vView = () => Object.assign({ f: "all", folder: "", tag: "", sort: "added" }, lsGet(VVIEW_KEY, {}));
+// The Videos tab's list as currently filtered (for the menu's e-book and random pick)
+let VCUR = [];
 // Videos recently picked at random, so the dice doesn't repeat itself
 const recentRandomVideo = [];
 /** The Videos tab: search (transcripts included), filters, folder, tag and sort, random pick and an e-book of the list. */
@@ -8297,9 +8306,9 @@ function openVideos(q){
   navEnter(openVideos, [q], "Videos");
   sheetId = null; sheetMode = "videos";
   const v = vView(); const saveV = () => lsSet(VVIEW_KEY, v);
-  const search = el("input", { class: "search", type: "search", placeholder: "Search videos", "aria-label": "Search videos", autocomplete: "off" });
+  const search = el("input", { class: "search", type: "search", placeholder: "Search videos, or \"exact text\"", "aria-label": "Search videos", autocomplete: "off" });
   search.value = q || "";
-  const list = el("ul", { class: "list" }), count = el("p", { class: "hint" }), empty = el("p", { class: "hint", hidden: true });
+  const list = el("ul", { class: "list" }), empty = el("p", { class: "panel", hidden: true });
   const all = Array.from(S.lib.values()).filter(isVideo).sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")));
   // Transcripts on this device are searched too, with an extract shown for matches found only there
   const trs = new Map(), inTr = new Set();
@@ -8331,8 +8340,7 @@ function openVideos(q){
       if (tr && terms.every(t => termIn(t, hay) || termIn(t, tr.n))){ inTr.add(d.id); return true; }
       return false;
     }).sort(vSorts[v.sort] || vSorts.added);
-    cur = shown;
-    count.textContent = all.length ? (terms.length ? shown.length + " of " + all.length + " videos" : all.length + " video" + (all.length === 1 ? "" : "s")) : "";
+    cur = shown; VCUR = shown;
     // Rows look like the Library's: year on the left, then title, channel and site, with status and star marks
     setKids(list, ...shown.map(d => {
       const st = readStatus(d.id);
@@ -8352,7 +8360,6 @@ function openVideos(q){
           marks.childNodes.length ? marks : null));
     }));
     list.hidden = !shown.length;
-    foot.hidden = !shown.length;
     empty.hidden = !!shown.length; empty.textContent = all.length ? "No videos match. Try a different search or filter." : "No videos yet. Add one with a link from YouTube, Vimeo, Udemy, O’Reilly or elsewhere.";
   };
   const pend = new Set(S.outbox.map(o => o.id));
@@ -8365,18 +8372,25 @@ function openVideos(q){
     title: (a, b) => (a.title || "").localeCompare(b.title || "", "en-GB", { sensitivity: "base" }),
     channel: (a, b) => (videoBy(a) || "~").localeCompare(videoBy(b) || "~", "en-GB", { sensitivity: "base" })
   };
-  // Filter chips, then folder, tag and sort pickers (only folders and tags that hold videos)
+  // Filter chips, then folder, tag and sort pickers, built like the Library's
   const chips = el("div", { class: "filters", role: "group", "aria-label": "Filter" }, ...[["all", "All"], ["unread", "Unwatched"], ["toread", "To watch"], ["read", "Watched"], ["starred", "Starred"], ["tr", "With transcript"], ["recent", "Added this month"]].map(([k, t]) =>
     el("button", { class: "chip", "aria-pressed": String(v.f === k), text: t, onclick: e => { v.f = k; saveV(); chips.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c === e.currentTarget))); draw(); } })));
   const vids = new Set(all.map(d => d.id));
-  const folders = folderTree().map(x => [x.f.id, folderLabel(x.f, x.depth), (S.members[x.f.id] || []).filter(id => vids.has(id)).length]).filter(x => x[2]);
-  if (v.folder && !folders.some(x => x[0] === v.folder)) v.folder = "";
+  const folderSel = el("select", { "aria-label": "Folder", onchange: e => {
+    if (e.target.value === "__manage"){ e.target.value = v.folder || ""; openFolders(); return; }
+    v.folder = e.target.value; saveV(); draw(); } },
+    el("option", { value: "", text: "All folders" }),
+    ...folderTree().map(x => el("option", { value: x.f.id, text: folderLabel(x.f, x.depth) + " (" + (S.members[x.f.id] || []).filter(id => vids.has(id)).length + ")" })),
+    el("option", { value: "__manage", text: "Add or edit folders…" }));
+  folderSel.value = S.folders.some(f => f.id === v.folder) ? v.folder : ""; v.folder = folderSel.value;
   const tags = new Map(); all.forEach(d => (d.tags || []).forEach(t => tags.set(t, (tags.get(t) || 0) + 1)));
-  if (v.tag && !tags.has(v.tag)) v.tag = "";
-  const pickers = el("div", { class: "selects vsel" },
-    folders.length ? pickMenu("Folder", [["", "All folders"]].concat(folders.map(x => [x[0], x[1] + " (" + x[2] + ")"])), v.folder, x => { v.folder = x; saveV(); draw(); }) : null,
-    tags.size ? pickMenu("Tag", [["", "All tags"]].concat(Array.from(tags.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([t, c]) => [t, t + " (" + c + ")"])), v.tag, x => { v.tag = x; saveV(); draw(); }) : null,
-    pickMenu("Sort", [["added", "Recently added"], ["modified", "Recently changed"], ["year", "Newest first"], ["title", "Title A–Z"], ["channel", "Channel A–Z"]], v.sort, x => { v.sort = x; saveV(); draw(); }));
+  const tagSel = el("select", { "aria-label": "Tag", onchange: e => { v.tag = e.target.value; saveV(); draw(); } },
+    el("option", { value: "", text: "All tags" }),
+    ...Array.from(tags.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 300).map(([t, c]) => el("option", { value: t, text: t + " (" + c + ")" })));
+  tagSel.value = tags.has(v.tag) ? v.tag : ""; v.tag = tagSel.value;
+  const sortSel = el("select", { "aria-label": "Sort", onchange: e => { v.sort = e.target.value; saveV(); draw(); } },
+    ...[["modified", "Recently changed"], ["added", "Recently added"], ["year", "Newest first"], ["title", "Title A–Z"], ["channel", "Channel A–Z"]].map(([k, t]) => el("option", { value: k, text: t })));
+  sortSel.value = v.sort;
   // Random video from the list as filtered, avoiding recent picks
   const randomVideo = () => {
     if (!cur.length){ toast("No videos match the current filters."); return; }
@@ -8385,11 +8399,21 @@ function openVideos(q){
     recentRandomVideo.push(d.id); if (recentRandomVideo.length > Math.min(20, Math.floor(cur.length / 2))) recentRandomVideo.shift();
     openVideo(d.id); toast("Random pick from " + cur.length + " video" + (cur.length === 1 ? "" : "s") + ".");
   };
-  const foot = el("div", { class: "actions", style: "margin-top:14px" },
-    el("button", { class: "btn line small", text: "E-book of this list", onclick: () => openEbook(cur, "Videos") }));
   search.addEventListener("input", draw); draw();
-  $("#sheetRight").replaceChildren(iconBtn("dice", "Random video", randomVideo), el("button", { class: "btn small", onclick: () => openVideoAdd() }, el("span", { text: "+ Add" })));
-  quizBody(el("h2", { text: "Videos" }), withClear(search), chips, pickers, count, list, empty, foot);
+  $("#sheetRight").replaceChildren();
+  // The same header as the Library: menu, title and sync status, then sync, random and add; search, filters and pickers
+  quizBody(
+    el("header", { class: "top" },
+      el("div", { class: "top-row" },
+        el("div", { class: "brand" }, iconBtn("menu", "Menu", openMenu),
+          el("div", { style: "min-width:0" }, el("h1", { text: "Videos" }), el("div", { class: "status", id: "vStatusLine", role: "button", tabindex: "0", text: statusText(), onclick: () => { if (S.outbox.length) openPending(); } }))),
+        el("div", { style: "display:flex;gap:2px;align-items:center" },
+          iconBtn("sync", "Sync now", () => sync()),
+          iconBtn("dice", "Random video", randomVideo),
+          iconBtn("plus", "Add a video", () => openVideoAdd(), "solid"))),
+      withClear(search), chips,
+      el("div", { class: "selects" }, folderSel, tagSel, sortSel)),
+    list, empty);
   $("#sheet").classList.add("open");
 }
 /** Add a video: paste a link, the app fills in what the site shares, then you check and save. */
