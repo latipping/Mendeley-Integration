@@ -1432,7 +1432,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 125;
+const APP_VERSION = 126;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -4237,6 +4237,10 @@ function gemError(status, body){
 // The library index (meaning fingerprints for Ask my library) always stays on Gemini's free tier.
 // localStorage key for OpenAI settings.
 const OAI_KEY = "mfe-openai";
+// Supadata key for YouTube transcripts (kept on the device only, and in password-protected key backups)
+const TS_KEY = "mfe-transcripts";
+/** The Supadata transcript key, or "". */
+const tsKey = () => (lsGet(TS_KEY, {}).key || "").trim();
 // OpenAI settings: key and model.
 const oai = () => lsGet(OAI_KEY, {});
 // Which AI is in use: gemini, openai, or paste (Copy & paste: the user runs each request in any chat AI themselves).
@@ -4709,6 +4713,11 @@ function openGeminiSettings(after){
   const choose = el("div", { class: "filters", style: "flex-wrap:wrap" });
   const geminiBox = el("div", {}), openaiBox = el("div", {});
   // Copy & paste: no key needed; each request is copied into any chat AI and the reply pasted back
+  // YouTube transcripts: an optional Supadata key (the helper passes requests to Supadata, as YouTube blocks servers)
+  const tsIn = el("input", { type: "password", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: tsKey() ? "Saved. Paste a new key to replace it" : "Supadata API key", "aria-label": "Supadata API key", style: "width:100%;margin-top:6px" });
+  const tsBox = el("div", { class: "section" }, el("h3", { text: "YouTube transcripts (optional)" }),
+    el("p", { class: "hint" }, "For one-tap transcripts, add a free key from ", el("a", { href: "https://supadata.ai", target: "_blank", rel: "noopener", text: "supadata.ai" }), ". It fetches YouTube’s existing captions (one credit per video, with a free monthly allowance) and never transcribes with AI. Without a key, use a transcript website and paste."),
+    tsIn);
   const pasteBox = el("div", { class: "section" }, el("h3", { text: "Copy & paste" }),
     el("p", { class: "hint", text: "No API key needed. Each time the app needs the AI, it shows a prompt to copy into Claude, ChatGPT or any chat AI, and you paste the reply back. Ask my library still needs a Gemini key for its index." }));
   const paint = () => {
@@ -4747,12 +4756,14 @@ function openGeminiSettings(after){
   quizBody(
     el("h2", { text: "AI settings" }),
     el("p", { text: "Choose which AI writes summaries, quizzes, My research analyses, translations, library answers and details read from PDFs." }),
-    choose, pasteBox, openaiBox, geminiBox,
+    choose, pasteBox, openaiBox, geminiBox, tsBox,
     el("div", { class: "actions" },
       el("button", { class: "btn", text: after ? "Save and continue" : "Save", onclick: () => {
         const gk = keyIn.value.trim(), ok = oKeyIn.value.trim();
         if (gk) lsSet(GEM_KEY, Object.assign(gem(), { key: gk, model: modelSel.value }));
         if (ok) lsSet(OAI_KEY, Object.assign(oai(), { key: ok, model: oModelSel.value || oai().model || "" }));
+        // The transcript key is saved whether or not it's filled in, so clearing the box removes it
+        const tk = tsIn.value.trim(); if (tk || tsKey()) lsSet(TS_KEY, { key: tk });
         if (provider === "openai" && !(ok && (oModelSel.value || oai().model))){ oStatus.textContent = "Paste your OpenAI key and tap Check key to choose a model first."; return; }
         if (provider === "gemini" && !gk){ status.textContent = "Paste your Gemini key first."; return; }
         lsSet(GEM_KEY, Object.assign(gem(), { provider: provider }));
@@ -6259,7 +6270,7 @@ async function openSecret(sec, pass){
 /** Takes the API keys out of a backup's settings and returns them encrypted, leaving the settings key-free. */
 async function sealKeys(local, pass){
   const keys = {};
-  [GEM_KEY, OAI_KEY, OA_KEY].forEach(k => {
+  [GEM_KEY, OAI_KEY, OA_KEY, TS_KEY].forEach(k => {
     if (typeof local[k] !== "string") return;
     try { const o = JSON.parse(local[k]); if (o.key){ keys[k] = o.key; delete o.key; local[k] = JSON.stringify(o); } } catch (e) {}
   });
@@ -6276,11 +6287,11 @@ async function buildBackup(opts, onStatus){
   const g = gem(); const gCopy = Object.assign({}, g); if (!opts.key) delete gCopy.key;
   local[GEM_KEY] = JSON.stringify(gCopy);
   if (rqStore().projects.length) local[RQ_KEY] = JSON.stringify(rqStore());
-  [OAI_KEY, OA_KEY].forEach(k => { const c = Object.assign({}, lsGet(k, {})); if (!opts.key) delete c.key; if (Object.keys(c).length) local[k] = JSON.stringify(c); });
+  [OAI_KEY, OA_KEY, TS_KEY].forEach(k => { const c = Object.assign({}, lsGet(k, {})); if (!opts.key) delete c.key; if (Object.keys(c).length) local[k] = JSON.stringify(c); });
   // With keys included, they're always encrypted with the user's password before going in the file
   const secret = opts.key ? await sealKeys(local, opts.pass) : null;
   if (opts.keysOnly){
-    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], "mfe-helper": local["mfe-helper"] }, secret: secret, entries: [] });
+    const json = JSON.stringify({ app: "papers-for-mendeley", kind: "backup", version: 1, made: Date.now(), counts: {}, local: { [GEM_KEY]: local[GEM_KEY], [OAI_KEY]: local[OAI_KEY], [OA_KEY]: local[OA_KEY], [TS_KEY]: local[TS_KEY], "mfe-helper": local["mfe-helper"] }, secret: secret, entries: [] });
     return { file: new File([json], "papers-keys-" + new Date().toISOString().slice(0, 10) + ".json", { type: "application/json" }), counts: {} };
   }
   onStatus("Writing the file…");
@@ -6335,8 +6346,8 @@ async function restoreBackup(file, onStatus, pass, skipKeys){
     try { const inc = JSON.parse(local[GEM_KEY]); const mine = gem(); lsSet(GEM_KEY, Object.assign({}, inc, mine.key && !inc.key ? { key: mine.key } : {}, mine.key && inc.key ? { key: inc.key } : {})); } catch (e) {}
   }
   let keys = 0;
-  [GEM_KEY, OAI_KEY, OA_KEY].forEach(k => { try { if (JSON.parse(local[k] || "{}").key) keys++; } catch (e) {} });
-  [OAI_KEY, OA_KEY].forEach(k => {
+  [GEM_KEY, OAI_KEY, OA_KEY, TS_KEY].forEach(k => { try { if (JSON.parse(local[k] || "{}").key) keys++; } catch (e) {} });
+  [OAI_KEY, OA_KEY, TS_KEY].forEach(k => {
     if (typeof local[k] !== "string") return;
     try { const inc = JSON.parse(local[k]); const mine = lsGet(k, {}); lsSet(k, Object.assign({}, mine, inc, inc.key ? {} : (mine.key ? { key: mine.key } : {}))); } catch (e) {}
   });
@@ -8434,7 +8445,7 @@ function parseTime(t){
 /** Asks the helper for a video's details and (for YouTube) transcript. Returns its answer, or null without a helper. */
 async function helperVideo(url){
   const h = helperUrl(); if (!h) return null;
-  try { const r = await fetch(h + "/video?url=" + encodeURIComponent(url)); if (!r.ok) return null; return await r.json(); }
+  try { const r = await fetch(h + "/video?url=" + encodeURIComponent(url), tsKey() ? { headers: { "X-Transcript-Key": tsKey() } } : undefined); if (!r.ok) return null; return await r.json(); }
   catch (e) { return null; }
 }
 /** Reads a transcript from pasted or saved text: "[12:34] text", YouTube's copied panel (time on its own line),
@@ -8554,15 +8565,24 @@ async function openTranscript(id, at){
   // Paste box: a backup for when the automatic fetch fails, or for sites without captions
   const pasteIn = el("textarea", { rows: 6, placeholder: "Paste the transcript here. Times such as 1:23 are kept.", "aria-label": "Transcript text", style: "min-height:0" });
   const pasteBox = el("details", { class: "section vpaste" }, el("summary", { class: "hint", text: "Paste a transcript instead" }),
-    el("p", { class: "hint", text: "On YouTube: … under the video, then Show transcript. Copy it all and paste it here. Caption files (.srt, .vtt) can be pasted too." }),
+    el("p", { class: "hint", text: "Paste the transcript from a transcript website, or from YouTube’s Show transcript panel. Times such as 1:23 are kept, and caption files (.srt, .vtt) work too." }),
     pasteIn,
     el("div", { class: "actions" }, el("button", { class: "btn", text: "Save transcript", onclick: async () => {
       const segs = parseTranscriptText(pasteIn.value);
       if (!segs.length){ toast("Paste the transcript first."); return; }
       await saveTranscript(d, segs, "pasted"); toast("Transcript saved."); NAV.replaying = true; openTranscript(id);
     } })));
+  // A free transcript website: copy the link, open the site, then paste its transcript back here
+  const siteBtn = el("button", { class: yid && tsKey() ? "btn line" : "btn", text: "Use a transcript website", onclick: async () => {
+    await copyTextSafe(url);
+    window.open("https://youtubetotranscript.com/", "_blank", "noopener");
+    toast("Video link copied. Paste it on the site, copy the transcript, then paste it below.", 7000);
+    pasteBox.open = true;
+  } });
+  const keyHint = yid && !tsKey() ? el("p", { class: "hint" }, "For one-tap transcripts, add a free Supadata key in ", el("button", { class: "linkish", text: "AI settings", onclick: () => openGeminiSettings(() => { NAV.replaying = true; openTranscript(id); }) }), ".") : null;
   const fetchBtn = el("button", { class: "btn", text: "Get the transcript", onclick: async () => {
     if (!helperUrl()){ toast("Set up the sending helper first (Menu, Sending helper)."); return; }
+    if (!tsKey()){ toast("Add a Supadata key in AI settings first, or use a transcript website."); return; }
     fetchBtn.disabled = true; status.textContent = "Asking " + (videoPlatform(url) || "the site") + " for the transcript…";
     const info = await helperVideo(url);
     if (info && info.transcript && info.transcript.length){ await saveTranscript(d, info.transcript, "youtube"); toast("Transcript saved."); NAV.replaying = true; openTranscript(id); return; }
@@ -8579,8 +8599,8 @@ async function openTranscript(id, at){
   if (!onScreenFn(openTranscript)) return;
   if (!segs){
     quizBody(player, el("h2", { text: "Transcript" }), el("p", { class: "meta", text: d.title || "" }),
-      el("p", { text: yid ? "There’s no transcript yet. The app can fetch YouTube’s captions." : "There’s no transcript yet. Automatic transcripts only work for YouTube, so paste one if the site offers it." }),
-      yid ? el("div", { class: "actions" }, fetchBtn) : null, status, pasteBox);
+      el("p", { text: yid ? "There’s no transcript yet. It can come from YouTube’s own captions." : "There’s no transcript yet. If the site offers one, paste it below." }),
+      yid ? el("div", { class: "actions" }, tsKey() ? fetchBtn : null, siteBtn) : null, keyHint, status, pasteBox);
     if (!yid) pasteBox.open = true;
     return;
   }
@@ -8601,7 +8621,7 @@ async function openTranscript(id, at){
     withClear(search), count, list,
     el("div", { class: "actions", style: "margin-top:16px" },
       el("button", { class: "btn line small", text: "Copy transcript", onclick: async () => toast(await copyTextSafe(transcriptToText(segs)) ? "Copied." : "Couldn’t copy.") }),
-      yid ? el("button", { class: "btn line small", text: "Fetch again", onclick: () => fetchBtn.click() }) : null),
+      yid && tsKey() ? el("button", { class: "btn line small", text: "Fetch again", onclick: () => fetchBtn.click() }) : null),
     status, pasteBox);
   if (at){ const t = Math.round(at); const target = Array.from(list.children).reverse().find(x => +x.dataset.t <= t); if (target){ target.classList.add("vtr-here"); setTimeout(() => target.scrollIntoView({ block: "center" }), 80); } }
 }
