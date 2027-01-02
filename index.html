@@ -445,8 +445,7 @@ html.rd-lock #app,html.rd-lock #sheet,html.rd-lock #tabbar{visibility:hidden;-we
 .rd-text p{margin:0 0 1.1em}
 .rd-text h3{font-size:1.15em;line-height:1.35;margin:1.6em 0 .7em;font-weight:700}
 .rd-text .rd-small{font-size:.82em;color:var(--rd-muted)}
-.rd-time{display:inline-block;padding:2px 0;margin:0 0 .2em;font:600 .78em/1.2 system-ui,sans-serif;color:var(--rd-muted)}
-.rd-time::before{content:"▶ " attr(data-time)}
+.rd-text p.rd-tp::before{content:"▶ " attr(data-time);display:block;padding:2px 0;margin:0 0 .25em;font:600 .78em/1.2 system-ui,sans-serif;color:var(--rd-muted);cursor:pointer}
 .rd-text mark{background:rgba(var(--hl),var(--rd-hl-a));color:inherit;border-radius:2px;padding:0;cursor:pointer}
 .rd-sticky{border:0;background:rgba(var(--hl),.9);color:#1E1E1E;border-radius:6px;font-size:.75em;line-height:1;padding:3px 5px;margin:0 3px;vertical-align:.1em;cursor:pointer}
 .tr-pending{opacity:.45}
@@ -1439,7 +1438,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 131;
+const APP_VERSION = 132;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -2763,8 +2762,10 @@ async function openVideoText(id, at){
 }
 /** Opens the video at a transcript time tapped in the reader. Returns true when the tap was on a time. */
 function readerTimeTap(e){
-  const tm = e.target.closest && e.target.closest(".rd-time");
-  if (!tm) return false;
+  // A tap on the time line above a transcript paragraph: on the paragraph itself, above its first line of words
+  const tm = e.target.closest && e.target.closest("p.rd-tp");
+  if (!tm || e.target !== tm) return false;
+  const first = tm.querySelector("span"); if (!first || e.clientY >= first.getBoundingClientRect().top) return false;
   const t = +tm.dataset.sec;
   if (playerShowing(R.docId)){ closeReader(); seekPlayer(t); $("#sheet").scrollTo({ top: Math.max(0, VP.node.offsetTop - 60), behavior: "smooth" }); }
   else if (R.vurl) window.open(videoLinkAt(R.vurl, t), "_blank", "noopener");
@@ -2839,8 +2840,9 @@ function renderText(){
   m.paras.forEach(p => {
     const node = document.createElement(p.k === "h" ? "h3" : "p");
     if (p.k === "s") node.className = "rd-small";
-    // Transcript times: drawn by CSS so they can't be selected or highlighted; tapping one opens the video there
-    if (p.time !== undefined && m.timed) frag.append(el("div", { class: "rd-time", role: "link", tabindex: "0", "data-time": fmtTime(p.time), "data-sec": String(Math.round(p.time)), "aria-label": "Watch from " + fmtTime(p.time) }));
+    // Transcript times: drawn by CSS above the paragraph (not a separate element, which iPhones treat as a button and
+    // then won't select text around); tapping the time plays the video from there
+    if (p.time !== undefined && m.timed){ node.classList.add("rd-tp"); node.dataset.time = fmtTime(p.time); node.dataset.sec = String(Math.round(p.time)); }
     for (const t of p.t){
       if (t === " "){ node.append(" "); continue; }
       const sp = document.createElement("span"); sp.dataset.i = t; sp.textContent = disp(m.items[t]);
@@ -2857,7 +2859,7 @@ function renderText(){
     if (R.jumpPage){
       let target = null;
       for (let i = 0; i < m.items.length; i++){ if (m.items[i].p >= R.jumpPage && R.spanEls[i]){ target = R.spanEls[i]; break; } }
-      if (target){ const block = target.closest("p, h3") || target; const prev = block.previousElementSibling; (prev && prev.classList.contains("rd-time") ? prev : block).scrollIntoView({ block: "start" }); block.classList.add("flash"); setTimeout(() => block.classList.remove("flash"), 1600); }
+      if (target){ const block = target.closest("p, h3") || target; block.scrollIntoView({ block: "start" }); block.classList.add("flash"); setTimeout(() => block.classList.remove("flash"), 1600); }
       R.jumpPage = 0;
     }
     updateProgress();
@@ -3608,8 +3610,9 @@ async function renderTrans(){
   m.paras.forEach((p, i) => {
     const node = document.createElement(p.k === "h" ? "h3" : "p");
     if (p.k === "s") node.className = "rd-small";
-    // Transcript times: drawn by CSS so they can't be selected or highlighted; tapping one opens the video there
-    if (p.time !== undefined && m.timed) frag.append(el("div", { class: "rd-time", role: "link", tabindex: "0", "data-time": fmtTime(p.time), "data-sec": String(Math.round(p.time)), "aria-label": "Watch from " + fmtTime(p.time) }));
+    // Transcript times: drawn by CSS above the paragraph (not a separate element, which iPhones treat as a button and
+    // then won't select text around); tapping the time plays the video from there
+    if (p.time !== undefined && m.timed){ node.classList.add("rd-tp"); node.dataset.time = fmtTime(p.time); node.dataset.sec = String(Math.round(p.time)); }
     node.dataset.pi = i;
     const orig = paraText(m, p);
     if (!fillTransPara(node, i)){
