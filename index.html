@@ -1438,7 +1438,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 132;
+const APP_VERSION = 133;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -2746,6 +2746,9 @@ async function openVideoReader(id, at){
   const d = S.lib.get(id); if (!d) return;
   const gen = readerStart(d);
   const segs = await loadTranscript(d);
+  // Let the reader open and lay out before the text goes in, as it does for a PDF. Filling it in the same moment
+  // left iPhones treating only the first screen of text as selectable.
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 50)));
   if (gen !== R.gen) return;
   if (!segs){ closeReader(); openTranscript(id); return; }
   R.file = { id: "vtr-" + id }; // stands in for the PDF: translations are cached under this id
@@ -2754,6 +2757,15 @@ async function openVideoReader(id, at){
   renderText();
   loadAnns(id);
   autoTapMode();
+  setTimeout(() => { if (gen === R.gen) refreshScroller(); }, 300);
+}
+/** Makes the browser rebuild the reader's scrolling area once its text is in (keeping the place), so iPhones let
+    text anywhere in it be selected, not just the first screen. */
+function refreshScroller(){
+  const sc = $("#rdScroll"), top = sc.scrollTop;
+  sc.style.overflowY = "hidden"; void sc.offsetHeight;
+  sc.style.overflowY = ""; void sc.offsetHeight;
+  sc.scrollTop = top;
 }
 /** Opens a video's transcript to read, or the screen for getting one when there isn't one yet. */
 async function openVideoText(id, at){
