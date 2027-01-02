@@ -442,7 +442,7 @@ html.rd-lock #app,html.rd-lock #sheet,html.rd-lock #tabbar{visibility:hidden;-we
 .rd-text p{margin:0 0 1.1em}
 .rd-text h3{font-size:1.15em;line-height:1.35;margin:1.6em 0 .7em;font-weight:700}
 .rd-text .rd-small{font-size:.82em;color:var(--rd-muted)}
-.rd-time{display:block;border:0;background:none;padding:2px 0;margin:0 0 .2em;font:600 .78em/1.2 system-ui,sans-serif;color:var(--rd-muted);cursor:pointer;-webkit-user-select:none;user-select:none}
+.rd-time{display:inline-block;padding:2px 0;margin:0 0 .2em;font:600 .78em/1.2 system-ui,sans-serif;color:var(--rd-muted)}
 .rd-time::before{content:"▶ " attr(data-time)}
 .rd-text mark{background:rgba(var(--hl),var(--rd-hl-a));color:inherit;border-radius:2px;padding:0;cursor:pointer}
 .rd-sticky{border:0;background:rgba(var(--hl),.9);color:#1E1E1E;border-radius:6px;font-size:.75em;line-height:1;padding:3px 5px;margin:0 3px;vertical-align:.1em;cursor:pointer}
@@ -1436,7 +1436,7 @@ function closeMenu(){
 }
 
 // Shown in the menu and reader settings. Increase with every release.
-const APP_VERSION = 128;
+const APP_VERSION = 129;
 /* ================= Screen history ================= */
 // Back history: stack of earlier screens and the current one.
 const NAV = { stack: [], cur: null, replaying: false };
@@ -2715,16 +2715,18 @@ async function openReader(docId){
   loadAnns(docId);
   autoTapMode();
 }
-/** Builds a reader model from a transcript: one paragraph per ~40 seconds, with a time on each. Words get stand-in
+/** Builds a reader model from a transcript: one paragraph per ~40 seconds, with a time on each. The text is held in
+    runs of about eight words, like the lines of a PDF, so it selects the same way on phones. Each run gets stand-in
     positions (paragraph number as the page, letter count across) so highlights save to Mendeley and find their place. */
 function transcriptReadModel(segs){
   const items = [], paras = [];
   transcriptParas(segs).forEach((p, k) => {
-    const t = []; let x = 0;
-    p.s.split(/\s+/).filter(Boolean).forEach((w, j) => {
+    const words = p.s.split(/\s+/).filter(Boolean), t = []; let x = 0;
+    for (let j = 0; j < words.length; j += 8){
+      const run = words.slice(j, j + 8).join(" ");
       if (j){ t.push(" "); x++; }
-      t.push(items.length); items.push({ s: w, p: k + 1, l: 0, x: x, y: 100, w: w.length, h: 10 }); x += w.length;
-    });
+      t.push(items.length); items.push({ s: run, p: k + 1, l: 0, x: x, y: 100, w: run.length, h: 10 }); x += run.length;
+    }
     if (t.length) paras.push({ k: "p", t: t, time: p.t });
   });
   return { v: 2, vread: true, timed: segs.some(x => x.t), items: items, paras: paras };
@@ -2825,7 +2827,7 @@ function renderText(){
     const node = document.createElement(p.k === "h" ? "h3" : "p");
     if (p.k === "s") node.className = "rd-small";
     // Transcript times: drawn by CSS so they can't be selected or highlighted; tapping one opens the video there
-    if (p.time !== undefined && m.timed) frag.append(el("button", { class: "rd-time", "data-time": fmtTime(p.time), "data-sec": String(Math.round(p.time)), "aria-label": "Watch from " + fmtTime(p.time) }));
+    if (p.time !== undefined && m.timed) frag.append(el("div", { class: "rd-time", role: "link", tabindex: "0", "data-time": fmtTime(p.time), "data-sec": String(Math.round(p.time)), "aria-label": "Watch from " + fmtTime(p.time) }));
     for (const t of p.t){
       if (t === " "){ node.append(" "); continue; }
       const sp = document.createElement("span"); sp.dataset.i = t; sp.textContent = disp(m.items[t]);
@@ -3594,7 +3596,7 @@ async function renderTrans(){
     const node = document.createElement(p.k === "h" ? "h3" : "p");
     if (p.k === "s") node.className = "rd-small";
     // Transcript times: drawn by CSS so they can't be selected or highlighted; tapping one opens the video there
-    if (p.time !== undefined && m.timed) frag.append(el("button", { class: "rd-time", "data-time": fmtTime(p.time), "data-sec": String(Math.round(p.time)), "aria-label": "Watch from " + fmtTime(p.time) }));
+    if (p.time !== undefined && m.timed) frag.append(el("div", { class: "rd-time", role: "link", tabindex: "0", "data-time": fmtTime(p.time), "data-sec": String(Math.round(p.time)), "aria-label": "Watch from " + fmtTime(p.time) }));
     node.dataset.pi = i;
     const orig = paraText(m, p);
     if (!fillTransPara(node, i)){
